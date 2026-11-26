@@ -1,0 +1,55 @@
+<div class="pp-grid-2">
+  <div class="pp-card">
+    <h2 style="margin-top:0;display:flex;align-items:center;gap:8px;font-size:1.15em;">
+      <ion-icon name="medkit-outline" color="primary"></ion-icon>
+      Refill Tracker
+    </h2>
+    <p *ngIf="medications.length === 0" style="color:var(--pp-muted);">No medications added yet.</p>
+    <div class="pp-row" *ngFor="let m of medications">
+      <div>
+        <strong>{{ m.drug_name_as_written }}</strong> {{ m.strength }}
+        <div style="font-size:0.86em;color:var(--pp-muted);">
+          Remaining: {{ m.quantity_remaining ?? '—' }} ·
+          <span *ngIf="m.days_until_refill !== null && m.days_until_refill !== undefined">
+            Runs out in {{ m.days_until_refill }} day(s)
+          </span>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <ion-badge *ngIf="m.days_until_refill !== null && m.days_until_refill !== undefined && m.days_until_refill <= 5" color="danger">
+          Refill Soon
+        </ion-badge>
+        <ion-button *ngIf="!isReadOnly" size="small" fill="outline" (click)="logRefill(m)">+ Refill</ion-button>
+      </div>
+    </div>
+  </div>
+
+  <div class="pp-card">
+    <h2 style="margin-top:0;display:flex;align-items:center;gap:8px;font-size:1.15em;">
+      <ion-icon name="calendar-outline" color="primary"></ion-icon>
+      Follow-up Visits &amp; Lab Tests
+    </h2>
+    <form *ngIf="!isReadOnly" (ngSubmit)="addAppointment()" style="display:grid;gap:8px;margin-bottom:12px;">
+      <div class="pp-grid-2">
+        <select class="pp-input" [(ngModel)]="apptKind" name="apptKind">
+          <option value="doctor_visit">Doctor Visit</option>
+          <option value="lab_test">Lab Test</option>
+        </select>
+        <input class="pp-input" type="datetime-local" [(ngModel)]="apptDate" name="apptDate" required />
+      </div>
+      <div style="display:flex;gap:8px;">
+        <input class="pp-input" [(ngModel)]="apptTitle" name="apptTitle" placeholder="HbA1c / Dr. Nair Review" required />
+        <button type="submit" class="pp-primary-btn" style="width:auto;padding:10px 18px;">Add</button>
+      </div>
+    </form>
+
+    <div class="pp-row" *ngFor="let a of appointments">
+      <div>
+        <ion-badge color="medium">{{ a.kind.replace('_', ' ') }}</ion-badge>
+        <strong style="margin-left:6px;">{{ a.title }}</strong>
+        <div style="font-size:0.86em;color:var(--pp-muted);">{{ a.scheduled_at | date:'medium' }}</div>
+      </div>
+      <ion-badge color="success">{{ a.status }}</ion-badge>
+    </div>
+  </div>
+</div>

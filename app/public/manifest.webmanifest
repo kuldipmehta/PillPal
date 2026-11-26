@@ -1,0 +1,8 @@
+{
+  "name": "PillPal — Family Medicine Routine",
+  "short_name": "PillPal",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#0A5C63"
+}

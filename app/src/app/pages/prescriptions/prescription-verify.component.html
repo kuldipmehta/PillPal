@@ -1,0 +1,138 @@
+<div *ngIf="!isReadOnly" class="pp-card">
+  <h2 style="margin-top:0;display:flex;align-items:center;gap:8px;font-size:1.15em;">
+    <ion-icon name="cloud-upload-outline" color="primary"></ion-icon>
+    {{ t('uploadRxTitle') }}
+  </h2>
+  <form (ngSubmit)="uploadAndExtract()" style="display:grid;gap:10px;">
+    <input type="file" accept="image/*,.pdf,.txt" (change)="onFileSelected($event)" />
+    <textarea
+      class="pp-input"
+      rows="4"
+      [(ngModel)]="rxOcrText"
+      name="rxOcrText"
+      placeholder="Optional prescription text / OCR override, or load the sample below"
+    ></textarea>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      <ion-button fill="outline" type="button" (click)="loadSample()">
+        {{ t('loadSampleRx') }}
+      </ion-button>
+      <button type="submit" class="pp-primary-btn" style="width:auto;padding:10px 20px;" [disabled]="loading">
+        {{ loading ? 'Extracting...' : t('extractDraft') }}
+      </button>
+    </div>
+  </form>
+</div>
+
+<div *ngIf="prescriptions.length > 0" class="pp-card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+    <h2 style="margin:0;display:flex;align-items:center;gap:8px;font-size:1.15em;">
+      <ion-icon name="document-text-outline" color="primary"></ion-icon>
+      {{ t('verifyTitle') }}
+    </h2>
+    <select class="pp-input" style="width:auto;" [(ngModel)]="selectedRxId">
+      <option *ngFor="let r of prescriptions" [value]="r.id">
+        {{ r.doctor_name || 'Prescription' }} — {{ r.status.toUpperCase() }} ({{ r.created_at | date:'shortDate' }})
+      </option>
+    </select>
+  </div>
+
+  <div *ngIf="selectedRx as rx" class="pp-grid-2">
+    <!-- Left: Original Source of Truth -->
+    <div class="pp-rx-preview">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <strong>Original Prescription (Source of Truth)</strong>
+        <ion-badge color="medium">{{ rx.extraction_provider }}</ion-badge>
+      </div>
+      <img
+        *ngIf="rx.signed_image_url && rx.source_type === 'photo'"
+        [src]="rx.signed_image_url"
+        alt="Original prescription"
+      />
+      <pre style="white-space:pre-wrap;font-size:0.88em;margin:8px 0 0;">{{ rx.raw_ocr_text || 'Verify directly against the uploaded file.' }}</pre>
+    </div>
+
+    <!-- Right: Editable AI Draft + Grounding Snippets -->
+    <div>
+      <div *ngIf="rx.status === 'draft'" class="pp-draft-banner">
+        <ion-icon name="warning-outline" style="font-size:19px;flex-shrink:0;"></ion-icon>
+        <span>{{ t('draftWarning') }}</span>
+      </div>
+
+      <div *ngFor="let m of rx.medications" class="pp-row" style="display:block;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:1.02em;">{{ m.drug_name_as_written }} · {{ m.form }}</strong>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <ion-badge [color]="m.validation_flags.length === 0 ? 'success' : 'warning'">
+              {{ m.validation_flags.length === 0 ? 'Grounded ✓' : 'Needs Check' }}
+            </ion-badge>
+            <ion-badge [color]="m.status === 'active' ? 'success' : 'medium'">
+              {{ m.status }} · v{{ m.version }}
+            </ion-badge>
+          </div>
+        </div>
+
+        <div class="pp-grid-2" style="gap:8px;">
+          <div>
+            <small style="color:var(--pp-muted);">Strength</small>
+            <input
+              class="pp-input"
+              [value]="m.strength"
+              [disabled]="isReadOnly"
+              [style.borderColor]="m.validation_flags.includes('unverified_or_missing_strength') ? '#f59e0b' : ''"
+              (blur)="editField(m, 'strength', $any($event.target).value)"
+            />
+          </div>
+          <div>
+            <small style="color:var(--pp-muted);">Frequency</small>
+            <input
+              class="pp-input"
+              [value]="m.frequency"
+              [disabled]="isReadOnly"
+              (blur)="editField(m, 'frequency', $any($event.target).value)"
+            />
+          </div>
+          <div>
+            <small style="color:var(--pp-muted);">Food Timing</small>
+            <input
+              class="pp-input"
+              [value]="m.food_timing"
+              [disabled]="isReadOnly"
+              (blur)="editField(m, 'food_timing', $any($event.target).value)"
+            />
+          </div>
+          <div>
+            <small style="color:var(--pp-muted);">Quantity</small>
+            <input
+              class="pp-input"
+              type="number"
+              [value]="m.quantity ?? 30"
+              [disabled]="isReadOnly"
+              (blur)="editField(m, 'quantity', $any($event.target).value)"
+            />
+          </div>
+        </div>
+
+        <div class="pp-snippet">
+          <strong>From Rx:</strong>
+          <span *ngFor="let kv of snippetEntries(m); let last = last">
+            {{ kv[0] }}: "{{ kv[1] }}"{{ last ? '' : ' · ' }}
+          </span>
+          <span *ngIf="snippetEntries(m).length === 0">Entered / edited by user</span>
+        </div>
+
+        <div *ngIf="m.validation_flags.length > 0" style="margin-top:6px;color:#b45309;font-size:0.84em;font-weight:600;">
+          Needs verification: {{ m.validation_flags.join(', ') }}
+        </div>
+      </div>
+
+      <button
+        *ngIf="!isReadOnly && rx.status === 'draft'"
+        type="button"
+        class="pp-primary-btn"
+        (click)="confirmSchedule(rx.id)"
+      >
+        ✓ {{ t('confirmActivate') }}
+      </button>
+    </div>
+  </div>
+</div>

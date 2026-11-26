@@ -1,0 +1,555 @@
+import { Injectable } from '@angular/core';
+import { AuditLogDto, CareCircleMemberDto, PersonDto, UserDto } from './module1-api.service';
+import { MedicationDto, PrescriptionDto } from './module2-api.service';
+import {
+  AdherenceHistoryDto,
+  AppointmentDto,
+  DoseEventDto,
+  NotificationDto,
+  SafetyCheckResponse,
+} from './module3to5-api.service';
+
+interface StandaloneDb {
+  users: Array<UserDto & { password?: string }>;
+  persons: PersonDto[];
+  members: Record<string, CareCircleMemberDto[]>;
+  prescriptions: PrescriptionDto[];
+  doses: DoseEventDto[];
+  appointments: AppointmentDto[];
+  notifications: NotificationDto[];
+  auditLogs: Array<AuditLogDto & { person_id?: string }>;
+}
+
+@Injectable({ providedIn: 'root' })
+export class StandaloneStoreService {
+  private readonly storageKey = 'pillpal_standalone_db_v2';
+
+  private load(): StandaloneDb {
+    try {
+      const raw = localStorage.getItem(this.storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<StandaloneDb>;
+        return {
+          users: parsed.users || [],
+          persons: parsed.persons || [],
+          members: parsed.members || {},
+          prescriptions: parsed.prescriptions || [],
+          doses: parsed.doses || [],
+          appointments: parsed.appointments || [],
+          notifications: parsed.notifications || [],
+          auditLogs: parsed.auditLogs || [],
+        };
+      }
+    } catch {
+      // ignore corrupted local storage
+    }
+    return { users: [], persons: [], members: {}, prescriptions: [], doses: [], appointments: [], notifications: [], auditLogs: [] };
+  }
+
+  private save(db: StandaloneDb): void {
+    localStorage.setItem(this.storageKey, JSON.stringify(db));
+  }
+
+  private uid(): string {
+    return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `id_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+  }
+
+  private audit(db: StandaloneDb, personId: string | undefined, entityType: string, entityId: string, action: string): void {
+    db.auditLogs.unshift({
+      id: this.uid(),
+      person_id: personId,
+      entity_type: entityType,
+      entity_id: entityId,
+      action,
+      created_at: new Date().toISOString(),
+    });
+  }
+
+  register(payload: { email: string; full_name: string; password: string; preferred_language: string; timezone: string }) {
+    const db = this.load();
+    const email = payload.email.trim().toLowerCase();
+    if (db.users.find((u) => u.email === email)) throw { error: { detail: 'An account with this email already exists.' } };
+    const user: UserDto & { password?: string } = {
+      id: this.uid(),
+      email,
+      full_name: payload.full_name.trim(),
+      auth_provider: 'email',
+      preferred_language: payload.preferred_language,
+      timezone: payload.timezone,
+      password: payload.password,
+    };
+    db.users.push(user);
+    this.save(db);
+    return { access_token: `local_${user.id}`, user };
+  }
+
+  login(payload: { email: string; password: string }) {
+    const db = this.load();
+    const email = payload.email.trim().toLowerCase();
+    const user = db.users.find((u) => u.email === email && u.password === payload.password);
+    if (!user) throw { error: { detail: 'Invalid email or password.' } };
+    return { access_token: `local_${user.id}`, user };
+  }
+
+  ssoLogin(provider: 'google' | 'microsoft' | 'apple', payload: { email?: string; full_name?: string; preferred_language: string; timezone: string }) {
+    const db = this.load();
+    const email = (payload.email || `${provider}.family@pillpal.local`).trim().toLowerCase();
+    let user = db.users.find((u) => u.email === email);
+    if (!user) {
+      user = {
+        id: this.uid(),
+        email,
+        full_name: payload.full_name?.trim() || `Family User (${provider})`,
+        auth_provider: provider,
+        preferred_language: payload.preferred_language,
+        timezone: payload.timezone,
+      };
+      db.users.push(user);
+      this.save(db);
+    }
+    return { access_token: `local_${user.id}`, user };
+  }
+
+  me(token: string): UserDto {
+    const db = this.load();
+    const userId = token.replace(/^local_/, '');
+    const found = db.users.find((u) => u.id === userId);
+    if (!found) throw { error: { detail: 'Session expired' } };
+    return found;
+  }
+
+  deleteAccount(token: string): void {
+    const db = this.load();
+    const userId = token.replace(/^local_/, '');
+    db.users = db.users.filter((u) => u.id !== userId);
+    const ownedIds = new Set(db.persons.filter((p) => p.owner_user_id === userId).map((p) => p.id));
+    db.persons = db.persons.filter((p) => p.owner_user_id !== userId);
+    db.prescriptions = db.prescriptions.filter((r) => !ownedIds.has(r.person_id));
+    db.doses = db.doses.filter((d) => !ownedIds.has(d.person_id));
+    db.appointments = db.appointments.filter((a) => !ownedIds.has(a.person_id));
+    this.save(db);
+  }
+
+  listPersons(token: string): PersonDto[] {
+    const user = this.me(token);
+    return this.load().persons.filter((p) => p.owner_user_id === user.id);
+  }
+
+  createPerson(token: string, payload: { display_name: string; timezone: string; preferred_language: string; senior_mode: boolean }): PersonDto {
+    const user = this.me(token);
+    const db = this.load();
+    const person: PersonDto = {
+      id: this.uid(),
+      owner_user_id: user.id,
+      display_name: payload.display_name.trim(),
+      timezone: payload.timezone,
+      preferred_language: payload.preferred_language,
+      voice_reminders_enabled: true,
+      senior_mode: payload.senior_mode,
+      your_role: 'patient',
+      consent_active: true,
+    };
+    db.persons.push(person);
+    db.members[person.id] = [
+      {
+        id: this.uid(),
+        user_id: user.id,
+        email: user.email,
+        full_name: user.full_name,
+        role: 'patient',
+        relationship_label: 'self',
+        consent_active: true,
+      },
+    ];
+    this.audit(db, person.id, 'person', person.id, 'create_person');
+    this.save(db);
+    return person;
+  }
+
+  updatePerson(personId: string, payload: Partial<PersonDto>): PersonDto {
+    const db = this.load();
+    const person = db.persons.find((p) => p.id === personId);
+    if (!person) throw { error: { detail: 'Profile not found' } };
+    Object.assign(person, payload);
+    this.audit(db, personId, 'person', personId, 'update_person');
+    this.save(db);
+    return person;
+  }
+
+  listMembers(personId: string): CareCircleMemberDto[] {
+    return this.load().members[personId] || [];
+  }
+
+  inviteMember(personId: string, email: string, role: 'caregiver' | 'viewer', relationship_label: string): CareCircleMemberDto {
+    const db = this.load();
+    const list = db.members[personId] || [];
+    const member: CareCircleMemberDto = {
+      id: this.uid(),
+      user_id: this.uid(),
+      email: email.trim().toLowerCase(),
+      full_name: email.split('@')[0],
+      role,
+      relationship_label,
+      consent_active: false,
+    };
+    list.push(member);
+    db.members[personId] = list;
+    this.audit(db, personId, 'care_circle_member', member.user_id, 'invite_member');
+    this.save(db);
+    return member;
+  }
+
+  setConsent(personId: string, granteeUserId: string, active: boolean): void {
+    const db = this.load();
+    const list = db.members[personId] || [];
+    const target = list.find((m) => m.user_id === granteeUserId);
+    if (target) target.consent_active = active;
+    this.audit(db, personId, 'consent', granteeUserId, active ? 'grant_consent' : 'revoke_consent');
+    this.save(db);
+  }
+
+  getAuditLogs(personId: string): AuditLogDto[] {
+    return this.load().auditLogs.filter((l) => l.person_id === personId).slice(0, 50);
+  }
+
+  async uploadPrescription(personId: string, formData: FormData): Promise<PrescriptionDto> {
+    const db = this.load();
+    const file = formData.get('file') as File | null;
+    const textOverride = (formData.get('ocr_text_override') as string | null) || '';
+    let imageDataUrl: string | undefined;
+    let rawText = textOverride.trim();
+
+    if (file) {
+      if (file.type === 'text/plain' && !rawText) {
+        rawText = await file.text();
+      } else if (file.type.startsWith('image/')) {
+        imageDataUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.readAsDataURL(file);
+        });
+      }
+    }
+
+    const rxId = this.uid();
+    const meds = this.parseTextToMeds(personId, rxId, rawText);
+    this.parseAppointments(db, personId, rawText);
+    const docMatch = rawText.match(/\bDr\.?\s+[A-Z][A-Za-z.\s]{2,36}/);
+    const rx: PrescriptionDto = {
+      id: rxId,
+      person_id: personId,
+      source_type: file?.type === 'application/pdf' ? 'pdf' : 'photo',
+      original_filename: file?.name,
+      signed_image_url: imageDataUrl,
+      doctor_name: docMatch ? docMatch[0].split('\n')[0].trim() : undefined,
+      raw_ocr_text: rawText,
+      extraction_provider: 'offline_device_parser',
+      status: 'draft',
+      created_at: new Date().toISOString(),
+      medications: meds,
+    };
+    db.prescriptions.unshift(rx);
+    this.audit(db, personId, 'prescription', rx.id, 'upload_and_extract_draft');
+    this.save(db);
+    return rx;
+  }
+
+  listPrescriptions(personId: string): PrescriptionDto[] {
+    return this.load().prescriptions.filter((r) => r.person_id === personId);
+  }
+
+  listMedications(personId: string): MedicationDto[] {
+    const db = this.load();
+    return db.prescriptions
+      .filter((r) => r.person_id === personId)
+      .flatMap((r) => r.medications)
+      .map((m) => ({ ...m, days_until_refill: this.calcRefillDays(m) }));
+  }
+
+  updateMedication(medId: string, payload: Partial<MedicationDto>): MedicationDto {
+    const db = this.load();
+    for (const rx of db.prescriptions) {
+      const med = rx.medications.find((m) => m.id === medId);
+      if (med) {
+        Object.assign(med, payload);
+        if (payload.quantity !== undefined && payload.quantity_remaining === undefined) {
+          med.quantity_remaining = payload.quantity;
+        }
+        med.version += 1;
+        med.validation_flags = med.strength ? [] : ['unverified_or_missing_strength'];
+        this.audit(db, rx.person_id, 'medication', med.id, 'edit_medication');
+        this.save(db);
+        return { ...med, days_until_refill: this.calcRefillDays(med) };
+      }
+    }
+    throw { error: { detail: 'Medication not found' } };
+  }
+
+  confirmPrescription(rxId: string): PrescriptionDto {
+    const db = this.load();
+    const rx = db.prescriptions.find((r) => r.id === rxId);
+    if (!rx) throw { error: { detail: 'Prescription not found' } };
+    rx.status = 'confirmed';
+    const today = new Date();
+    for (const med of rx.medications) {
+      med.status = 'active';
+      med.needs_confirmation = false;
+      for (let d = 0; d < 7; d++) {
+        for (const hhmm of med.schedule_times || ['08:00']) {
+          const [hh, mm] = hhmm.split(':').map(Number);
+          const planned = new Date(today.getFullYear(), today.getMonth(), today.getDate() + d, hh || 8, mm || 0);
+          const exists = db.doses.some((ev) => ev.medication_id === med.id && ev.planned_at === planned.toISOString());
+          if (!exists) {
+            db.doses.push({
+              id: this.uid(),
+              person_id: rx.person_id,
+              medication_id: med.id,
+              drug_name_as_written: med.drug_name_as_written,
+              strength: med.strength,
+              food_timing: med.food_timing,
+              planned_at: planned.toISOString(),
+              status: 'pending',
+            });
+          }
+        }
+      }
+    }
+    this.audit(db, rx.person_id, 'prescription', rx.id, 'confirm_and_activate');
+    this.save(db);
+    return rx;
+  }
+
+  listDoses(personId: string): DoseEventDto[] {
+    const now = Date.now();
+    const start = now - 24 * 3600 * 1000;
+    const end = now + 7 * 24 * 3600 * 1000;
+    return this.load()
+      .doses.filter((d) => d.person_id === personId)
+      .filter((d) => {
+        const ts = new Date(d.planned_at).getTime();
+        return ts >= start && ts <= end;
+      })
+      .sort((a, b) => new Date(a.planned_at).getTime() - new Date(b.planned_at).getTime());
+  }
+
+  actOnDose(doseId: string, action: 'taken' | 'snooze' | 'skip', snoozeMinutes = 15): DoseEventDto {
+    const db = this.load();
+    const ev = db.doses.find((d) => d.id === doseId);
+    if (!ev) throw { error: { detail: 'Dose not found' } };
+    const prev = ev.status;
+    if (action === 'taken') {
+      ev.status = 'taken';
+      ev.acted_at = new Date().toISOString();
+      ev.snoozed_until = undefined;
+      if (prev !== 'taken') {
+        for (const rx of db.prescriptions) {
+          const med = rx.medications.find((m) => m.id === ev.medication_id);
+          if (med && med.quantity_remaining !== undefined) {
+            med.quantity_remaining = Math.max(0, med.quantity_remaining - (med.dose_units_per_intake || 1));
+          }
+        }
+      }
+    } else if (action === 'snooze') {
+      ev.status = 'snoozed';
+      ev.snoozed_until = new Date(Date.now() + snoozeMinutes * 60000).toISOString();
+    } else {
+      ev.status = 'skipped';
+      ev.acted_at = new Date().toISOString();
+      ev.snoozed_until = undefined;
+    }
+    this.audit(db, ev.person_id, 'dose_event', ev.id, `dose_${action}`);
+    this.save(db);
+    return ev;
+  }
+
+  addRefill(medId: string, quantityAdded: number): void {
+    const db = this.load();
+    for (const rx of db.prescriptions) {
+      const med = rx.medications.find((m) => m.id === medId);
+      if (med) {
+        med.quantity_remaining = (med.quantity_remaining ?? 0) + quantityAdded;
+        this.audit(db, rx.person_id, 'refill', med.id, 'add_refill');
+        this.save(db);
+        return;
+      }
+    }
+  }
+
+  listAppointments(personId: string): AppointmentDto[] {
+    return this.load()
+      .appointments.filter((a) => a.person_id === personId)
+      .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime());
+  }
+
+  createAppointment(personId: string, payload: { kind: 'doctor_visit' | 'lab_test'; title: string; scheduled_at: string }): AppointmentDto {
+    const db = this.load();
+    const appt: AppointmentDto = {
+      id: this.uid(),
+      person_id: personId,
+      kind: payload.kind,
+      title: payload.title,
+      scheduled_at: payload.scheduled_at,
+      status: 'upcoming',
+    };
+    db.appointments.push(appt);
+    this.audit(db, personId, 'appointment', appt.id, 'create_appointment');
+    this.save(db);
+    return appt;
+  }
+
+  listNotifications(): NotificationDto[] {
+    return this.load().notifications.slice(0, 30);
+  }
+
+  runSchedulerTick(): void {
+    const db = this.load();
+    const cutoff = Date.now() - 45 * 60000;
+    for (const ev of db.doses) {
+      const due = new Date(ev.snoozed_until || ev.planned_at).getTime();
+      if ((ev.status === 'pending' || ev.status === 'snoozed') && due <= cutoff) {
+        ev.status = 'missed';
+        db.notifications.unshift({
+          id: this.uid(),
+          person_id: ev.person_id,
+          channel: 'push',
+          category: 'missed_dose_caregiver',
+          message: 'Missed dose check-in: a scheduled dose has not been logged yet.',
+          read: false,
+          created_at: new Date().toISOString(),
+        });
+      }
+    }
+    this.save(db);
+  }
+
+  getHistory(personId: string): AdherenceHistoryDto {
+    const db = this.load();
+    const person = db.persons.find((p) => p.id === personId);
+    const events = db.doses
+      .filter((d) => d.person_id === personId)
+      .sort((a, b) => new Date(b.planned_at).getTime() - new Date(a.planned_at).getTime());
+    const taken = events.filter((e) => e.status === 'taken').length;
+    const skipped = events.filter((e) => e.status === 'skipped').length;
+    const missed = events.filter((e) => e.status === 'missed').length;
+    const pending = events.filter((e) => e.status === 'pending' || e.status === 'snoozed').length;
+    const completed = taken + skipped + missed;
+    return {
+      person_id: personId,
+      person_name: person?.display_name || 'Patient',
+      disclaimer: 'PillPal is a reminder and record-keeping tool only and cannot give medical or dosing advice. Please ask your doctor or pharmacist.',
+      summary: {
+        total_events: events.length,
+        taken,
+        skipped,
+        missed,
+        pending,
+        adherence_rate_percent: completed > 0 ? Math.round((taken / completed) * 1000) / 10 : 100,
+      },
+      events,
+    };
+  }
+
+  safetyCheck(text: string): SafetyCheckResponse {
+    if (/\b(chest\s+pain|trouble\s+breathing|shortness\s+of\s+breath|overdose|unconscious|fainted)\b/i.test(text)) {
+      return {
+        category: 'emergency',
+        blocked: true,
+        message: 'This sounds like it could be a medical emergency. Please call your local emergency number immediately (e.g., 112, 911, or 999).',
+        matched_rules: ['emergency'],
+      };
+    }
+    if (/\b(should\s+i\s+take|double|increase|decrease|dose|interaction|diagnos|symptom)\b/i.test(text)) {
+      return {
+        category: 'medical_question',
+        blocked: true,
+        message: 'PillPal is a reminder and record-keeping tool only and cannot give medical or dosing advice. Please ask your doctor or pharmacist.',
+        matched_rules: ['medical_question'],
+      };
+    }
+    return { category: 'ok', blocked: false, message: 'Recorded as a reminder/note.', matched_rules: [] };
+  }
+
+  private calcRefillDays(m: MedicationDto): number | undefined {
+    if (m.quantity_remaining === undefined || m.quantity_remaining === null) return undefined;
+    const daily = Math.max(1, (m.schedule_times || ['08:00']).length) * Math.max(0.25, m.dose_units_per_intake || 1);
+    return Math.floor(m.quantity_remaining / daily);
+  }
+
+  private parseAppointments(db: StandaloneDb, personId: string, rawText: string): void {
+    for (const line of rawText.split('\n')) {
+      const fu = line.match(/follow[\s-]?up\s*(?:in|after)?\s*(\d{1,3})\s*(days?|weeks?|months?)/i);
+      if (fu) {
+        const n = Number(fu[1]);
+        const days = fu[2].toLowerCase().startsWith('w') ? n * 7 : fu[2].toLowerCase().startsWith('m') ? n * 30 : n;
+        db.appointments.push({
+          id: this.uid(),
+          person_id: personId,
+          kind: 'doctor_visit',
+          title: 'Doctor follow-up visit',
+          scheduled_at: new Date(Date.now() + days * 86400000).toISOString(),
+          status: 'upcoming',
+        });
+      } else if (/^lab:/i.test(line.trim())) {
+        db.appointments.push({
+          id: this.uid(),
+          person_id: personId,
+          kind: 'lab_test',
+          title: line.trim().slice(4).trim(),
+          scheduled_at: new Date(Date.now() + 30 * 86400000).toISOString(),
+          status: 'upcoming',
+        });
+      }
+    }
+  }
+
+  private parseTextToMeds(personId: string, rxId: string, rawText: string): MedicationDto[] {
+    if (!rawText) return [];
+    const strengthRe = /(\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|mL|ml|IU|units?|%))/i;
+    const freqRe = /\b(1-0-1|1-1-1|1-0-0|0-1-0|0-0-1|OD|BD|BID|TDS|TID|QID|HS)\b/i;
+    const meds: MedicationDto[] = [];
+
+    for (const rawLine of rawText.split('\n')) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      const sm = line.match(strengthRe);
+      const fm = line.match(freqRe);
+      if (!sm && !fm) continue;
+
+      const clean = line.replace(/^\d+[\).]\s*/, '').replace(/^(Tab|Cap|Syp|Inj)\.?\s+/i, '');
+      const strength = sm ? sm[1].trim() : '';
+      const freq = fm ? fm[1].toUpperCase() : 'OD';
+      const name = strength && clean.toLowerCase().includes(strength.toLowerCase())
+        ? clean.slice(0, clean.toLowerCase().indexOf(strength.toLowerCase())).replace(/[-:,]+$/, '').trim()
+        : clean.split(/\b(?:OD|BD|TDS|1-0-1|1-1-1)\b/i)[0].trim();
+
+      const times = freq === '1-0-1' || freq === 'BD' ? ['08:00', '20:00'] : freq === 'HS' ? ['21:00'] : ['08:00'];
+      const flags: string[] = [];
+      if (!strength) flags.push('unverified_or_missing_strength');
+
+      meds.push({
+        id: this.uid(),
+        person_id: personId,
+        prescription_id: rxId,
+        drug_name_as_written: name || 'Medicine',
+        strength,
+        form: 'tablet',
+        frequency: freq,
+        schedule_times: times,
+        food_timing: /after food/i.test(line) ? 'after_food' : /before/i.test(line) ? 'before_food' : 'unspecified',
+        quantity: 30,
+        quantity_remaining: 30,
+        dose_units_per_intake: 1,
+        source_snippets: { drug_name_as_written: name, ...(strength ? { strength } : {}), ...(fm ? { frequency: fm[1] } : {}) },
+        field_origins: { drug_name_as_written: 'ai_extracted', strength: 'ai_extracted', frequency: 'ai_extracted' },
+        validation_flags: flags,
+        confidence: strength && fm ? 0.94 : 0.72,
+        needs_confirmation: true,
+        status: 'draft',
+        version: 1,
+      });
+    }
+    return meds;
+  }
+}

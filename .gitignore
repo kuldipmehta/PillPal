@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+extractor/.venv/
+
+# .NET
+.vs/
+**/.vs/
+api/**/bin/
+api/**/obj/
+api/**/storage/
+api/**/*.db
+api/**/*.sqlite3
+
+# Node / Ionic / Angular / Capacitor
+app/node_modules/
+app/dist/
+app/www/
+app/.angular/
+app/android/.gradle/
+app/android/**/build/
+app/android/local.properties
+app/ios/
+
+# Env / OS
+.env
+*.env.local
+.DS_Store
+Thumbs.db
+.vscode/

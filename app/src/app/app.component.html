@@ -1,0 +1,355 @@
+<ion-app>
+  <ion-header>
+    <ion-toolbar class="pp-topbar">
+      <ion-title>
+        <div style="display:flex;align-items:center;gap:8px;font-weight:700;">
+          <ion-icon name="medkit-outline" style="font-size:22px;"></ion-icon>
+          <span>PillPal</span>
+        </div>
+      </ion-title>
+      <div slot="end" style="display:flex;align-items:center;gap:8px;padding-right:10px;">
+        <select
+          aria-label="Language"
+          [(ngModel)]="lang"
+          style="border-radius:8px;padding:4px 8px;border:none;font-size:0.84em;background:#ffffff;color:#0f172a;font-weight:600;"
+        >
+          <option value="en">EN</option>
+          <option value="hi">हिन्दी</option>
+          <option value="es">ES</option>
+        </select>
+        <ion-button *ngIf="token" fill="outline" color="light" size="small" (click)="toggleSeniorMode()">
+          {{ seniorMode ? '✓ ' : '' }}{{ t('seniorMode') }}
+        </ion-button>
+        <ion-button *ngIf="token" fill="clear" color="light" size="small" (click)="signOut()">
+          <ion-icon name="log-out-outline" slot="icon-only"></ion-icon>
+        </ion-button>
+      </div>
+    </ion-toolbar>
+  </ion-header>
+
+  <ion-content>
+    <div class="pp-shell">
+      <div *ngIf="errorMsg" class="pp-card" style="border-color:#f43f5e;background:#fff1f2;color:#881337;">
+        <strong>Error:</strong> {{ errorMsg }}
+      </div>
+      <div *ngIf="statusMsg" class="pp-card" style="border-color:#10b981;background:#ecfdf5;color:#064e3b;">
+        {{ statusMsg }}
+      </div>
+
+      <!-- MODULE 1: LOGIN & WELCOME (GMAIL / M365 / APPLE / EMAIL) -->
+      <div *ngIf="!token" class="pp-login-grid">
+        <div class="pp-login-hero">
+          <div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <ion-icon name="shield-checkmark-outline" style="font-size:28px;color:#34d399;"></ion-icon>
+              <strong style="font-size:1.25em;">PillPal</strong>
+            </div>
+            <h1>{{ t('heroTitle') }}</h1>
+            <p style="color:#cbd5e1;font-size:0.96em;line-height:1.55;margin:0;">
+              {{ t('heroSub') }}
+            </p>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pp-trust-pill"><ion-icon name="checkmark-circle-outline"></ion-icon> Prescription is source of truth</span>
+            <span class="pp-trust-pill"><ion-icon name="lock-closed-outline"></ion-icon> Private &amp; consent-gated</span>
+            <span class="pp-trust-pill"><ion-icon name="alarm-outline"></ion-icon> Offline phone alarms</span>
+          </div>
+        </div>
+
+        <div class="pp-login-form-pane">
+          <div class="pp-auth-card">
+            <h2 style="margin:0 0 14px;font-size:1.25em;">{{ t('welcome') }}</h2>
+
+            <div style="display:grid;gap:9px;">
+              <button type="button" class="pp-sso-btn" (click)="loginWithSso('google')">
+                <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                  <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                </svg>
+                <span>Continue with Google (Gmail)</span>
+              </button>
+
+              <button type="button" class="pp-sso-btn" (click)="loginWithSso('microsoft')">
+                <svg width="17" height="17" viewBox="0 0 21 21" aria-hidden="true">
+                  <rect x="1" y="1" width="9" height="9" fill="#f25022"/>
+                  <rect x="11" y="1" width="9" height="9" fill="#7fba00"/>
+                  <rect x="1" y="11" width="9" height="9" fill="#00a4ef"/>
+                  <rect x="11" y="11" width="9" height="9" fill="#ffb900"/>
+                </svg>
+                <span>Continue with Microsoft 365</span>
+              </button>
+
+              <button type="button" class="pp-sso-btn pp-sso-apple" (click)="loginWithSso('apple')">
+                <ion-icon name="logo-apple" style="font-size:18px;"></ion-icon>
+                <span>Continue with Apple</span>
+              </button>
+            </div>
+
+            <div class="pp-divider">or sign in with email</div>
+
+            <form (ngSubmit)="submitEmailAuth()" style="display:grid;gap:10px;">
+              <input
+                *ngIf="authMode === 'register'"
+                class="pp-input"
+                [(ngModel)]="fullName"
+                name="fullName"
+                placeholder="Full name"
+                required
+              />
+              <input
+                class="pp-input"
+                [(ngModel)]="email"
+                name="email"
+                type="email"
+                placeholder="you@example.com"
+                required
+              />
+              <div style="position:relative;">
+                <input
+                  class="pp-input"
+                  [(ngModel)]="password"
+                  name="password"
+                  [type]="showPassword ? 'text' : 'password'"
+                  placeholder="Password (min 6 chars)"
+                  required
+                  style="padding-right:40px;"
+                />
+                <button
+                  type="button"
+                  (click)="showPassword = !showPassword"
+                  style="position:absolute;right:10px;top:50%;transform:translateY(-50%);border:none;background:transparent;cursor:pointer;color:#475569;"
+                  aria-label="Toggle password visibility"
+                >
+                  <ion-icon [name]="showPassword ? 'eye-off-outline' : 'eye-outline'" style="font-size:19px;"></ion-icon>
+                </button>
+              </div>
+              <div style="text-align:right;font-size:0.84em;">
+                <a href="javascript:void(0)" (click)="forgotPassword()" style="color:#0a5c63;font-weight:600;text-decoration:none;">
+                  Forgot password?
+                </a>
+              </div>
+              <button type="submit" class="pp-primary-btn">
+                {{ authMode === 'register' ? 'Create Family Account' : 'Sign In' }}
+              </button>
+            </form>
+
+            <div style="text-align:center;margin-top:12px;font-size:0.86em;color:var(--pp-muted);">
+              {{ authMode === 'login' ? 'New family?' : 'Already registered?' }}
+              <a
+                href="javascript:void(0)"
+                (click)="authMode = authMode === 'login' ? 'register' : 'login'"
+                style="color:#0a5c63;font-weight:700;text-decoration:none;"
+              >
+                {{ authMode === 'login' ? 'Create account' : 'Sign In' }}
+              </a>
+            </div>
+
+            <!-- Standalone Android vs Server URL toggle -->
+            <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--pp-border);font-size:0.8em;color:var(--pp-muted);display:grid;gap:6px;">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;color:var(--pp-text);">
+                <input type="checkbox" [(ngModel)]="standaloneMode" (change)="saveConnectionSettings()" />
+                <span>Standalone Offline Phone Mode (no server required)</span>
+              </label>
+              <div *ngIf="!standaloneMode" style="display:flex;gap:6px;">
+                <input class="pp-input" style="padding:6px 8px;font-size:0.95em;" [(ngModel)]="serverUrlInput" placeholder="https://api.yourpillpal.com or blank for proxy" />
+                <ion-button size="small" fill="outline" (click)="saveConnectionSettings()">Save</ion-button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODULE 1: SIGNED-IN SHELL -->
+      <ng-container *ngIf="token">
+        <div class="pp-safety-strip">
+          <ion-icon name="shield-checkmark-outline" style="font-size:20px;flex-shrink:0;"></ion-icon>
+          <span>{{ t('safetyBanner') }}</span>
+        </div>
+
+        <div *ngIf="seniorMode" class="pp-senior-banner">
+          <strong>{{ t('seniorActiveMsg') }}</strong>
+          <ion-button color="light" fill="outline" size="small" (click)="speakSample()">
+            <ion-icon name="volume-high-outline" slot="start"></ion-icon>
+            {{ t('speakSample') }}
+          </ion-button>
+        </div>
+
+        <!-- Patient Profile Switcher -->
+        <div class="pp-card">
+          <div class="pp-grid-2" style="align-items:end;">
+            <div>
+              <small style="color:var(--pp-muted);font-weight:600;">Active Patient Profile ({{ user?.auth_provider | uppercase }})</small>
+              <select class="pp-input" [(ngModel)]="activePersonId" (change)="loadCareCircle()">
+                <option *ngIf="persons.length === 0" value="">No patient profile yet — create one</option>
+                <option *ngFor="let p of persons" [value]="p.id">
+                  {{ p.display_name }} ({{ p.your_role }})
+                </option>
+              </select>
+            </div>
+            <form (ngSubmit)="createPerson()" style="display:flex;gap:8px;">
+              <input
+                class="pp-input"
+                [(ngModel)]="newPersonName"
+                name="newPersonName"
+                placeholder="Add parent / patient (e.g., Asha Devi)"
+              />
+              <ion-button type="submit" color="primary">
+                <ion-icon name="person-add-outline" slot="start"></ion-icon>
+                Add
+              </ion-button>
+            </form>
+          </div>
+        </div>
+
+        <div *ngIf="activePerson" class="pp-nav-tabs">
+          <button type="button" class="pp-tab-pill" [class.active]="activeTab === 'today'" (click)="activeTab = 'today'">
+            <ion-icon name="time-outline"></ion-icon>
+            <span>{{ t('tabToday') }}</span>
+          </button>
+          <button type="button" class="pp-tab-pill" [class.active]="activeTab === 'prescriptions'" (click)="activeTab = 'prescriptions'">
+            <ion-icon name="document-text-outline"></ion-icon>
+            <span>{{ t('tabPrescriptions') }}</span>
+          </button>
+          <button type="button" class="pp-tab-pill" [class.active]="activeTab === 'refills'" (click)="activeTab = 'refills'">
+            <ion-icon name="calendar-outline"></ion-icon>
+            <span>{{ t('tabRefills') }}</span>
+          </button>
+          <button type="button" class="pp-tab-pill" [class.active]="activeTab === 'care'" (click)="activeTab = 'care'">
+            <ion-icon name="people-outline"></ion-icon>
+            <span>{{ t('tabCareAlarms') }}</span>
+          </button>
+          <button type="button" class="pp-tab-pill" [class.active]="activeTab === 'history'" (click)="activeTab = 'history'">
+            <ion-icon name="checkmark-circle-outline"></ion-icon>
+            <span>{{ t('tabHistory') }}</span>
+          </button>
+        </div>
+
+        <app-today-routine
+          *ngIf="activePerson && activeTab === 'today' && token"
+          [token]="token"
+          [personId]="activePerson.id"
+          [personName]="activePerson.display_name"
+          [isReadOnly]="activePerson.your_role === 'viewer'"
+          [seniorMode]="seniorMode"
+          [lang]="lang"
+          (statusChanged)="statusMsg = $event"
+          (errorOccurred)="errorMsg = $event"
+        ></app-today-routine>
+
+        <app-prescription-verify
+          *ngIf="activePerson && activeTab === 'prescriptions' && token"
+          [token]="token"
+          [personId]="activePerson.id"
+          [isReadOnly]="activePerson.your_role === 'viewer'"
+          [lang]="lang"
+          (statusChanged)="statusMsg = $event; loadCareCircle()"
+          (errorOccurred)="errorMsg = $event"
+        ></app-prescription-verify>
+
+        <app-refills-visits
+          *ngIf="activePerson && activeTab === 'refills' && token"
+          [token]="token"
+          [personId]="activePerson.id"
+          [isReadOnly]="activePerson.your_role === 'viewer'"
+          [lang]="lang"
+          (statusChanged)="statusMsg = $event"
+          (errorOccurred)="errorMsg = $event"
+        ></app-refills-visits>
+
+        <app-doctor-history
+          *ngIf="activePerson && activeTab === 'history' && token"
+          [token]="token"
+          [personId]="activePerson.id"
+          (deleteRequested)="deleteAccount()"
+        ></app-doctor-history>
+
+        <div *ngIf="activePerson && activeTab === 'care'" class="pp-grid-2">
+          <!-- Care Circle & Consent -->
+          <div class="pp-card">
+            <h2 style="margin-top:0;display:flex;align-items:center;gap:8px;font-size:1.15em;">
+              <ion-icon name="people-outline" color="primary"></ion-icon>
+              {{ t('careCircleTitle') }}
+            </h2>
+
+            <form *ngIf="activePerson.your_role === 'patient'" (ngSubmit)="inviteMember()" style="display:grid;gap:8px;margin-bottom:14px;">
+              <input class="pp-input" [(ngModel)]="inviteEmail" name="inviteEmail" type="email" placeholder="Registered family member email" required />
+              <div class="pp-grid-2">
+                <select class="pp-input" [(ngModel)]="inviteRole" name="inviteRole">
+                  <option value="caregiver">Caregiver (alerts + edits)</option>
+                  <option value="viewer">Viewer (read-only)</option>
+                </select>
+                <input class="pp-input" [(ngModel)]="inviteRelation" name="inviteRelation" placeholder="daughter / spouse" />
+              </div>
+              <button type="submit" class="pp-primary-btn">Invite to Care Circle</button>
+            </form>
+
+            <div class="pp-row" *ngFor="let m of members">
+              <div>
+                <strong>{{ m.full_name }}</strong> ({{ m.relationship_label }})
+                <div style="font-size:0.84em;color:var(--pp-muted);">{{ m.email }} · {{ m.role }}</div>
+              </div>
+              <ion-button
+                *ngIf="m.role !== 'patient' && activePerson.your_role === 'patient'"
+                size="small"
+                [color]="m.consent_active ? 'danger' : 'success'"
+                (click)="toggleConsent(m)"
+              >
+                {{ m.consent_active ? 'Revoke Consent' : 'Grant Consent' }}
+              </ion-button>
+              <ion-badge *ngIf="m.role === 'patient'" color="success">Owner</ion-badge>
+            </div>
+          </div>
+
+          <!-- Offline Phone Alarm Probe & Audit -->
+          <div>
+            <div class="pp-card">
+              <h2 style="margin-top:0;display:flex;align-items:center;gap:8px;font-size:1.15em;">
+                <ion-icon name="alarm-outline" color="primary"></ion-icon>
+                {{ t('alarmTitle') }}
+              </h2>
+              <p style="font-size:0.88em;color:var(--pp-muted);margin-top:0;">
+                Verifies offline local notification permissions, Android 12+ exact alarms, and iOS's 64-notification limit before building Modules 2–5.
+              </p>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+                <ion-chip color="primary"><ion-label>Platform: {{ alarmDiagnostics.platform }}</ion-label></ion-chip>
+                <ion-chip color="success"><ion-label>iOS Window: {{ alarmDiagnostics.rollingWindowLimit }} / {{ alarmDiagnostics.iosCapLimit }}</ion-label></ion-chip>
+                <ion-chip [color]="alarmDiagnostics.exactAlarmStatus === 'denied' ? 'warning' : 'success'">
+                  <ion-label>Exact Alarm: {{ alarmDiagnostics.exactAlarmStatus }}</ion-label>
+                </ion-chip>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <ion-button color="primary" (click)="testOfflineAlarm()">
+                  <ion-icon name="notifications-outline" slot="start"></ion-icon>
+                  Send Privacy-Safe Test Alarm
+                </ion-button>
+                <ion-button
+                  *ngIf="alarmDiagnostics.exactAlarmStatus === 'denied'"
+                  color="warning"
+                  (click)="openExactAlarmSettings()"
+                >
+                  Open Exact Alarm Settings
+                </ion-button>
+              </div>
+            </div>
+
+            <div class="pp-card" *ngIf="!seniorMode">
+              <h3 style="margin-top:0;font-size:1.05em;">Recent Audit Trail</h3>
+              <div *ngFor="let log of auditLogs.slice(0, 6)" style="padding:6px 0;border-bottom:1px solid var(--pp-border);font-size:0.86em;">
+                <strong>{{ log.action }}</strong> ({{ log.entity_type }}) · {{ log.created_at | date:'short' }}
+              </div>
+              <div style="margin-top:14px;">
+                <ion-button color="danger" fill="outline" size="small" (click)="deleteAccount()">
+                  <ion-icon name="trash-outline" slot="start"></ion-icon>
+                  Delete My Account &amp; Data
+                </ion-button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </ng-container>
+    </div>
+  </ion-content>
+</ion-app>

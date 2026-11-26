@@ -1,0 +1,144 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using PillPal.Api.Data;
+using PillPal.Api.Models;
+using PillPal.Api.Services;
+using Xunit;
+
+namespace PillPal.Tests;
+
+public sealed class Module3to5Tests : IClassFixture<WebApplicationFactory<Program>>
+{
+    private readonly WebApplicationFactory<Program> _factory;
+
+    public Module3to5Tests(WebApplicationFactory<Program> factory)
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"pillpal_m35_test_{Guid.NewGuid():N}.db");
+        var blobDir = Path.Combine(Path.GetTempPath(), $"pillpal_m35_blobs_{Guid.NewGuid():N}");
+        _factory = factory.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("PillPal:DatabaseConnectionString", $"Data Source={dbPath}");
+            b.UseSetting("PillPal:BlobDir", blobDir);
+            b.UseSetting("PillPal:ExtractionServiceUrl", "http://127.0.0.1:59999");
+        });
+    }
+
+    [Fact]
+    public async Task DoseActions_Refills_MissedCaregiverAlerts_AndHistoryExport()
+    {
+        var client = _factory.CreateClient();
+        var pReg = await client.PostAsJsonAsync("/api/v1/auth/register", new
+        {
+            email = $"p35_{Guid.NewGuid():N}@example.com",
+            full_name = "Asha Devi",
+            password = "StrongPassword123",
+            timezone = "Asia/Kolkata"
+        });
+        pReg.EnsureSuccessStatusCode();
+        var pToken = (await pReg.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+
+        var cReg = await client.PostAsJsonAsync("/api/v1/auth/sso/google", new
+        {
+            email = $"c35_{Guid.NewGuid():N}@gmail.com",
+            full_name = "Priya Devi"
+        });
+        cReg.EnsureSuccessStatusCode();
+        var cDoc = await cReg.Content.ReadFromJsonAsync<JsonElement>();
+        var cToken = cDoc.GetProperty("access_token").GetString()!;
+        var cUid = cDoc.GetProperty("user").GetProperty("id").GetString()!;
+        var cEmail = cDoc.GetProperty("user").GetProperty("email").GetString()!;
+
+        var pClient = _factory.CreateClient();
+        pClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", pToken);
+        var cClient = _factory.CreateClient();
+        cClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", cToken);
+
+        var personResp = await pClient.PostAsJsonAsync("/api/v1/persons", new { display_name = "Asha Devi", timezone = "Asia/Kolkata" });
+        var personId = (await personResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+
+        await pClient.PostAsJsonAsync($"/api/v1/persons/{personId}/members", new { email = cEmail, role = "caregiver", relationship_label = "daughter" });
+        await pClient.PostAsJsonAsync($"/api/v1/persons/{personId}/consents", new { grantee_user_id = cUid });
+
+        // Create active medication with quantity 6 -> 1 taken leaves 5 days remaining
+        var rxResp = await pClient.PostAsJsonAsync($"/api/v1/persons/{personId}/prescriptions/manual", new
+        {
+            activate_immediately = true,
+            medications = new[]
+            {
+                new { drug_name_as_written = "Metformin", strength = "500 mg", frequency = "OD", quantity = 6 }
+            }
+        });
+        rxResp.EnsureSuccessStatusCode();
+        var medId = (await rxResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("medications")[0].GetProperty("id").GetString()!;
+
+        var doses = await pClient.GetFromJsonAsync<JsonElement[]>($"/api/v1/persons/{personId}/doses");
+        Assert.NotEmpty(doses!);
+        var doseId = doses![0].GetProperty("id").GetString()!;
+
+        var actResp = await pClient.PostAsJsonAsync($"/api/v1/doses/{doseId}/action", new { action = "taken" });
+        actResp.EnsureSuccessStatusCode();
+        Assert.Equal("taken", (await actResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString());
+
+        var meds = await pClient.GetFromJsonAsync<JsonElement[]>($"/api/v1/persons/{personId}/medications");
+        Assert.Equal(5, meds![0].GetProperty("quantity_remaining").GetDouble());
+        Assert.Equal(5, meds![0].GetProperty("days_until_refill").GetInt32());
+
+        // Refill adds 30 tablets -> 35 remaining
+        var refResp = await pClient.PostAsJsonAsync($"/api/v1/medications/{medId}/refill", new { quantity_added = 30 });
+        refResp.EnsureSuccessStatusCode();
+        meds = await pClient.GetFromJsonAsync<JsonElement[]>($"/api/v1/persons/{personId}/medications");
+        Assert.Equal(35, meds![0].GetProperty("quantity_remaining").GetDouble());
+
+        // Add overdue dose and run scheduler tick -> caregiver receives privacy-safe alert
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PillPalDbContext>();
+            db.DoseEvents.Add(new DoseEvent
+            {
+                PersonId = personId,
+                MedicationId = medId,
+                PlannedAt = DateTimeOffset.UtcNow.AddHours(-2),
+                Status = "pending"
+            });
+            await db.SaveChangesAsync();
+            var scheduler = scope.ServiceProvider.GetRequiredService<DoseSchedulerService>();
+            await scheduler.RunTickAsync(db);
+        }
+
+        var notifs = await cClient.GetFromJsonAsync<JsonElement[]>("/api/v1/notifications");
+        Assert.NotEmpty(notifs!);
+        Assert.DoesNotContain("Metformin", notifs![0].GetProperty("message").GetString()!);
+
+        // Doctor history JSON + CSV
+        var hist = await pClient.GetFromJsonAsync<JsonElement>($"/api/v1/persons/{personId}/history");
+        Assert.Equal(1, hist.GetProperty("summary").GetProperty("taken").GetInt32());
+        Assert.Equal(1, hist.GetProperty("summary").GetProperty("missed").GetInt32());
+
+        var csvResp = await pClient.GetAsync($"/api/v1/persons/{personId}/history?export=csv");
+        csvResp.EnsureSuccessStatusCode();
+        var csv = await csvResp.Content.ReadAsStringAsync();
+        Assert.Contains("Metformin", csv);
+    }
+
+    [Fact]
+    public async Task SafetyGuardrails_BlockMedicalQuestionsAndEmergencies()
+    {
+        var client = _factory.CreateClient();
+        var reg = await client.PostAsJsonAsync("/api/v1/auth/sso/apple", new { email = $"saf_{Guid.NewGuid():N}@icloud.com" });
+        var token = (await reg.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var advice = await (await client.PostAsJsonAsync("/api/v1/safety/check", new { text = "Should I double my dose?" }))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(advice.GetProperty("blocked").GetBoolean());
+        Assert.Equal("medical_question", advice.GetProperty("category").GetString());
+
+        var emerg = await (await client.PostAsJsonAsync("/api/v1/safety/check", new { text = "Severe chest pain and trouble breathing" }))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(emerg.GetProperty("blocked").GetBoolean());
+        Assert.Equal("emergency", emerg.GetProperty("category").GetString());
+    }
+}

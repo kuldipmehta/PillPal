@@ -1,0 +1,317 @@
+:root {
+  --ion-color-primary: #0a5c63;
+  --ion-color-primary-rgb: 10, 92, 99;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-shade: #084f56;
+  --ion-color-primary-tint: #1f6d74;
+
+  --ion-color-secondary: #132a3e;
+  --ion-color-success: #10b981;
+  --ion-color-warning: #f59e0b;
+  --ion-color-danger: #f43f5e;
+
+  --pp-bg: #faf9f6;
+  --pp-surface: #ffffff;
+  --pp-border: #e2e8f0;
+  --pp-text: #0f172a;
+  --pp-muted: #475569;
+  --pp-hero: linear-gradient(145deg, #0a5c63 0%, #132a3e 100%);
+  --pp-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+  --pp-scale: 1;
+}
+
+body {
+  margin: 0;
+  background: var(--pp-bg);
+  color: var(--pp-text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  font-size: calc(16px * var(--pp-scale));
+}
+
+body.senior-mode {
+  --pp-scale: 1.22;
+  --pp-bg: #ffffff;
+  --pp-border: #1e293b;
+}
+
+.pp-shell {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 16px 18px 80px;
+}
+
+.pp-topbar {
+  --background: linear-gradient(135deg, #0a5c63 0%, #132a3e 100%);
+  --color: #ffffff;
+}
+
+/* Split Login Hero */
+.pp-login-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid var(--pp-border);
+  box-shadow: var(--pp-shadow);
+  background: var(--pp-surface);
+  margin: 18px auto;
+}
+
+.pp-login-hero {
+  background: var(--pp-hero);
+  color: #ffffff;
+  padding: 36px 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.pp-login-hero h1 {
+  font-size: 1.9em;
+  line-height: 1.2;
+  margin: 12px 0;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.pp-trust-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 0.86em;
+  color: #ecfdf5;
+  width: fit-content;
+}
+
+.pp-login-form-pane {
+  background: var(--pp-bg);
+  padding: 30px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pp-auth-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--pp-surface);
+  border: 1px solid var(--pp-border);
+  border-radius: 18px;
+  padding: 24px;
+  box-shadow: var(--pp-shadow);
+}
+
+.pp-sso-btn {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--pp-border);
+  background: #ffffff;
+  color: var(--pp-text);
+  font-weight: 600;
+  font-size: 0.94em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.1s ease;
+}
+
+.pp-sso-btn:hover {
+  border-color: #0a5c63;
+  transform: translateY(-1px);
+}
+
+.pp-sso-apple {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+
+.pp-primary-btn {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: none;
+  background: var(--pp-hero);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.98em;
+  cursor: pointer;
+}
+
+.pp-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+  color: var(--pp-muted);
+  font-size: 0.82em;
+}
+
+.pp-divider::before,
+.pp-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--pp-border);
+}
+
+.pp-card {
+  background: var(--pp-surface);
+  border: 1px solid var(--pp-border);
+  border-radius: 18px;
+  box-shadow: var(--pp-shadow);
+  padding: 18px;
+  margin-bottom: 14px;
+}
+
+body.senior-mode .pp-card {
+  border-width: 2px;
+  padding: 22px;
+}
+
+.pp-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.pp-input {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--pp-border);
+  border-radius: 11px;
+  font-size: 0.96em;
+  background: #ffffff;
+  color: var(--pp-text);
+}
+
+.pp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--pp-border);
+  border-radius: 14px;
+  margin-bottom: 10px;
+  background: #ffffff;
+}
+
+body.senior-mode .pp-row {
+  border-width: 2px;
+  padding: 16px;
+}
+
+.pp-safety-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #064e3b;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 0.88em;
+  margin-bottom: 14px;
+}
+
+.pp-senior-banner {
+  background: var(--pp-hero);
+  color: #ffffff;
+  padding: 12px 16px;
+  border-radius: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.pp-nav-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.pp-tab-pill {
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+  color: var(--pp-text);
+  font-weight: 600;
+  font-size: 0.92em;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.pp-tab-pill.active {
+  background: var(--pp-hero);
+  border-color: #0a5c63;
+  color: #ffffff;
+}
+
+.pp-rx-preview {
+  background: #f8fafc;
+  border: 1px solid var(--pp-border);
+  border-radius: 14px;
+  padding: 14px;
+  max-height: 520px;
+  overflow: auto;
+}
+
+.pp-rx-preview img {
+  max-width: 100%;
+  border-radius: 10px;
+}
+
+.pp-draft-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 0.88em;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.pp-snippet {
+  background: #f8fafc;
+  border-left: 3px solid #0a5c63;
+  padding: 7px 10px;
+  border-radius: 0 8px 8px 0;
+  font-size: 0.84em;
+  color: var(--pp-muted);
+  margin-top: 10px;
+}
+
+@media (max-width: 820px) {
+  .pp-login-grid,
+  .pp-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .pp-login-hero {
+    padding: 24px 20px;
+  }
+  .pp-login-form-pane {
+    padding: 18px 14px;
+  }
+}

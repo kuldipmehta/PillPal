@@ -1,0 +1,50 @@
+<div *ngIf="history" class="pp-card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+    <div>
+      <h2 style="margin:0;">Doctor Visit Summary — {{ history.person_name }}</h2>
+      <small style="color:var(--pp-muted);">{{ history.disclaimer }}</small>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <ion-button size="small" fill="outline" (click)="exportCsv()">
+        <ion-icon name="download-outline" slot="start"></ion-icon>
+        Export CSV
+      </ion-button>
+      <ion-button size="small" (click)="printReport()">
+        <ion-icon name="print-outline" slot="start"></ion-icon>
+        Print
+      </ion-button>
+    </div>
+  </div>
+
+  <div class="pp-grid-2" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px;">
+    <div class="pp-card" style="margin:0;">
+      <small style="color:var(--pp-muted);">Adherence (30d)</small>
+      <h2 style="margin:4px 0;color:#0a5c63;">{{ history.summary.adherence_rate_percent }}%</h2>
+    </div>
+    <div class="pp-card" style="margin:0;">
+      <small style="color:var(--pp-muted);">Taken / Skipped</small>
+      <h2 style="margin:4px 0;color:#10b981;">{{ history.summary.taken }} / {{ history.summary.skipped }}</h2>
+    </div>
+    <div class="pp-card" style="margin:0;">
+      <small style="color:var(--pp-muted);">Missed</small>
+      <h2 style="margin:4px 0;color:#f43f5e;">{{ history.summary.missed }}</h2>
+    </div>
+  </div>
+
+  <div class="pp-row" *ngFor="let ev of history.events.slice(0, 25)">
+    <div>
+      <strong>{{ ev.drug_name_as_written }}</strong> {{ ev.strength }}
+      <div style="font-size:0.85em;color:var(--pp-muted);">{{ ev.planned_at | date:'medium' }}</div>
+    </div>
+    <ion-badge [color]="ev.status === 'taken' ? 'success' : ev.status === 'missed' ? 'danger' : 'medium'">
+      {{ ev.status }}
+    </ion-badge>
+  </div>
+
+  <div style="margin-top:20px;padding-top:14px;border-top:1px solid var(--pp-border);">
+    <ion-button color="danger" fill="outline" size="small" (click)="deleteRequested.emit()">
+      <ion-icon name="trash-outline" slot="start"></ion-icon>
+      Delete My Account &amp; Data
+    </ion-button>
+  </div>
+</div>
