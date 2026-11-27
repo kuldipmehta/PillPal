@@ -1,0 +1,116 @@
+name: Deploy PillPal Mobile (Android & iOS)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      - name: Build Debug APK
+        run: |
+          cd android
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pillpal-debug-apk
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+
+  ios-ipa:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync ios
+      - name: Build Unsigned iOS App & Package IPA
+        run: |
+          cd ios/App
+          pod install
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/App.app
+          zip -r PillPal-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pillpal-ios-ipa
+          path: app/ios/App/PillPal-unsigned.ipa
+
+  publish-release:
+    needs: [android-apk, ios-ipa]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pillpal-debug-apk
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: pillpal-ios-ipa
+          path: release-assets
+      - name: Publish Mobile Builds to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv release-assets/app-debug.apk release-assets/PillPal-android-debug.apk
+          TAG="mobile-latest"
+          TITLE="PillPal Mobile Builds (Android APK & iOS IPA)"
+          NOTES="Latest automated builds from commit ${GITHUB_SHA::7}.\n\n- **Android:** Download \`PillPal-android-debug.apk\` directly on your phone and install.\n- **iOS (iPhone):** Download \`PillPal-unsigned.ipa\` and sideload via Sideloadly/AltStore (Windows) or open \`app/ios/App/App.xcworkspace\` in Xcode (Mac)."
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              release-assets/PillPal-android-debug.apk \
+              release-assets/PillPal-unsigned.ipa \
+              --repo "${{ github.repository }}" \
+              --clobber
+            gh release edit "$TAG" \
+              --repo "${{ github.repository }}" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --target "$GITHUB_SHA"
+          else
+            gh release create "$TAG" \
+              release-assets/PillPal-android-debug.apk \
+              release-assets/PillPal-unsigned.ipa \
+              --repo "${{ github.repository }}" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --target "$GITHUB_SHA" \
+              --prerelease
+          fi
