@@ -2,30 +2,25 @@ import { Injectable } from '@angular/core';
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
+import { GOOGLE_OAUTH_CLIENT_ID } from '../../../environments/google-oauth.config';
 import { AppConfigService } from './app-config.service';
 
-export type SsoProvider = 'google' | 'microsoft' | 'apple';
-
-export interface OAuthClientConfig {
-  googleClientId: string;
-  microsoftClientId: string;
-  appleClientId: string;
-}
-
-interface PendingOAuthRequest {
-  provider: SsoProvider;
+interface PendingGoogleOAuth {
   state: string;
+  nonce: string;
   codeVerifier: string;
   codeChallengeMethod: 'S256' | 'plain';
   redirectUri: string;
   clientId: string;
+  flow: 'code' | 'id_token';
   createdAt: number;
 }
 
-export interface LiveOAuthResult {
-  provider: SsoProvider;
-  code: string;
-  codeVerifier: string;
+export interface GoogleOAuthCallbackResult {
+  flow: 'code' | 'id_token';
+  code?: string;
+  codeVerifier?: string;
+  idToken?: string;
   redirectUri: string;
   clientId: string;
   directProfile?: { email: string; fullName: string };
@@ -33,48 +28,25 @@ export interface LiveOAuthResult {
 
 @Injectable({ providedIn: 'root' })
 export class OAuthService {
-  private readonly clientsKey = 'pillpal_oauth_clients';
+  private readonly googleClientKey = 'pillpal_google_client_id';
   private readonly pendingKey = 'pillpal_oauth_pending';
   readonly mobileCustomRedirectUri = 'com.pillpal.familyapp://oauth/callback';
 
   constructor(private readonly cfg: AppConfigService) {}
 
-  getClientConfig(): OAuthClientConfig {
-    try {
-      const raw = localStorage.getItem(this.clientsKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<OAuthClientConfig>;
-        return {
-          googleClientId: (parsed.googleClientId || '').trim(),
-          microsoftClientId: (parsed.microsoftClientId || '').trim(),
-          appleClientId: (parsed.appleClientId || '').trim(),
-        };
-      }
-    } catch {
-      // ignore corrupted storage
+  getGoogleClientId(): string {
+    const stored = (localStorage.getItem(this.googleClientKey) || '').trim();
+    return stored || GOOGLE_OAUTH_CLIENT_ID.trim();
+  }
+
+  saveGoogleClientId(clientId: string): string {
+    const clean = (clientId || '').trim();
+    if (clean) {
+      localStorage.setItem(this.googleClientKey, clean);
+    } else {
+      localStorage.removeItem(this.googleClientKey);
     }
-    return { googleClientId: '', microsoftClientId: '', appleClientId: '' };
-  }
-
-  saveClientConfig(next: Partial<OAuthClientConfig>): OAuthClientConfig {
-    const merged: OAuthClientConfig = {
-      ...this.getClientConfig(),
-      ...next,
-    };
-    const clean: OAuthClientConfig = {
-      googleClientId: merged.googleClientId.trim(),
-      microsoftClientId: merged.microsoftClientId.trim(),
-      appleClientId: merged.appleClientId.trim(),
-    };
-    localStorage.setItem(this.clientsKey, JSON.stringify(clean));
-    return clean;
-  }
-
-  getClientId(provider: SsoProvider): string {
-    const cfg = this.getClientConfig();
-    if (provider === 'google') return cfg.googleClientId;
-    if (provider === 'microsoft') return cfg.microsoftClientId;
-    return cfg.appleClientId;
+    return this.getGoogleClientId();
   }
 
   getRedirectUri(): string {
@@ -87,10 +59,6 @@ export class OAuthService {
     return typeof window !== 'undefined' ? `${window.location.origin}/` : 'http://localhost:4200/';
   }
 
-  hasPendingAuth(): boolean {
-    return !!localStorage.getItem(this.pendingKey);
-  }
-
   registerNativeDeepLinkHandler(onUrl: (url: string) => void): void {
     if (!Capacitor.isNativePlatform()) return;
     void App.addListener('appUrlOpen', ({ url }) => {
@@ -101,24 +69,31 @@ export class OAuthService {
     });
   }
 
-  async startLiveRedirect(provider: SsoProvider): Promise<void> {
-    const clientId = this.getClientId(provider);
+  async startGoogleRedirect(): Promise<void> {
+    const clientId = this.getGoogleClientId();
     if (!clientId) {
-      throw new Error(`${provider} Client ID is not configured yet.`);
+      throw new Error('Google OAuth Client ID is not configured yet.');
     }
 
     const redirectUri = this.getRedirectUri();
     const state = this.randomUrlSafe(24);
+    const nonce = this.randomUrlSafe(24);
     const codeVerifier = this.randomUrlSafe(48);
     const { challenge, method } = await this.buildPkceChallenge(codeVerifier);
 
-    const pending: PendingOAuthRequest = {
-      provider,
+    // On Web without a connected PillPal backend server, request id_token directly so
+    // standard Google Web Client IDs work without needing a browser-exposed client_secret.
+    const useWebIdToken = !Capacitor.isNativePlatform() && this.cfg.isStandalone;
+    const flow: 'code' | 'id_token' = useWebIdToken ? 'id_token' : 'code';
+
+    const pending: PendingGoogleOAuth = {
       state,
+      nonce,
       codeVerifier,
       codeChallengeMethod: method,
       redirectUri,
       clientId,
+      flow,
       createdAt: Date.now(),
     };
     localStorage.setItem(this.pendingKey, JSON.stringify(pending));
@@ -126,31 +101,22 @@ export class OAuthService {
     const params = new URLSearchParams({
       client_id: clientId,
       redirect_uri: redirectUri,
-      response_type: 'code',
+      scope: 'openid email profile',
       state,
+      prompt: 'select_account',
     });
 
-    let baseAuthUrl = '';
-    if (provider === 'google') {
-      baseAuthUrl = 'https://accounts.google.com/o/oauth2/v2/auth';
-      params.set('scope', 'openid email profile');
-      params.set('code_challenge', challenge);
-      params.set('code_challenge_method', method);
-      params.set('prompt', 'select_account consent');
-      params.set('access_type', 'online');
-    } else if (provider === 'microsoft') {
-      baseAuthUrl = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize';
-      params.set('scope', 'openid profile email User.Read');
-      params.set('code_challenge', challenge);
-      params.set('code_challenge_method', method);
-      params.set('prompt', 'select_account');
+    if (flow === 'id_token') {
+      params.set('response_type', 'id_token');
+      params.set('nonce', nonce);
     } else {
-      baseAuthUrl = 'https://appleid.apple.com/auth/authorize';
-      params.set('scope', 'name email');
-      params.set('response_mode', 'query');
+      params.set('response_type', 'code');
+      params.set('code_challenge', challenge);
+      params.set('code_challenge_method', method);
+      params.set('access_type', 'online');
     }
 
-    const authUrl = `${baseAuthUrl}?${params.toString()}`;
+    const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
     if (Capacitor.isNativePlatform()) {
       await Browser.open({ url: authUrl, presentationStyle: 'popover' });
     } else {
@@ -158,7 +124,7 @@ export class OAuthService {
     }
   }
 
-  async consumeCallbackUrl(callbackUrl: string, useDirectPkce: boolean): Promise<LiveOAuthResult | null> {
+  async consumeCallbackUrl(callbackUrl: string, useDirectMode: boolean): Promise<GoogleOAuthCallbackResult | null> {
     let parsed: URL;
     try {
       parsed = new URL(callbackUrl);
@@ -166,74 +132,86 @@ export class OAuthService {
       return null;
     }
 
-    const errorParam = parsed.searchParams.get('error');
-    const errorDesc = parsed.searchParams.get('error_description');
+    const hashParams = new URLSearchParams((parsed.hash || '').replace(/^#/, ''));
+    const errorParam = parsed.searchParams.get('error') || hashParams.get('error');
+    const errorDesc = parsed.searchParams.get('error_description') || hashParams.get('error_description');
     const code = parsed.searchParams.get('code');
-    const state = parsed.searchParams.get('state');
+    const idToken = hashParams.get('id_token') || parsed.searchParams.get('id_token');
+    const state = parsed.searchParams.get('state') || hashParams.get('state');
 
-    if (!code && !errorParam) return null;
+    if (!code && !idToken && !errorParam) return null;
 
     const rawPending = localStorage.getItem(this.pendingKey);
     localStorage.removeItem(this.pendingKey);
     if (!rawPending) {
-      throw new Error(errorDesc || errorParam || 'OAuth session expired. Please try signing in again.');
+      throw new Error(errorDesc || errorParam || 'Google sign-in session expired. Please try again.');
     }
 
-    const pending = JSON.parse(rawPending) as PendingOAuthRequest;
+    const pending = JSON.parse(rawPending) as PendingGoogleOAuth;
     if (errorParam) {
-      throw new Error(errorDesc || `Sign-in cancelled or denied (${errorParam}).`);
+      throw new Error(errorDesc || `Google sign-in cancelled or denied (${errorParam}).`);
     }
-    if (!state || state !== pending.state || !code) {
-      throw new Error('OAuth state mismatch. Please retry sign-in.');
+    if (!state || state !== pending.state) {
+      throw new Error('Google sign-in state mismatch. Please retry.');
     }
 
-    const result: LiveOAuthResult = {
-      provider: pending.provider,
+    if (idToken) {
+      const claims = this.decodeJwtPayload(idToken);
+      const email = ((claims['email'] as string) || '').trim().toLowerCase();
+      const fullName = ((claims['name'] as string) || email).trim();
+      return {
+        flow: 'id_token',
+        idToken,
+        redirectUri: pending.redirectUri,
+        clientId: pending.clientId,
+        directProfile: email ? { email, fullName } : undefined,
+      };
+    }
+
+    if (!code) {
+      throw new Error('Google callback did not return an authorization code.');
+    }
+
+    const result: GoogleOAuthCallbackResult = {
+      flow: 'code',
       code,
       codeVerifier: pending.codeVerifier,
       redirectUri: pending.redirectUri,
       clientId: pending.clientId,
     };
 
-    if (useDirectPkce) {
-      result.directProfile = await this.exchangeDirectPkce(result);
+    if (useDirectMode) {
+      result.directProfile = await this.exchangeDirectGooglePkce(code, pending.codeVerifier, pending.redirectUri, pending.clientId);
     }
 
     return result;
   }
 
-  private async exchangeDirectPkce(req: LiveOAuthResult): Promise<{ email: string; fullName: string }> {
-    if (req.provider === 'apple') {
-      throw new Error('Sign in with Apple requires connecting your PillPal backend URL in Connection Settings.');
-    }
-
-    const tokenEndpoint =
-      req.provider === 'google'
-        ? 'https://oauth2.googleapis.com/token'
-        : 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
-
+  private async exchangeDirectGooglePkce(
+    code: string,
+    codeVerifier: string,
+    redirectUri: string,
+    clientId: string,
+  ): Promise<{ email: string; fullName: string }> {
     const body = new URLSearchParams({
       grant_type: 'authorization_code',
-      code: req.code,
-      client_id: req.clientId,
-      redirect_uri: req.redirectUri,
-      code_verifier: req.codeVerifier,
+      code,
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      code_verifier: codeVerifier,
     });
-    if (req.provider === 'microsoft') {
-      body.set('scope', 'openid profile email User.Read');
-    }
 
-    const tokenResp = await fetch(tokenEndpoint, {
+    const tokenResp = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
     });
     const tokenJson = (await tokenResp.json()) as Record<string, string>;
     if (!tokenResp.ok) {
-      const msg = tokenJson['error_description'] || tokenJson['error'] || `${req.provider} token exchange failed.`;
+      const msg = tokenJson['error_description'] || tokenJson['error'] || 'Google token exchange failed.';
       if (msg.toLowerCase().includes('client_secret')) {
         throw new Error(
-          'Google Web Client IDs require client_secret on a backend server. Connect your PillPal API URL below OR use an Android/iOS/Desktop Google Client ID for direct phone login.',
+          'Google Web Client IDs require a backend client_secret for code exchange. Connect your PillPal API URL below or use an iOS/Desktop Google Client ID for direct phone login.',
         );
       }
       throw new Error(msg);
@@ -241,30 +219,24 @@ export class OAuthService {
 
     if (tokenJson['id_token']) {
       const claims = this.decodeJwtPayload(tokenJson['id_token']);
-      const email = (claims['email'] || claims['preferred_username'] || '') as string;
+      const email = (claims['email'] || '') as string;
       const fullName = (claims['name'] || email) as string;
-      if (email) {
-        return { email: email.toLowerCase(), fullName };
-      }
+      if (email) return { email: email.toLowerCase(), fullName };
     }
 
     if (tokenJson['access_token']) {
-      const userinfoUrl =
-        req.provider === 'google'
-          ? 'https://openidconnect.googleapis.com/v1/userinfo'
-          : 'https://graph.microsoft.com/oidc/userinfo';
-      const uResp = await fetch(userinfoUrl, {
+      const uResp = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
         headers: { Authorization: `Bearer ${tokenJson['access_token']}` },
       });
       if (uResp.ok) {
         const u = (await uResp.json()) as Record<string, string>;
-        const email = u['email'] || u['preferred_username'] || '';
+        const email = u['email'] || '';
         const fullName = u['name'] || email;
         if (email) return { email: email.toLowerCase(), fullName };
       }
     }
 
-    throw new Error(`Could not read email profile from ${req.provider}.`);
+    throw new Error('Could not read Google account email.');
   }
 
   private decodeJwtPayload(jwt: string): Record<string, unknown> {

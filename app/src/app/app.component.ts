@@ -17,7 +17,7 @@ import {
   PersonDto,
   UserDto,
 } from './core/services/module1-api.service';
-import { OAuthService, SsoProvider } from './core/services/oauth.service';
+import { OAuthService } from './core/services/oauth.service';
 import { AlarmDiagnostics, OfflineAlarmService } from './core/services/offline-alarm.service';
 import { DoctorHistoryComponent } from './pages/history/doctor-history.component';
 import { PrescriptionVerifyComponent } from './pages/prescriptions/prescription-verify.component';
@@ -82,10 +82,8 @@ export class AppComponent implements OnInit {
   serverUrlInput = '';
   standaloneMode = false;
 
-  oauthSetupProvider: SsoProvider | null = null;
+  showGoogleSetup = false;
   googleClientIdInput = '';
-  microsoftClientIdInput = '';
-  appleClientIdInput = '';
 
   constructor(
     private readonly api: Module1ApiService,
@@ -96,10 +94,7 @@ export class AppComponent implements OnInit {
   ) {
     this.serverUrlInput = this.cfg.apiBaseUrl;
     this.standaloneMode = this.cfg.isStandalone;
-    const savedClients = this.oauth.getClientConfig();
-    this.googleClientIdInput = savedClients.googleClientId;
-    this.microsoftClientIdInput = savedClients.microsoftClientId;
-    this.appleClientIdInput = savedClients.appleClientId;
+    this.googleClientIdInput = this.oauth.getGoogleClientId();
   }
 
   setLanguage(next: LanguageCode): void {
@@ -120,30 +115,27 @@ export class AppComponent implements OnInit {
 
     this.oauth.registerNativeDeepLinkHandler((url) => {
       this.zone.run(() => {
-        void this.handleOAuthCallbackUrl(url);
+        void this.handleGoogleCallbackUrl(url);
       });
     });
 
     if (!this.cfg.isStandalone) {
       try {
         const remote = await this.api.getSsoConfig();
-        const current = this.oauth.getClientConfig();
-        const saved = this.oauth.saveClientConfig({
-          googleClientId: current.googleClientId || remote.google_client_id || '',
-          microsoftClientId: current.microsoftClientId || remote.microsoft_client_id || '',
-          appleClientId: current.appleClientId || remote.apple_client_id || '',
-        });
-        this.googleClientIdInput = saved.googleClientId;
-        this.microsoftClientIdInput = saved.microsoftClientId;
-        this.appleClientIdInput = saved.appleClientId;
+        if (!this.oauth.getGoogleClientId() && remote.google_client_id) {
+          this.googleClientIdInput = this.oauth.saveGoogleClientId(remote.google_client_id);
+        }
       } catch {
-        // Backend optional; user can still use locally configured OAuth Client IDs
+        // Backend optional; user can still use locally configured Google Client ID
       }
     }
 
-    if (typeof window !== 'undefined' && (window.location.search.includes('code=') || window.location.search.includes('error='))) {
-      await this.handleOAuthCallbackUrl(window.location.href);
-      window.history.replaceState({}, document.title, window.location.pathname);
+    if (typeof window !== 'undefined') {
+      const combined = `${window.location.search}${window.location.hash}`;
+      if (combined.includes('code=') || combined.includes('id_token=') || combined.includes('error=')) {
+        await this.handleGoogleCallbackUrl(window.location.href);
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
     }
 
     if (!this.token) return;
@@ -220,57 +212,51 @@ export class AppComponent implements OnInit {
     }
   }
 
-  async loginWithSso(provider: SsoProvider): Promise<void> {
+  async loginWithGoogle(): Promise<void> {
     this.errorMsg = null;
     this.statusMsg = null;
 
-    const clientId = this.oauth.getClientId(provider);
-    if (!clientId) {
-      this.oauthSetupProvider = provider;
-      this.statusMsg = `Enter your ${this.providerTitle(provider)} OAuth Client ID once to redirect to live sign-in, or use Offline Preview below.`;
+    if (!this.oauth.getGoogleClientId()) {
+      this.showGoogleSetup = true;
+      this.statusMsg = 'Paste your Google OAuth Client ID once to redirect to Google Sign-In.';
       return;
     }
 
     try {
-      this.statusMsg = `Redirecting to ${this.providerTitle(provider)} sign-in...`;
-      await this.oauth.startLiveRedirect(provider);
+      this.statusMsg = 'Redirecting to Google account selection...';
+      await this.oauth.startGoogleRedirect();
     } catch (err: unknown) {
-      this.errorMsg = (err as Error)?.message || `Could not open ${this.providerTitle(provider)} login.`;
+      this.errorMsg = (err as Error)?.message || 'Could not open Google login.';
     }
   }
 
-  async saveOAuthClientIdsAndLaunch(): Promise<void> {
-    this.oauth.saveClientConfig({
-      googleClientId: this.googleClientIdInput,
-      microsoftClientId: this.microsoftClientIdInput,
-      appleClientId: this.appleClientIdInput,
-    });
-    const provider = this.oauthSetupProvider;
-    this.oauthSetupProvider = null;
-    if (provider && this.oauth.getClientId(provider)) {
-      await this.loginWithSso(provider);
-    } else {
-      this.statusMsg = 'OAuth Client IDs saved.';
+  async saveGoogleClientIdAndLogin(): Promise<void> {
+    const saved = this.oauth.saveGoogleClientId(this.googleClientIdInput);
+    if (!saved) {
+      this.errorMsg = 'Please enter a valid Google OAuth Client ID.';
+      return;
     }
+    this.showGoogleSetup = false;
+    await this.loginWithGoogle();
   }
 
-  async continueOfflinePreviewSso(provider: SsoProvider): Promise<void> {
+  async continueOfflinePreviewGoogle(): Promise<void> {
     this.errorMsg = null;
     this.statusMsg = null;
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
     this.enableOfflineFallback();
-    const res = await this.api.ssoLogin(provider, {
+    const res = await this.api.ssoLogin('google', {
       email: this.email.trim() || undefined,
       full_name: this.fullName.trim() || undefined,
       preferred_language: this.lang,
       timezone: tz,
     });
-    this.oauthSetupProvider = null;
+    this.showGoogleSetup = false;
     await this.finishAuth(res.access_token, res.user);
     this.statusMsg = `Offline preview session active (${res.user.email}).`;
   }
 
-  private async handleOAuthCallbackUrl(callbackUrl: string): Promise<void> {
+  private async handleGoogleCallbackUrl(callbackUrl: string): Promise<void> {
     this.errorMsg = null;
     try {
       const oauthRes = await this.oauth.consumeCallbackUrl(callbackUrl, this.cfg.isStandalone);
@@ -278,18 +264,19 @@ export class AppComponent implements OnInit {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
       if (this.cfg.isStandalone && oauthRes.directProfile) {
-        const res = await this.api.ssoLogin(oauthRes.provider, {
+        const res = await this.api.ssoLogin('google', {
           email: oauthRes.directProfile.email,
           full_name: oauthRes.directProfile.fullName,
           preferred_language: this.lang,
           timezone: tz,
         });
         await this.finishAuth(res.access_token, res.user);
-        this.statusMsg = `Signed in live with ${this.providerTitle(oauthRes.provider)} (${res.user.email}).`;
+        this.statusMsg = `Signed in with Google (${res.user.email}).`;
         return;
       }
 
-      const res = await this.api.ssoLogin(oauthRes.provider, {
+      const res = await this.api.ssoLogin('google', {
+        id_token: oauthRes.idToken,
         code: oauthRes.code,
         code_verifier: oauthRes.codeVerifier,
         redirect_uri: oauthRes.redirectUri,
@@ -298,19 +285,13 @@ export class AppComponent implements OnInit {
         timezone: tz,
       });
       await this.finishAuth(res.access_token, res.user);
-      this.statusMsg = `Signed in live with ${this.providerTitle(oauthRes.provider)} (${res.user.email}).`;
+      this.statusMsg = `Signed in with Google (${res.user.email}).`;
     } catch (err: unknown) {
       this.errorMsg =
         (err as { error?: { detail?: string }; message?: string })?.error?.detail ||
         (err as Error)?.message ||
-        'Live SSO verification failed.';
+        'Google sign-in verification failed.';
     }
-  }
-
-  providerTitle(provider: SsoProvider): string {
-    if (provider === 'google') return 'Google (Gmail)';
-    if (provider === 'microsoft') return 'Microsoft 365';
-    return 'Apple';
   }
 
   async forgotPassword(): Promise<void> {
