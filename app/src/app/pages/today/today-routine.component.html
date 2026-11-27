@@ -1,10 +1,7 @@
 <div class="pp-grid-2">
-  <div class="pp-card">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-      <h2 style="margin:0;display:flex;align-items:center;gap:8px;font-size:1.15em;">
-        <ion-icon name="time-outline" color="primary"></ion-icon>
-        <span>{{ t('tabToday') }} — {{ personName }}</span>
-      </h2>
+  <div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+      <h2 style="margin:0;font-size:1.15em;">Today's Routine</h2>
       <div style="display:flex;gap:6px;">
         <ion-button size="small" fill="outline" (click)="speakDose()">
           <ion-icon name="volume-high-outline" slot="start"></ion-icon>
@@ -17,85 +14,90 @@
       </div>
     </div>
 
-    <p *ngIf="doses.length === 0" style="color:var(--pp-muted);">
-      No active doses yet. Add &amp; confirm a prescription in the Prescriptions tab to schedule offline alarms.
-    </p>
+    <div *ngIf="doses.length === 0" class="pp-card" style="color:var(--pp-muted);">
+      No active doses yet. Open the <strong>Rx</strong> tab to add &amp; confirm a prescription.
+    </div>
 
-    <div class="pp-row" *ngFor="let d of doses.slice(0, 12)">
-      <div>
-        <strong style="font-size:1.05em;">{{ d.drug_name_as_written }}</strong>
-        <span style="color:var(--pp-muted);"> {{ d.strength }}</span>
-        <div style="font-size:0.86em;color:var(--pp-muted);">
-          {{ d.planned_at | date:'short' }} · {{ d.food_timing?.replace('_', ' ') }}
+    <div class="pp-dose-card" *ngFor="let d of doses.slice(0, 12)">
+      <div class="pp-dose-top">
+        <div class="pp-dose-left">
+          <div class="pp-med-icon">
+            <ion-icon name="medkit-outline"></ion-icon>
+          </div>
+          <div>
+            <div style="font-weight:700;font-size:1.05em;">{{ d.drug_name_as_written }} {{ d.strength }}</div>
+            <div style="font-size:0.84em;color:var(--pp-muted);">
+              {{ d.planned_at | date:'shortTime' }} · {{ d.food_timing?.replace('_', ' ') }}
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <ion-button *ngIf="seniorMode" size="small" fill="outline" (click)="speakDose(d)">
+            <ion-icon name="volume-high-outline" slot="icon-only"></ion-icon>
+          </ion-button>
+          <ion-badge [color]="d.status === 'taken' ? 'success' : d.status === 'missed' ? 'danger' : 'warning'">
+            {{ d.status === 'taken' ? 'Taken ✓' : d.status }}
+          </ion-badge>
         </div>
       </div>
 
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-        <ion-badge [color]="d.status === 'taken' ? 'success' : d.status === 'missed' ? 'danger' : 'warning'">
-          {{ d.status }}
-        </ion-badge>
-        <ion-button *ngIf="seniorMode" size="small" fill="outline" (click)="speakDose(d)">
-          <ion-icon name="volume-high-outline" slot="icon-only"></ion-icon>
-        </ion-button>
-        <ng-container *ngIf="!isReadOnly && (d.status === 'pending' || d.status === 'snoozed')">
-          <ion-button [size]="seniorMode ? 'default' : 'small'" color="success" (click)="act(d.id, 'taken')">
-            <ion-icon name="checkmark-circle-outline" slot="start"></ion-icon>
-            {{ seniorMode ? 'I TOOK THIS' : t('taken') }}
-          </ion-button>
-          <ion-button [size]="seniorMode ? 'default' : 'small'" fill="outline" color="warning" (click)="act(d.id, 'snooze')">
-            {{ seniorMode ? 'REMIND LATER' : t('snooze') }}
-          </ion-button>
-          <ion-button *ngIf="!seniorMode" size="small" fill="clear" color="medium" (click)="act(d.id, 'skip')">
-            {{ t('skip') }}
-          </ion-button>
-        </ng-container>
+      <div class="pp-dose-actions" *ngIf="!isReadOnly && (d.status === 'pending' || d.status === 'snoozed')">
+        <button type="button" class="pp-btn-taken" (click)="act(d.id, 'taken')">
+          {{ seniorMode ? '✓ I TOOK THIS' : t('taken') }}
+        </button>
+        <button type="button" class="pp-btn-snooze" (click)="act(d.id, 'snooze')">
+          {{ seniorMode ? '⏰ REMIND LATER' : 'Snooze 15m' }}
+        </button>
+        <button *ngIf="!seniorMode" type="button" class="pp-btn-skip" (click)="act(d.id, 'skip')">
+          {{ t('skip') }}
+        </button>
       </div>
     </div>
   </div>
 
   <div *ngIf="!seniorMode">
     <div class="pp-card">
-      <h3 style="margin-top:0;display:flex;align-items:center;gap:8px;">
-        <ion-icon name="alarm-outline" color="primary"></ion-icon>
-        {{ t('alarmTitle') }}
-      </h3>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
-        <ion-chip color="primary"><ion-label>Platform: {{ alarmDiagnostics.platform }}</ion-label></ion-chip>
-        <ion-chip color="success"><ion-label>iOS Window: {{ alarmDiagnostics.rollingWindowLimit }} / {{ alarmDiagnostics.iosCapLimit }}</ion-label></ion-chip>
-        <ion-chip [color]="alarmDiagnostics.exactAlarmStatus === 'denied' ? 'warning' : 'success'">
-          <ion-label>Exact Alarm: {{ alarmDiagnostics.exactAlarmStatus }}</ion-label>
-        </ion-chip>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <ion-icon name="checkmark-circle-outline" color="success" style="font-size:26px;"></ion-icon>
+          <div>
+            <div style="font-weight:700;">Offline Alarms Active</div>
+            <div style="font-size:0.82em;color:var(--pp-muted);">
+              {{ alarmDiagnostics.rollingWindowLimit }}/{{ alarmDiagnostics.iosCapLimit }} slots · Exact Alarm: {{ alarmDiagnostics.exactAlarmStatus }}
+            </div>
+          </div>
+        </div>
+        <ion-button *ngIf="alarmDiagnostics.exactAlarmStatus === 'denied'" color="warning" size="small" (click)="openExactAlarmSettings()">
+          Enable
+        </ion-button>
       </div>
-      <ion-button *ngIf="alarmDiagnostics.exactAlarmStatus === 'denied'" color="warning" size="small" (click)="openExactAlarmSettings()">
-        Enable Android Exact Alarms
-      </ion-button>
       <div class="pp-snippet">
-        Lock-screen alerts never expose drug names (e.g., "Time for your 8:00 AM medicines.").
+        🔔 Lock screen shows: "PillPal: Time for your 8:00 AM medicines" (no drug names).
       </div>
     </div>
 
     <div class="pp-card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <h3 style="margin:0;">Privacy-Safe Alerts</h3>
+        <strong style="font-size:1em;">Privacy-Safe Alerts</strong>
         <ion-button size="small" fill="outline" (click)="syncAlerts()">
           <ion-icon name="refresh-outline" slot="start"></ion-icon>
           Check Alerts
         </ion-button>
       </div>
-      <p *ngIf="notifications.length === 0" style="color:var(--pp-muted);font-size:0.9em;">No alerts yet.</p>
-      <div *ngFor="let n of notifications.slice(0, 5)" style="padding:6px 0;border-bottom:1px solid var(--pp-border);font-size:0.88em;">
+      <p *ngIf="notifications.length === 0" style="color:var(--pp-muted);font-size:0.88em;margin:0;">No alerts yet.</p>
+      <div *ngFor="let n of notifications.slice(0, 4)" style="padding:6px 0;border-bottom:1px solid var(--pp-border);font-size:0.86em;">
         <ion-badge color="medium">{{ n.category }}</ion-badge>
         <span style="margin-left:6px;">{{ n.message }}</span>
       </div>
     </div>
 
     <div class="pp-card">
-      <h3 style="margin-top:0;">Non-Advisory Safety Guardrail</h3>
+      <strong style="font-size:1em;display:block;margin-bottom:8px;">Non-Advisory Safety Check</strong>
       <form (ngSubmit)="checkSafety()" style="display:flex;gap:8px;">
-        <input class="pp-input" [(ngModel)]="safetyInput" name="safetyInput" placeholder="Try: 'Should I double my dose?' or 'chest pain'" />
+        <input class="pp-input" [(ngModel)]="safetyInput" name="safetyInput" placeholder="Try: 'Should I double my dose?'" />
         <button type="submit" class="pp-primary-btn" style="width:auto;padding:10px 16px;">Check</button>
       </form>
-      <div *ngIf="safetyResult" class="pp-snippet" [style.borderLeftColor]="safetyResult.blocked ? '#f43f5e' : '#10b981'">
+      <div *ngIf="safetyResult" class="pp-snippet" [style.borderLeftColor]="safetyResult.blocked ? '#e11d48' : '#15803d'">
         <strong>{{ safetyResult.category.toUpperCase() }}:</strong> {{ safetyResult.message }}
       </div>
     </div>

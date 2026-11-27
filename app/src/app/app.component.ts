@@ -5,13 +5,8 @@ import {
   IonApp,
   IonBadge,
   IonButton,
-  IonChip,
   IonContent,
-  IonHeader,
   IonIcon,
-  IonLabel,
-  IonTitle,
-  IonToolbar,
 } from '@ionic/angular/standalone';
 import { LanguageCode, tr } from './core/i18n/translations';
 import { AppConfigService } from './core/services/app-config.service';
@@ -35,15 +30,10 @@ import { TodayRoutineComponent } from './pages/today/today-routine.component';
     CommonModule,
     FormsModule,
     IonApp,
-    IonHeader,
-    IonToolbar,
-    IonTitle,
     IonContent,
     IonButton,
     IonIcon,
     IonBadge,
-    IonChip,
-    IonLabel,
     TodayRoutineComponent,
     PrescriptionVerifyComponent,
     RefillsVisitsComponent,
@@ -58,6 +48,7 @@ export class AppComponent implements OnInit {
   seniorMode = false;
   activeTab: 'today' | 'prescriptions' | 'refills' | 'care' | 'history' = 'today';
   showPassword = false;
+  showAddProfile = false;
   authMode: 'login' | 'register' = 'login';
 
   email = '';
@@ -214,6 +205,7 @@ export class AppComponent implements OnInit {
       this.persons = [...this.persons, p];
       this.activePersonId = p.id;
       this.newPersonName = '';
+      this.showAddProfile = false;
       await this.loadCareCircle();
     } catch (err: unknown) {
       this.errorMsg = (err as { error?: { detail?: string } })?.error?.detail || 'Could not create profile.';
