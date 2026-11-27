@@ -119,15 +119,20 @@ export class AppComponent implements OnInit {
       });
     });
 
-    if (!this.cfg.isStandalone) {
-      try {
-        const remote = await this.api.getSsoConfig();
-        if (!this.oauth.getGoogleClientId() && remote.google_client_id) {
+    try {
+      const remote = await this.api.getSsoConfig();
+      if (remote.google_client_id) {
+        if (!this.oauth.getGoogleClientId()) {
           this.googleClientIdInput = this.oauth.saveGoogleClientId(remote.google_client_id);
         }
-      } catch {
-        // Backend optional; user can still use locally configured Google Client ID
+        // Backend API is reachable & configured with Google OAuth; prefer PKCE server exchange
+        if (this.cfg.isStandalone && typeof window !== 'undefined' && window.location.port === '4200') {
+          this.standaloneMode = false;
+          this.cfg.setStandalone(false);
+        }
       }
+    } catch {
+      // Backend optional; user can still use locally configured Google Client ID or Offline Preview
     }
 
     if (typeof window !== 'undefined') {

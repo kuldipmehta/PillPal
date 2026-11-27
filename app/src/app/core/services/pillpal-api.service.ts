@@ -206,18 +206,23 @@ export class PillPalApiService {
   }
 
   getSsoConfig() {
-    return this.dispatch(
-      null,
-      () => ({ google_client_id: '', microsoft_client_id: '', apple_client_id: '', dev_simulation_enabled: true }),
-      () =>
-        firstValueFrom(
-          this.http.get<{
-            google_client_id: string;
-            microsoft_client_id: string;
-            apple_client_id: string;
-            dev_simulation_enabled: boolean;
-          }>(this.cfg.endpoint('/api/v1/auth/sso/config')),
-        ),
+    const canProbeBackend =
+      !!this.cfg.apiBaseUrl || (typeof window !== 'undefined' && window.location.port === '4200');
+    if (!canProbeBackend) {
+      return Promise.resolve({
+        google_client_id: '',
+        microsoft_client_id: '',
+        apple_client_id: '',
+        dev_simulation_enabled: true,
+      });
+    }
+    return firstValueFrom(
+      this.http.get<{
+        google_client_id: string;
+        microsoft_client_id: string;
+        apple_client_id: string;
+        dev_simulation_enabled: boolean;
+      }>(this.cfg.endpoint('/api/v1/auth/sso/config')),
     );
   }
 

@@ -1,3 +1,2 @@
-// Paste your Google OAuth Client ID here to enable instant live Google Sign-In
-// without entering it on the device, or configure PillPal:GoogleClientId on the API.
-export const GOOGLE_OAUTH_CLIENT_ID = '';
+// Public Google OAuth 2.0 Client ID (safe for client bundles; never put Client Secret here).
+export const GOOGLE_OAUTH_CLIENT_ID = '297470118158-v4isa23b551qrrjqdfj3srrkmphdj550.apps.googleusercontent.com';

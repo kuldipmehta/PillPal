@@ -12,8 +12,9 @@ extractor/.venv/
 api/**/bin/
 api/**/obj/
 api/**/storage/
-api/**/*.db
+api/**/*.db*
 api/**/*.sqlite3
+api/**/appsettings.Development.json
 
 # Node / Ionic / Angular / Capacitor
 app/node_modules/
