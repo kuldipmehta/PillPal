@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { IonBadge, IonButton, IonIcon } from '@ionic/angular/standalone';
 import { LanguageCode, tr } from '../../core/i18n/translations';
-import { AdherenceHistoryDto, Module3to5ApiService } from '../../core/services/module3to5-api.service';
+import { AdherenceHistoryDto, PillPalApiService } from '../../core/services/pillpal-api.service';
 
 @Component({
   selector: 'app-doctor-history',
@@ -18,7 +18,7 @@ export class DoctorHistoryComponent implements OnChanges {
 
   history: AdherenceHistoryDto | null = null;
 
-  constructor(private readonly api: Module3to5ApiService) {}
+  constructor(private readonly api: PillPalApiService) {}
 
   t(key: string): string {
     return tr(this.lang, key);

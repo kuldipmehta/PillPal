@@ -3,7 +3,7 @@ import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core
 import { FormsModule } from '@angular/forms';
 import { IonBadge, IonButton, IonChip, IonIcon, IonLabel } from '@ionic/angular/standalone';
 import { LanguageCode, tr } from '../../core/i18n/translations';
-import { DoseEventDto, Module3to5ApiService, NotificationDto, SafetyCheckResponse } from '../../core/services/module3to5-api.service';
+import { DoseEventDto, NotificationDto, PillPalApiService, SafetyCheckResponse } from '../../core/services/pillpal-api.service';
 import { AlarmDiagnostics, OfflineAlarmService } from '../../core/services/offline-alarm.service';
 
 @Component({
@@ -36,7 +36,7 @@ export class TodayRoutineComponent implements OnChanges {
   };
 
   constructor(
-    private readonly api: Module3to5ApiService,
+    private readonly api: PillPalApiService,
     private readonly alarms: OfflineAlarmService,
   ) {}
 

@@ -1,0 +1,298 @@
+using System.Text.Json.Serialization;
+
+namespace PillPal.Api.Contracts;
+
+// =========================================================================
+// Identity & Authentication
+// =========================================================================
+
+public sealed record RegisterRequest(
+    string Email,
+    string FullName,
+    string Password,
+    string PreferredLanguage = "en",
+    string Timezone = "UTC");
+
+public sealed record LoginRequest(string Email, string Password);
+
+public sealed record SsoLoginRequest(
+    string? IdToken,
+    string? Email,
+    string? FullName,
+    string PreferredLanguage = "en",
+    string Timezone = "UTC",
+    string? Code = null,
+    string? CodeVerifier = null,
+    string? RedirectUri = null,
+    string? ClientId = null);
+
+public sealed record ForgotPasswordRequest(string Email);
+
+public sealed record UserDto(
+    string Id,
+    string Email,
+    string FullName,
+    string AuthProvider,
+    string PreferredLanguage,
+    string Timezone);
+
+public sealed record TokenResponse(string AccessToken, string TokenType, UserDto User);
+
+// =========================================================================
+// Patient Profiles, Care Circle & Consent
+// =========================================================================
+
+public sealed record PersonCreateRequest(
+    string DisplayName,
+    DateOnly? DateOfBirth = null,
+    string Timezone = "UTC",
+    string PreferredLanguage = "en",
+    bool VoiceRemindersEnabled = true,
+    bool SeniorMode = false);
+
+public sealed record PersonUpdateRequest(
+    string? DisplayName = null,
+    string? Timezone = null,
+    string? PreferredLanguage = null,
+    bool? VoiceRemindersEnabled = null,
+    bool? SeniorMode = null);
+
+public sealed record PersonDto(
+    string Id,
+    string OwnerUserId,
+    string DisplayName,
+    DateOnly? DateOfBirth,
+    string Timezone,
+    string PreferredLanguage,
+    bool VoiceRemindersEnabled,
+    bool SeniorMode,
+    string YourRole,
+    bool ConsentActive);
+
+public sealed record InviteMemberRequest(string Email, string Role, string RelationshipLabel = "family");
+
+public sealed record CareCircleMemberDto(
+    string Id,
+    string UserId,
+    string Email,
+    string FullName,
+    string Role,
+    string RelationshipLabel,
+    bool ConsentActive);
+
+public sealed record ConsentGrantRequest(string GranteeUserId, string Scope = "view_adherence_and_alerts");
+
+public sealed record ConsentDto(
+    string Id,
+    string PatientId,
+    string GranteeUserId,
+    string Scope,
+    bool Active,
+    DateTimeOffset GrantedAt,
+    DateTimeOffset? RevokedAt);
+
+public sealed record AuditLogDto(
+    string Id,
+    string? PersonId,
+    string? ActorUserId,
+    string EntityType,
+    string EntityId,
+    string Action,
+    Dictionary<string, object> Changes,
+    DateTimeOffset CreatedAt);
+
+// =========================================================================
+// Prescriptions, AI Extraction & Medications
+// =========================================================================
+
+public sealed class FastApiExtractionResult
+{
+    [JsonPropertyName("doctor_name")] public string? DoctorName { get; set; }
+    [JsonPropertyName("prescription_date")] public DateOnly? PrescriptionDate { get; set; }
+    [JsonPropertyName("raw_text")] public string RawText { get; set; } = string.Empty;
+    [JsonPropertyName("provider")] public string Provider { get; set; } = "local_parser";
+    [JsonPropertyName("medications")] public List<FastApiExtractedMed> Medications { get; set; } = new();
+    [JsonPropertyName("appointments_or_tests")] public List<FastApiExtractedAppt> AppointmentsOrTests { get; set; } = new();
+}
+
+public sealed class FastApiExtractedAppt
+{
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "doctor_visit";
+    [JsonPropertyName("title")] public string Title { get; set; } = string.Empty;
+    [JsonPropertyName("days_from_now")] public int? DaysFromNow { get; set; }
+    [JsonPropertyName("scheduled_date")] public DateOnly? ScheduledDate { get; set; }
+    [JsonPropertyName("notes")] public string? Notes { get; set; }
+    [JsonPropertyName("source_snippet")] public string SourceSnippet { get; set; } = string.Empty;
+}
+
+public sealed class FastApiExtractedMed
+{
+    [JsonPropertyName("drug_name_as_written")] public string DrugNameAsWritten { get; set; } = string.Empty;
+    [JsonPropertyName("strength")] public string Strength { get; set; } = string.Empty;
+    [JsonPropertyName("form")] public string Form { get; set; } = "tablet";
+    [JsonPropertyName("frequency")] public string Frequency { get; set; } = "OD";
+    [JsonPropertyName("schedule_times")] public List<string> ScheduleTimes { get; set; } = new() { "08:00" };
+    [JsonPropertyName("food_timing")] public string FoodTiming { get; set; } = "unspecified";
+    [JsonPropertyName("duration_days")] public int? DurationDays { get; set; }
+    [JsonPropertyName("quantity")] public double? Quantity { get; set; }
+    [JsonPropertyName("dose_units_per_intake")] public double DoseUnitsPerIntake { get; set; } = 1.0;
+    [JsonPropertyName("source_snippets")] public Dictionary<string, string> SourceSnippets { get; set; } = new();
+    [JsonPropertyName("confidence")] public double Confidence { get; set; } = 0.9;
+}
+
+public sealed record MedicationDto(
+    string Id,
+    string PersonId,
+    string? PrescriptionId,
+    string DrugNameAsWritten,
+    string Strength,
+    string Form,
+    string Frequency,
+    List<string> ScheduleTimes,
+    string FoodTiming,
+    int? DurationDays,
+    double? Quantity,
+    double? QuantityRemaining,
+    double DoseUnitsPerIntake,
+    Dictionary<string, string> SourceSnippets,
+    Dictionary<string, string> FieldOrigins,
+    List<string> ValidationFlags,
+    double Confidence,
+    bool NeedsConfirmation,
+    string Status,
+    int Version,
+    DateOnly StartDate,
+    DateOnly? EndDate,
+    int? DaysUntilRefill);
+
+public sealed record MedicationUpdateRequest(
+    string? DrugNameAsWritten = null,
+    string? Strength = null,
+    string? Form = null,
+    string? Frequency = null,
+    List<string>? ScheduleTimes = null,
+    string? FoodTiming = null,
+    int? DurationDays = null,
+    double? Quantity = null,
+    double? QuantityRemaining = null,
+    double? DoseUnitsPerIntake = null,
+    string? Status = null);
+
+public sealed record ManualMedicationInput(
+    string DrugNameAsWritten,
+    string Strength = "",
+    string Form = "tablet",
+    string Frequency = "OD",
+    List<string>? ScheduleTimes = null,
+    string FoodTiming = "unspecified",
+    int? DurationDays = 30,
+    double? Quantity = 30,
+    double DoseUnitsPerIntake = 1.0);
+
+public sealed record ManualPrescriptionCreateRequest(
+    string? DoctorName,
+    DateOnly? PrescriptionDate,
+    List<ManualMedicationInput> Medications,
+    bool ActivateImmediately = false);
+
+public sealed record PrescriptionDto(
+    string Id,
+    string PersonId,
+    string SourceType,
+    string? OriginalFilename,
+    string? SignedImageUrl,
+    string? DoctorName,
+    DateOnly? PrescriptionDate,
+    string? RawOcrText,
+    string ExtractionProvider,
+    string Status,
+    DateTimeOffset? ConfirmedAt,
+    DateTimeOffset CreatedAt,
+    List<MedicationDto> Medications);
+
+public sealed record ConfirmPrescriptionRequest(List<string>? MedicationIds = null, DateOnly? StartDate = null);
+
+// =========================================================================
+// Dose Events, Refills, Appointments, Notifications & Safety
+// =========================================================================
+
+public sealed record DoseEventDto(
+    string Id,
+    string PersonId,
+    string MedicationId,
+    string? DrugNameAsWritten,
+    string? Strength,
+    string? FoodTiming,
+    DateTimeOffset PlannedAt,
+    DateTimeOffset? SnoozedUntil,
+    string Status,
+    DateTimeOffset? ActedAt,
+    string? Note);
+
+public sealed record DoseActionRequest(string Action, int SnoozeMinutes = 15, string? Note = null);
+
+public sealed record RefillCreateRequest(double QuantityAdded, string? Note = null);
+
+public sealed record RefillDto(
+    string Id,
+    string MedicationId,
+    double QuantityAdded,
+    string? Note,
+    DateTimeOffset RefilledAt);
+
+public sealed record AppointmentCreateRequest(
+    string Kind,
+    string Title,
+    DateTimeOffset ScheduledAt,
+    string? Location = null,
+    string? Notes = null);
+
+public sealed record AppointmentUpdateRequest(
+    string? Status = null,
+    DateTimeOffset? ScheduledAt = null,
+    string? Location = null,
+    string? Notes = null);
+
+public sealed record AppointmentDto(
+    string Id,
+    string PersonId,
+    string? PrescriptionId,
+    string Kind,
+    string Title,
+    DateTimeOffset ScheduledAt,
+    string? Location,
+    string? Notes,
+    string? SourceSnippet,
+    string Status);
+
+public sealed record AdherenceSummaryDto(
+    int TotalEvents,
+    int Taken,
+    int Skipped,
+    int Missed,
+    int Pending,
+    double AdherenceRatePercent);
+
+public sealed record AdherenceHistoryDto(
+    string PersonId,
+    string PersonName,
+    string Disclaimer,
+    AdherenceSummaryDto Summary,
+    List<DoseEventDto> Events);
+
+public sealed record NotificationDto(
+    string Id,
+    string PersonId,
+    string Channel,
+    string Category,
+    string Message,
+    bool Read,
+    DateTimeOffset CreatedAt);
+
+public sealed record SafetyCheckRequest(string Text);
+
+public sealed record SafetyCheckResponse(
+    string Category,
+    bool Blocked,
+    string Message,
+    List<string> MatchedRules);

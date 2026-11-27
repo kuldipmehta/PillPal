@@ -3,7 +3,7 @@ import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core
 import { FormsModule } from '@angular/forms';
 import { IonBadge, IonButton, IonIcon } from '@ionic/angular/standalone';
 import { LanguageCode, tr } from '../../core/i18n/translations';
-import { MedicationDto, Module2ApiService, PrescriptionDto } from '../../core/services/module2-api.service';
+import { MedicationDto, PillPalApiService, PrescriptionDto } from '../../core/services/pillpal-api.service';
 
 const SAMPLE_RX_TEXT = `Dr. S. Nair (MD Medicine)
 Date: 2026-11-24
@@ -31,7 +31,7 @@ export class PrescriptionVerifyComponent implements OnChanges {
   rxOcrText = '';
   loading = false;
 
-  constructor(private readonly api: Module2ApiService) {}
+  constructor(private readonly api: PillPalApiService) {}
 
   async ngOnChanges(): Promise<void> {
     if (this.token && this.personId) {

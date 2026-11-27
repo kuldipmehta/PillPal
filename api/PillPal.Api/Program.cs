@@ -65,11 +65,9 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok", module = "complete-v1", service = "pillpal-api" }));
+app.MapGet("/health", () => Results.Ok(new { status = "ok", module = "unified-v1", service = "pillpal-api" }));
 
-app.MapModule1Endpoints();
-app.MapModule2Endpoints();
-app.MapModule3to5Endpoints();
+app.MapPillPalEndpoints();
 
 app.Run();
 

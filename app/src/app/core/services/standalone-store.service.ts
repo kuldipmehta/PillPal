@@ -1,13 +1,17 @@
 import { Injectable } from '@angular/core';
-import { AuditLogDto, CareCircleMemberDto, PersonDto, UserDto } from './module1-api.service';
-import { MedicationDto, PrescriptionDto } from './module2-api.service';
 import {
   AdherenceHistoryDto,
   AppointmentDto,
+  AuditLogDto,
+  CareCircleMemberDto,
   DoseEventDto,
+  MedicationDto,
   NotificationDto,
+  PersonDto,
+  PrescriptionDto,
   SafetyCheckResponse,
-} from './module3to5-api.service';
+  UserDto,
+} from './pillpal-api.service';
 
 interface StandaloneDb {
   users: Array<UserDto & { password?: string }>;

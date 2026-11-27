@@ -1,0 +1,1047 @@
+using System.Net;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using PillPal.Api.Contracts;
+using PillPal.Api.Data;
+using PillPal.Api.Models;
+using PillPal.Api.Options;
+using PillPal.Api.Services;
+
+namespace PillPal.Api.Endpoints;
+
+/// <summary>
+/// Unified Minimal API route registration for PillPal (Auth, Care Circle, Prescriptions, Doses, Refills, History & Safety).
+/// </summary>
+public static class PillPalEndpoints
+{
+    private static string GetUserId(ClaimsPrincipal user) =>
+        user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub") ?? string.Empty;
+
+    private static IResult Error(string detail, int statusCode) =>
+        Results.Json(new { detail }, statusCode: statusCode);
+
+    private static string CsvCell(string? value) =>
+        $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";
+
+    private static UserDto ToUserDto(User u) =>
+        new(u.Id, u.Email, u.FullName, u.AuthProvider, u.PreferredLanguage, u.Timezone);
+
+    private static PersonDto ToPersonDto(Person p, string role, bool consented) => new(
+        p.Id, p.OwnerUserId, p.DisplayName, p.DateOfBirth,
+        p.Timezone, p.PreferredLanguage, p.VoiceRemindersEnabled, p.SeniorMode, role, consented);
+
+    private static ConsentDto ToConsentDto(ConsentRecord c) =>
+        new(c.Id, c.PatientId, c.GranteeUserId, c.Scope, c.Active, c.GrantedAt, c.RevokedAt);
+
+    private static MedicationDto ToMedDto(Medication m) => new(
+        m.Id,
+        m.PersonId,
+        m.PrescriptionId,
+        m.DrugNameAsWritten,
+        m.Strength,
+        m.Form,
+        m.Frequency,
+        JsonSerializer.Deserialize<List<string>>(m.ScheduleTimesJson) ?? new() { "08:00" },
+        m.FoodTiming,
+        m.DurationDays,
+        m.Quantity,
+        m.QuantityRemaining,
+        m.DoseUnitsPerIntake,
+        JsonSerializer.Deserialize<Dictionary<string, string>>(m.SourceSnippetsJson) ?? new(),
+        JsonSerializer.Deserialize<Dictionary<string, string>>(m.FieldOriginsJson) ?? new(),
+        JsonSerializer.Deserialize<List<string>>(m.ValidationFlagsJson) ?? new(),
+        m.Confidence,
+        m.NeedsConfirmation,
+        m.Status,
+        m.Version,
+        m.StartDate,
+        m.EndDate,
+        DoseSchedulerService.EstimateDaysUntilRefill(m));
+
+    private static PrescriptionDto ToRxDto(Prescription rx, PrivateBlobStorageService blobs) => new(
+        rx.Id,
+        rx.PersonId,
+        rx.SourceType,
+        rx.OriginalFilename,
+        rx.BlobId is not null ? blobs.GenerateSignedUrl(rx.BlobId) : null,
+        rx.DoctorName,
+        rx.PrescriptionDate,
+        rx.RawOcrText,
+        rx.ExtractionProvider,
+        rx.Status,
+        rx.ConfirmedAt,
+        rx.CreatedAt,
+        rx.Medications.Select(ToMedDto).ToList());
+
+    private static DoseEventDto ToDoseDto(DoseEvent ev, Medication? med) => new(
+        ev.Id, ev.PersonId, ev.MedicationId,
+        med?.DrugNameAsWritten, med?.Strength, med?.FoodTiming,
+        ev.PlannedAt, ev.SnoozedUntil, ev.Status, ev.ActedAt, ev.Note);
+
+    private static AppointmentDto ToAppointmentDto(AppointmentOrTest a) => new(
+        a.Id, a.PersonId, a.PrescriptionId, a.Kind, a.Title,
+        a.ScheduledAt, a.Location, a.Notes, a.SourceSnippet, a.Status);
+
+    private static NotificationDto ToNotificationDto(NotificationEvent n) => new(
+        n.Id, n.PersonId, n.Channel, n.Category, n.Message, n.Read, n.CreatedAt);
+
+    public static void MapPillPalEndpoints(this WebApplication app)
+    {
+        var api = app.MapGroup("/api/v1");
+
+        // =================================================================
+        // 1. Identity & Authentication (Email + Google / OAuth 2.0 PKCE)
+        // =================================================================
+        api.MapPost("/auth/register", async (RegisterRequest req, PillPalDbContext db, AuthTokenService tokens, CancellationToken ct) =>
+        {
+            var email = req.Email.Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(req.Password) || req.Password.Length < 6)
+                return Results.BadRequest(new { detail = "Valid email and password (min 6 chars) are required." });
+
+            if (await db.Users.AnyAsync(u => u.Email == email, ct))
+                return Results.Conflict(new { detail = "An account with this email already exists." });
+
+            var user = new User
+            {
+                Email = email,
+                FullName = req.FullName.Trim(),
+                HashedPassword = AuthTokenService.HashPassword(req.Password),
+                AuthProvider = "email",
+                PreferredLanguage = req.PreferredLanguage,
+                Timezone = req.Timezone
+            };
+            db.Users.Add(user);
+            CareAccessService.RecordAudit(db, null, user.Id, "user", user.Id, "register_email", new { email });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Created("/api/v1/auth/me", new TokenResponse(tokens.CreateAccessToken(user.Id), "bearer", ToUserDto(user)));
+        });
+
+        api.MapPost("/auth/login", async (LoginRequest req, PillPalDbContext db, AuthTokenService tokens, CancellationToken ct) =>
+        {
+            var email = req.Email.Trim().ToLowerInvariant();
+            var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email, ct);
+            if (user is null || !AuthTokenService.VerifyPassword(req.Password, user.HashedPassword))
+                return Error("Invalid email or password.", 401);
+
+            CareAccessService.RecordAudit(db, null, user.Id, "user", user.Id, "login_email");
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new TokenResponse(tokens.CreateAccessToken(user.Id), "bearer", ToUserDto(user)));
+        });
+
+        api.MapGet("/auth/sso/config", (IOptions<PillPalOptions> opts) =>
+        {
+            var o = opts.Value;
+            return Results.Ok(new
+            {
+                google_client_id = o.GoogleClientId,
+                microsoft_client_id = o.MicrosoftClientId,
+                apple_client_id = o.AppleClientId,
+                dev_simulation_enabled = o.AllowDevSsoSimulation,
+            });
+        });
+
+        api.MapGet("/auth/sso/mobile-bounce", (HttpRequest request) =>
+        {
+            var qs = request.QueryString.Value ?? string.Empty;
+            var deepLink = $"com.pillpal.familyapp://oauth/callback{qs}";
+            var escaped = WebUtility.HtmlEncode(deepLink);
+            var html = $"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Returning to PillPal...</title></head><body style='font-family:sans-serif;text-align:center;padding:40px;'><h2>Returning to PillPal...</h2><p><a href='{escaped}'>Tap here if the app does not open automatically</a></p><script>window.location.replace({JsonSerializer.Serialize(deepLink)});</script></body></html>";
+            return Results.Content(html, "text/html; charset=utf-8");
+        });
+
+        api.MapPost("/auth/sso/{provider}", async (
+            string provider,
+            SsoLoginRequest req,
+            PillPalDbContext db,
+            ExternalSsoService sso,
+            AuthTokenService tokens,
+            CancellationToken ct) =>
+        {
+            var (identity, error) = await sso.VerifyAsync(
+                provider, req.IdToken, req.Email, req.FullName, ct,
+                req.Code, req.CodeVerifier, req.RedirectUri, req.ClientId);
+            if (identity is null)
+                return Results.BadRequest(new { detail = error ?? "SSO verification failed." });
+
+            var ext = await db.ExternalLogins
+                .Include(e => e.User)
+                .FirstOrDefaultAsync(e => e.Provider == identity.Provider && e.ProviderSubject == identity.Subject, ct);
+
+            User user;
+            var action = "login_sso";
+            if (ext?.User is not null)
+            {
+                user = ext.User;
+            }
+            else
+            {
+                user = await db.Users.FirstOrDefaultAsync(u => u.Email == identity.Email, ct)
+                    ?? new User
+                    {
+                        Email = identity.Email,
+                        FullName = identity.FullName,
+                        AuthProvider = identity.Provider,
+                        PreferredLanguage = req.PreferredLanguage,
+                        Timezone = req.Timezone
+                    };
+
+                if (db.Entry(user).State == EntityState.Detached)
+                {
+                    db.Users.Add(user);
+                    action = "register_sso";
+                }
+
+                db.ExternalLogins.Add(new ExternalLogin
+                {
+                    UserId = user.Id,
+                    Provider = identity.Provider,
+                    ProviderSubject = identity.Subject
+                });
+            }
+
+            CareAccessService.RecordAudit(db, null, user.Id, "user", user.Id, action, new { identity.Provider, identity.Email });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Ok(new TokenResponse(tokens.CreateAccessToken(user.Id), "bearer", ToUserDto(user)));
+        });
+
+        api.MapPost("/auth/forgot-password", (ForgotPasswordRequest req) =>
+            Results.Ok(new { message = $"If {req.Email.Trim()} is registered, password reset instructions have been queued." }));
+
+        api.MapGet("/auth/me", async (ClaimsPrincipal principal, PillPalDbContext db, CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == uid, ct);
+            return user is null ? Results.Unauthorized() : Results.Ok(ToUserDto(user));
+        }).RequireAuthorization();
+
+        api.MapDelete("/auth/account", async (ClaimsPrincipal principal, PillPalDbContext db, PrivateBlobStorageService blobs, CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var ownedPersons = await db.Persons.Where(p => p.OwnerUserId == uid).Include(p => p.Prescriptions).ToListAsync(ct);
+            foreach (var rx in ownedPersons.SelectMany(p => p.Prescriptions))
+            {
+                if (!string.IsNullOrEmpty(rx.BlobId)) blobs.Delete(rx.BlobId);
+            }
+            db.Persons.RemoveRange(ownedPersons);
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == uid, ct);
+            if (user is not null) db.Users.Remove(user);
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        }).RequireAuthorization();
+
+        // =================================================================
+        // 2. Patient Profiles, Care Circle & Explicit Consent
+        // =================================================================
+        api.MapPost("/persons", async (PersonCreateRequest req, ClaimsPrincipal principal, PillPalDbContext db, CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var person = new Person
+            {
+                OwnerUserId = uid,
+                DisplayName = req.DisplayName.Trim(),
+                DateOfBirth = req.DateOfBirth,
+                Timezone = req.Timezone,
+                PreferredLanguage = req.PreferredLanguage,
+                VoiceRemindersEnabled = req.VoiceRemindersEnabled,
+                SeniorMode = req.SeniorMode
+            };
+            db.Persons.Add(person);
+
+            var circle = new CareCircle { PatientId = person.Id, Name = $"{person.DisplayName}'s Care Circle" };
+            db.CareCircles.Add(circle);
+            db.CareCircleMembers.Add(new CareCircleMember
+            {
+                CareCircleId = circle.Id,
+                UserId = uid,
+                Role = "patient",
+                RelationshipLabel = "self"
+            });
+
+            CareAccessService.RecordAudit(db, person.Id, uid, "person", person.Id, "create_person", new { person.DisplayName });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Created($"/api/v1/persons/{person.Id}", ToPersonDto(person, "patient", true));
+        }).RequireAuthorization();
+
+        api.MapGet("/persons", async (ClaimsPrincipal principal, PillPalDbContext db, CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var owned = await db.Persons.AsNoTracking().Where(p => p.OwnerUserId == uid).ToListAsync(ct);
+            var list = owned.Select(p => ToPersonDto(p, "patient", true)).ToList();
+            var seen = owned.Select(p => p.Id).ToHashSet();
+
+            // Batch-load shared care circle profiles to avoid per-member N+1 queries
+            var memberships = await db.CareCircleMembers.AsNoTracking().Where(m => m.UserId == uid).ToListAsync(ct);
+            if (memberships.Count > 0)
+            {
+                var circleIds = memberships.Select(m => m.CareCircleId).Distinct().ToList();
+                var circles = await db.CareCircles.AsNoTracking()
+                    .Where(c => circleIds.Contains(c.Id))
+                    .ToDictionaryAsync(c => c.Id, ct);
+                var patientIds = circles.Values.Select(c => c.PatientId).Where(id => !seen.Contains(id)).Distinct().ToList();
+
+                if (patientIds.Count > 0)
+                {
+                    var sharedPersons = await db.Persons.AsNoTracking()
+                        .Where(p => patientIds.Contains(p.Id))
+                        .ToDictionaryAsync(p => p.Id, ct);
+                    var consentedPatientIds = (await db.ConsentRecords.AsNoTracking()
+                        .Where(c => patientIds.Contains(c.PatientId) && c.GranteeUserId == uid && c.Active)
+                        .Select(c => c.PatientId)
+                        .ToListAsync(ct)).ToHashSet();
+
+                    foreach (var m in memberships)
+                    {
+                        if (!circles.TryGetValue(m.CareCircleId, out var circle)) continue;
+                        if (seen.Contains(circle.PatientId) || !sharedPersons.TryGetValue(circle.PatientId, out var p)) continue;
+                        if (m.Role != "patient" && !consentedPatientIds.Contains(p.Id)) continue;
+                        seen.Add(p.Id);
+                        list.Add(ToPersonDto(p, m.Role, true));
+                    }
+                }
+            }
+
+            return Results.Ok(list);
+        }).RequireAuthorization();
+
+        api.MapPatch("/persons/{personId}", async (string personId, PersonUpdateRequest req, ClaimsPrincipal principal, PillPalDbContext db, CareAccessService access, CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var (person, role, code, err) = await access.ResolveAccessAsync(db, personId, uid, requireWrite: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            if (req.DisplayName is not null) person.DisplayName = req.DisplayName.Trim();
+            if (req.Timezone is not null) person.Timezone = req.Timezone;
+            if (req.PreferredLanguage is not null) person.PreferredLanguage = req.PreferredLanguage;
+            if (req.VoiceRemindersEnabled.HasValue) person.VoiceRemindersEnabled = req.VoiceRemindersEnabled.Value;
+            if (req.SeniorMode.HasValue) person.SeniorMode = req.SeniorMode.Value;
+
+            CareAccessService.RecordAudit(db, person.Id, uid, "person", person.Id, "update_person", req);
+            await db.SaveChangesAsync(ct);
+
+            return Results.Ok(ToPersonDto(person, role, true));
+        }).RequireAuthorization();
+
+        api.MapGet("/persons/{personId}/members", async (string personId, ClaimsPrincipal principal, PillPalDbContext db, CareAccessService access, CancellationToken ct) =>
+        {
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, GetUserId(principal), ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var circle = await db.CareCircles.AsNoTracking().FirstOrDefaultAsync(c => c.PatientId == personId, ct);
+            if (circle is null) return Results.Ok(Array.Empty<CareCircleMemberDto>());
+
+            var members = await db.CareCircleMembers.AsNoTracking().Where(m => m.CareCircleId == circle.Id).ToListAsync(ct);
+            var userIds = members.Select(m => m.UserId).Distinct().ToList();
+            var usersById = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
+            var consentedUserIds = (await db.ConsentRecords.AsNoTracking()
+                .Where(c => c.PatientId == personId && userIds.Contains(c.GranteeUserId) && c.Active)
+                .Select(c => c.GranteeUserId)
+                .ToListAsync(ct)).ToHashSet();
+
+            var outList = members
+                .Where(m => usersById.ContainsKey(m.UserId))
+                .Select(m =>
+                {
+                    var u = usersById[m.UserId];
+                    var consented = m.Role == "patient" || consentedUserIds.Contains(u.Id);
+                    return new CareCircleMemberDto(m.Id, u.Id, u.Email, u.FullName, m.Role, m.RelationshipLabel, consented);
+                })
+                .ToList();
+
+            return Results.Ok(outList);
+        }).RequireAuthorization();
+
+        api.MapPost("/persons/{personId}/members", async (string personId, InviteMemberRequest req, ClaimsPrincipal principal, PillPalDbContext db, CareAccessService access, CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, uid, requirePatientOwner: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var target = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == req.Email.Trim().ToLowerInvariant(), ct);
+            if (target is null) return Results.NotFound(new { detail = "No registered PillPal user found with that email." });
+
+            var circle = await db.CareCircles.AsNoTracking().FirstOrDefaultAsync(c => c.PatientId == personId, ct);
+            if (circle is null) return Results.NotFound();
+
+            if (await db.CareCircleMembers.AnyAsync(m => m.CareCircleId == circle.Id && m.UserId == target.Id, ct))
+                return Results.Conflict(new { detail = "User is already in this care circle." });
+
+            var member = new CareCircleMember
+            {
+                CareCircleId = circle.Id,
+                UserId = target.Id,
+                Role = req.Role == "viewer" ? "viewer" : "caregiver",
+                RelationshipLabel = req.RelationshipLabel
+            };
+            db.CareCircleMembers.Add(member);
+            CareAccessService.RecordAudit(db, personId, uid, "care_circle_member", target.Id, "invite_member", new { member.Role });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Created($"/api/v1/persons/{personId}/members",
+                new CareCircleMemberDto(member.Id, target.Id, target.Email, target.FullName, member.Role, member.RelationshipLabel, false));
+        }).RequireAuthorization();
+
+        api.MapPost("/persons/{personId}/consents", async (string personId, ConsentGrantRequest req, ClaimsPrincipal principal, PillPalDbContext db, CareAccessService access, CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, uid, requirePatientOwner: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var existing = await db.ConsentRecords.AsNoTracking().FirstOrDefaultAsync(
+                c => c.PatientId == personId && c.GranteeUserId == req.GranteeUserId && c.Active, ct);
+            if (existing is not null) return Results.Ok(ToConsentDto(existing));
+
+            var consent = new ConsentRecord
+            {
+                PatientId = personId,
+                GrantedByUserId = uid,
+                GranteeUserId = req.GranteeUserId,
+                Scope = req.Scope,
+                Active = true
+            };
+            db.ConsentRecords.Add(consent);
+            CareAccessService.RecordAudit(db, personId, uid, "consent", consent.Id, "grant_consent", new { req.GranteeUserId, req.Scope });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Created($"/api/v1/persons/{personId}/consents", ToConsentDto(consent));
+        }).RequireAuthorization();
+
+        api.MapPost("/persons/{personId}/consents/{granteeUserId}/revoke", async (string personId, string granteeUserId, ClaimsPrincipal principal, PillPalDbContext db, CareAccessService access, CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, uid, requirePatientOwner: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var consent = await db.ConsentRecords.FirstOrDefaultAsync(
+                c => c.PatientId == personId && c.GranteeUserId == granteeUserId && c.Active, ct);
+            if (consent is null) return Results.NotFound(new { detail = "Active consent not found." });
+
+            consent.Active = false;
+            consent.RevokedAt = DateTimeOffset.UtcNow;
+            CareAccessService.RecordAudit(db, personId, uid, "consent", consent.Id, "revoke_consent", new { granteeUserId });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Ok(ToConsentDto(consent));
+        }).RequireAuthorization();
+
+        api.MapGet("/persons/{personId}/audit-logs", async (string personId, ClaimsPrincipal principal, PillPalDbContext db, CareAccessService access, CancellationToken ct) =>
+        {
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, GetUserId(principal), ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var logs = (await db.AuditLogs.AsNoTracking().Where(a => a.PersonId == personId).ToListAsync(ct))
+                .OrderByDescending(a => a.CreatedAt)
+                .Take(100)
+                .Select(a => new AuditLogDto(a.Id, a.PersonId, a.ActorUserId, a.EntityType, a.EntityId, a.Action,
+                    JsonSerializer.Deserialize<Dictionary<string, object>>(a.ChangesJson) ?? new(), a.CreatedAt))
+                .ToList();
+            return Results.Ok(logs);
+        }).RequireAuthorization();
+
+        // =================================================================
+        // 3. Prescriptions, AI Extraction, Grounding & Signed Blobs
+        // =================================================================
+        api.MapPost("/persons/{personId}/prescriptions/upload", async (
+            string personId,
+            HttpRequest request,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            PrivateBlobStorageService blobs,
+            ExtractionClient extractor,
+            CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, uid, requireWrite: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var form = await request.ReadFormAsync(ct);
+            var file = form.Files.GetFile("file");
+            var ocrTextOverride = form["ocr_text_override"].FirstOrDefault();
+            var sourceType = form["source_type"].FirstOrDefault() ?? "photo";
+
+            byte[]? bytes = null;
+            string? filename = null;
+            string? contentType = null;
+            string? blobId = null;
+
+            if (file is not null)
+            {
+                if (file.Length > 10 * 1024 * 1024)
+                    return Error("Prescription file exceeds 10 MB limit", 413);
+                using var ms = new MemoryStream();
+                await file.CopyToAsync(ms, ct);
+                bytes = ms.ToArray();
+                filename = file.FileName;
+                contentType = file.ContentType;
+                blobId = await blobs.SaveAsync(bytes, Path.GetExtension(filename), ct);
+                if (string.Equals(contentType, "application/pdf", StringComparison.OrdinalIgnoreCase))
+                    sourceType = "pdf";
+            }
+
+            var extracted = await extractor.ExtractAsync(bytes, filename, contentType, ocrTextOverride, ct);
+
+            var rx = new Prescription
+            {
+                PersonId = person.Id,
+                UploadedByUserId = uid,
+                BlobId = blobId,
+                OriginalFilename = filename,
+                ContentType = contentType,
+                SourceType = sourceType,
+                DoctorName = extracted.DoctorName,
+                PrescriptionDate = extracted.PrescriptionDate,
+                RawOcrText = extracted.RawText,
+                ExtractionProvider = extracted.Provider,
+                Status = "draft"
+            };
+            db.Prescriptions.Add(rx);
+
+            foreach (var item in extracted.Medications)
+            {
+                var origins = new Dictionary<string, string>
+                {
+                    ["drug_name_as_written"] = "ai_extracted",
+                    ["strength"] = "ai_extracted",
+                    ["frequency"] = "ai_extracted",
+                    ["food_timing"] = "ai_extracted"
+                };
+                var (flags, needsConf) = MedicationRuleValidator.ValidateAndGround(
+                    item.DrugNameAsWritten, item.Strength, item.Frequency, item.ScheduleTimes,
+                    item.DurationDays, item.Quantity, item.SourceSnippets, origins, item.Confidence, extracted.RawText);
+
+                rx.Medications.Add(new Medication
+                {
+                    PersonId = person.Id,
+                    PrescriptionId = rx.Id,
+                    DrugNameAsWritten = item.DrugNameAsWritten,
+                    Strength = item.Strength,
+                    Form = item.Form,
+                    Frequency = item.Frequency,
+                    ScheduleTimesJson = JsonSerializer.Serialize(item.ScheduleTimes),
+                    FoodTiming = item.FoodTiming,
+                    DurationDays = item.DurationDays,
+                    Quantity = item.Quantity,
+                    QuantityRemaining = item.Quantity,
+                    DoseUnitsPerIntake = item.DoseUnitsPerIntake,
+                    SourceSnippetsJson = JsonSerializer.Serialize(item.SourceSnippets),
+                    FieldOriginsJson = JsonSerializer.Serialize(origins),
+                    ValidationFlagsJson = JsonSerializer.Serialize(flags),
+                    Confidence = item.Confidence,
+                    NeedsConfirmation = needsConf,
+                    Status = "draft"
+                });
+            }
+
+            foreach (var appt in extracted.AppointmentsOrTests)
+            {
+                var date = appt.ScheduledDate ?? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(appt.DaysFromNow ?? 14));
+                db.AppointmentsAndTests.Add(new AppointmentOrTest
+                {
+                    PersonId = person.Id,
+                    PrescriptionId = rx.Id,
+                    Kind = appt.Kind,
+                    Title = appt.Title,
+                    ScheduledAt = new DateTimeOffset(date.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero),
+                    Notes = appt.Notes,
+                    SourceSnippet = appt.SourceSnippet,
+                    Status = "upcoming"
+                });
+            }
+
+            CareAccessService.RecordAudit(db, person.Id, uid, "prescription", rx.Id, "upload_and_extract_draft",
+                new { provider = extracted.Provider, med_count = rx.Medications.Count });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Created($"/api/v1/prescriptions/{rx.Id}", ToRxDto(rx, blobs));
+        }).RequireAuthorization().DisableAntiforgery();
+
+        api.MapPost("/persons/{personId}/prescriptions/manual", async (
+            string personId,
+            ManualPrescriptionCreateRequest req,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            PrivateBlobStorageService blobs,
+            DoseSchedulerService scheduler,
+            CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, uid, requireWrite: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var rx = new Prescription
+            {
+                PersonId = person.Id,
+                UploadedByUserId = uid,
+                SourceType = "manual",
+                DoctorName = req.DoctorName,
+                PrescriptionDate = req.PrescriptionDate,
+                ExtractionProvider = "manual",
+                Status = req.ActivateImmediately ? "confirmed" : "draft",
+                ConfirmedByUserId = req.ActivateImmediately ? uid : null,
+                ConfirmedAt = req.ActivateImmediately ? DateTimeOffset.UtcNow : null
+            };
+            db.Prescriptions.Add(rx);
+
+            foreach (var mIn in req.Medications)
+            {
+                var normFreq = MedicationRuleValidator.NormalizeFrequency(mIn.Frequency);
+                var times = mIn.ScheduleTimes ?? MedicationRuleValidator.DefaultTimesForFrequency(normFreq);
+                var origins = new Dictionary<string, string>
+                {
+                    ["drug_name_as_written"] = "user_edit",
+                    ["strength"] = "user_edit",
+                    ["frequency"] = "user_edit",
+                    ["food_timing"] = "user_edit"
+                };
+                var (flags, _) = MedicationRuleValidator.ValidateAndGround(
+                    mIn.DrugNameAsWritten, mIn.Strength, normFreq, times, mIn.DurationDays, mIn.Quantity,
+                    new(), origins, 1.0, null);
+
+                var med = new Medication
+                {
+                    PersonId = person.Id,
+                    PrescriptionId = rx.Id,
+                    DrugNameAsWritten = mIn.DrugNameAsWritten,
+                    Strength = mIn.Strength,
+                    Form = mIn.Form,
+                    Frequency = normFreq,
+                    ScheduleTimesJson = JsonSerializer.Serialize(times),
+                    FoodTiming = mIn.FoodTiming,
+                    DurationDays = mIn.DurationDays,
+                    Quantity = mIn.Quantity,
+                    QuantityRemaining = mIn.Quantity,
+                    DoseUnitsPerIntake = mIn.DoseUnitsPerIntake,
+                    FieldOriginsJson = JsonSerializer.Serialize(origins),
+                    ValidationFlagsJson = JsonSerializer.Serialize(flags),
+                    Confidence = 1.0,
+                    NeedsConfirmation = !req.ActivateImmediately,
+                    Status = req.ActivateImmediately ? "active" : "draft",
+                    EndDate = mIn.DurationDays.HasValue ? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(mIn.DurationDays.Value)) : null
+                };
+                rx.Medications.Add(med);
+            }
+
+            await db.SaveChangesAsync(ct);
+
+            if (req.ActivateImmediately)
+            {
+                foreach (var med in rx.Medications)
+                    await scheduler.GenerateDoseEventsAsync(db, med, person, ct: ct);
+            }
+
+            CareAccessService.RecordAudit(db, person.Id, uid, "prescription", rx.Id, "manual_create",
+                new { req.ActivateImmediately, med_count = rx.Medications.Count });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Created($"/api/v1/prescriptions/{rx.Id}", ToRxDto(rx, blobs));
+        }).RequireAuthorization();
+
+        api.MapGet("/persons/{personId}/prescriptions", async (string personId, ClaimsPrincipal principal, PillPalDbContext db, CareAccessService access, PrivateBlobStorageService blobs, CancellationToken ct) =>
+        {
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, GetUserId(principal), ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var list = (await db.Prescriptions
+                .AsNoTracking()
+                .Where(r => r.PersonId == personId)
+                .Include(r => r.Medications)
+                .ToListAsync(ct))
+                .OrderByDescending(r => r.CreatedAt);
+            return Results.Ok(list.Select(r => ToRxDto(r, blobs)).ToList());
+        }).RequireAuthorization();
+
+        api.MapGet("/persons/{personId}/medications", async (string personId, ClaimsPrincipal principal, PillPalDbContext db, CareAccessService access, CancellationToken ct) =>
+        {
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, GetUserId(principal), ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var meds = (await db.Medications.AsNoTracking().Where(m => m.PersonId == personId).ToListAsync(ct))
+                .OrderByDescending(m => m.CreatedAt);
+            return Results.Ok(meds.Select(ToMedDto).ToList());
+        }).RequireAuthorization();
+
+        api.MapPatch("/medications/{medId}", async (string medId, MedicationUpdateRequest req, ClaimsPrincipal principal, PillPalDbContext db, CareAccessService access, DoseSchedulerService scheduler, CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var med = await db.Medications.FirstOrDefaultAsync(m => m.Id == medId, ct);
+            if (med is null) return Results.NotFound(new { detail = "Medication not found" });
+
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, med.PersonId, uid, requireWrite: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var origins = JsonSerializer.Deserialize<Dictionary<string, string>>(med.FieldOriginsJson) ?? new();
+            var snippets = JsonSerializer.Deserialize<Dictionary<string, string>>(med.SourceSnippetsJson) ?? new();
+            var before = new { med.DrugNameAsWritten, med.Strength, med.Frequency, med.FoodTiming, med.Quantity };
+
+            if (req.DrugNameAsWritten is not null) { med.DrugNameAsWritten = req.DrugNameAsWritten; origins["drug_name_as_written"] = "user_edit"; }
+            if (req.Strength is not null) { med.Strength = req.Strength; origins["strength"] = "user_edit"; }
+            if (req.Form is not null) med.Form = req.Form;
+            if (req.Frequency is not null)
+            {
+                med.Frequency = MedicationRuleValidator.NormalizeFrequency(req.Frequency);
+                if (req.ScheduleTimes is null)
+                    med.ScheduleTimesJson = JsonSerializer.Serialize(MedicationRuleValidator.DefaultTimesForFrequency(med.Frequency));
+                origins["frequency"] = "user_edit";
+            }
+            if (req.ScheduleTimes is not null) med.ScheduleTimesJson = JsonSerializer.Serialize(req.ScheduleTimes);
+            if (req.FoodTiming is not null) { med.FoodTiming = req.FoodTiming; origins["food_timing"] = "user_edit"; }
+            if (req.DurationDays.HasValue) { med.DurationDays = req.DurationDays; med.EndDate = med.StartDate.AddDays(req.DurationDays.Value); }
+            if (req.Quantity.HasValue)
+            {
+                med.Quantity = req.Quantity;
+                if (!req.QuantityRemaining.HasValue) med.QuantityRemaining = req.Quantity;
+            }
+            if (req.QuantityRemaining.HasValue) med.QuantityRemaining = req.QuantityRemaining;
+            if (req.DoseUnitsPerIntake.HasValue) med.DoseUnitsPerIntake = req.DoseUnitsPerIntake.Value;
+            if (req.Status is not null) med.Status = req.Status;
+
+            med.Version += 1;
+            med.UpdatedAt = DateTimeOffset.UtcNow;
+            med.FieldOriginsJson = JsonSerializer.Serialize(origins);
+
+            var times = JsonSerializer.Deserialize<List<string>>(med.ScheduleTimesJson) ?? new() { "08:00" };
+            var rxText = med.PrescriptionId is not null
+                ? await db.Prescriptions.AsNoTracking().Where(r => r.Id == med.PrescriptionId).Select(r => r.RawOcrText).FirstOrDefaultAsync(ct)
+                : null;
+            var (flags, _) = MedicationRuleValidator.ValidateAndGround(
+                med.DrugNameAsWritten, med.Strength, med.Frequency, times, med.DurationDays, med.Quantity,
+                snippets, origins, med.Confidence, rxText);
+            med.ValidationFlagsJson = JsonSerializer.Serialize(flags);
+
+            if (med.Status == "active")
+                await scheduler.GenerateDoseEventsAsync(db, med, person, ct: ct);
+
+            CareAccessService.RecordAudit(db, med.PersonId, uid, "medication", med.Id, "edit_medication",
+                new { med.Version, before, after = new { med.DrugNameAsWritten, med.Strength, med.Frequency, med.FoodTiming, med.Quantity } });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Ok(ToMedDto(med));
+        }).RequireAuthorization();
+
+        api.MapPost("/prescriptions/{prescriptionId}/confirm", async (string prescriptionId, ConfirmPrescriptionRequest req, ClaimsPrincipal principal, PillPalDbContext db, CareAccessService access, PrivateBlobStorageService blobs, DoseSchedulerService scheduler, CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var rx = await db.Prescriptions.Include(r => r.Medications).FirstOrDefaultAsync(r => r.Id == prescriptionId, ct);
+            if (rx is null) return Results.NotFound(new { detail = "Prescription not found" });
+
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, rx.PersonId, uid, requireWrite: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var startDate = req.StartDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
+            var targetIds = req.MedicationIds?.ToHashSet();
+            var activated = new List<string>();
+
+            foreach (var med in rx.Medications)
+            {
+                if (targetIds is not null && !targetIds.Contains(med.Id)) continue;
+                med.Status = "active";
+                med.NeedsConfirmation = false;
+                med.StartDate = startDate;
+                if (med.DurationDays.HasValue) med.EndDate = startDate.AddDays(med.DurationDays.Value);
+                if (med.QuantityRemaining is null && med.Quantity.HasValue) med.QuantityRemaining = med.Quantity;
+                await scheduler.GenerateDoseEventsAsync(db, med, person, ct: ct);
+                activated.Add(med.Id);
+            }
+
+            rx.Status = "confirmed";
+            rx.ConfirmedByUserId = uid;
+            rx.ConfirmedAt = DateTimeOffset.UtcNow;
+
+            CareAccessService.RecordAudit(db, rx.PersonId, uid, "prescription", rx.Id, "confirm_and_activate",
+                new { activated_medications = activated, start_date = startDate.ToString("yyyy-MM-dd") });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Ok(ToRxDto(rx, blobs));
+        }).RequireAuthorization();
+
+        api.MapGet("/blobs/{blobId}", async (string blobId, long expires, string sig, PrivateBlobStorageService blobs, CancellationToken ct) =>
+        {
+            var (ok, reason) = blobs.VerifySignedUrl(blobId, expires, sig);
+            if (!ok) return Error(reason ?? "Invalid or expired URL", 403);
+            var data = await blobs.ReadAsync(blobId, ct);
+            if (data is null) return Results.NotFound();
+            var provider = new FileExtensionContentTypeProvider();
+            if (!provider.TryGetContentType(blobId, out var contentType)) contentType = "application/octet-stream";
+            return Results.File(data, contentType);
+        });
+
+        // =================================================================
+        // 4. Dose Queue, Refills, Appointments & Alerts
+        // =================================================================
+        api.MapGet("/persons/{personId}/doses", async (
+            string personId,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            CancellationToken ct,
+            int days_ahead = 7,
+            int days_back = 1) =>
+        {
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, GetUserId(principal), ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var now = DateTimeOffset.UtcNow;
+            var start = now.AddDays(-Math.Clamp(days_back, 0, 90));
+            var end = now.AddDays(Math.Clamp(days_ahead, 0, 30) + 1);
+            var events = (await db.DoseEvents.AsNoTracking().Where(d => d.PersonId == personId).ToListAsync(ct))
+                .Where(d => d.PlannedAt >= start && d.PlannedAt <= end)
+                .OrderBy(d => d.PlannedAt)
+                .ToList();
+            var medMap = await db.Medications.AsNoTracking().Where(m => m.PersonId == personId).ToDictionaryAsync(m => m.Id, ct);
+
+            return Results.Ok(events.Select(ev => ToDoseDto(ev, medMap.GetValueOrDefault(ev.MedicationId))).ToList());
+        }).RequireAuthorization();
+
+        api.MapPost("/doses/{doseId}/action", async (
+            string doseId,
+            DoseActionRequest req,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var ev = await db.DoseEvents.FirstOrDefaultAsync(d => d.Id == doseId, ct);
+            if (ev is null) return Results.NotFound(new { detail = "Dose event not found" });
+
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, ev.PersonId, uid, requireWrite: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            if (!string.IsNullOrWhiteSpace(req.Note))
+            {
+                var safety = SafetyGuardrailService.Evaluate(req.Note);
+                if (safety.Blocked) return Results.BadRequest(new { detail = safety.Message });
+                ev.Note = req.Note;
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            var med = await db.Medications.FirstOrDefaultAsync(m => m.Id == ev.MedicationId, ct);
+            var prevStatus = ev.Status;
+
+            switch (req.Action.ToLowerInvariant())
+            {
+                case "taken":
+                    ev.Status = "taken";
+                    ev.ActedAt = now;
+                    ev.ActedByUserId = uid;
+                    ev.SnoozedUntil = null;
+                    if (prevStatus != "taken" && med?.QuantityRemaining is not null)
+                        med.QuantityRemaining = Math.Max(0, med.QuantityRemaining.Value - med.DoseUnitsPerIntake);
+                    break;
+                case "snooze":
+                    ev.Status = "snoozed";
+                    ev.SnoozedUntil = now.AddMinutes(Math.Clamp(req.SnoozeMinutes, 5, 180));
+                    ev.ActedByUserId = uid;
+                    break;
+                case "skip":
+                    ev.Status = "skipped";
+                    ev.ActedAt = now;
+                    ev.ActedByUserId = uid;
+                    ev.SnoozedUntil = null;
+                    break;
+                default:
+                    return Results.BadRequest(new { detail = "Action must be taken, snooze, or skip" });
+            }
+
+            CareAccessService.RecordAudit(db, ev.PersonId, uid, "dose_event", ev.Id, $"dose_{req.Action}",
+                new { prevStatus, newStatus = ev.Status });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Ok(ToDoseDto(ev, med));
+        }).RequireAuthorization();
+
+        api.MapPost("/medications/{medId}/refill", async (
+            string medId,
+            RefillCreateRequest req,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            CancellationToken ct) =>
+        {
+            if (req.QuantityAdded <= 0) return Results.BadRequest(new { detail = "Quantity added must be > 0" });
+            var uid = GetUserId(principal);
+            var med = await db.Medications.FirstOrDefaultAsync(m => m.Id == medId, ct);
+            if (med is null) return Results.NotFound(new { detail = "Medication not found" });
+
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, med.PersonId, uid, requireWrite: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            med.QuantityRemaining = (med.QuantityRemaining ?? 0) + req.QuantityAdded;
+            var refill = new RefillRecord
+            {
+                PersonId = med.PersonId,
+                MedicationId = med.Id,
+                QuantityAdded = req.QuantityAdded,
+                RecordedByUserId = uid,
+                Note = req.Note
+            };
+            db.RefillRecords.Add(refill);
+            CareAccessService.RecordAudit(db, med.PersonId, uid, "refill", refill.Id, "add_refill",
+                new { med_id = med.Id, req.QuantityAdded });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Created($"/api/v1/medications/{medId}/refill",
+                new RefillDto(refill.Id, refill.MedicationId, refill.QuantityAdded, refill.Note, refill.RefilledAt));
+        }).RequireAuthorization();
+
+        api.MapGet("/persons/{personId}/appointments", async (
+            string personId,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            CancellationToken ct) =>
+        {
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, GetUserId(principal), ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var list = (await db.AppointmentsAndTests.AsNoTracking().Where(a => a.PersonId == personId).ToListAsync(ct))
+                .OrderBy(a => a.ScheduledAt)
+                .Select(ToAppointmentDto)
+                .ToList();
+            return Results.Ok(list);
+        }).RequireAuthorization();
+
+        api.MapPost("/persons/{personId}/appointments", async (
+            string personId,
+            AppointmentCreateRequest req,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, uid, requireWrite: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var appt = new AppointmentOrTest
+            {
+                PersonId = personId,
+                Kind = req.Kind == "lab_test" ? "lab_test" : "doctor_visit",
+                Title = req.Title.Trim(),
+                ScheduledAt = req.ScheduledAt,
+                Location = req.Location,
+                Notes = req.Notes,
+                Status = "upcoming"
+            };
+            db.AppointmentsAndTests.Add(appt);
+            CareAccessService.RecordAudit(db, personId, uid, "appointment", appt.Id, "create_appointment",
+                new { appt.Title, appt.Kind });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Created($"/api/v1/persons/{personId}/appointments", ToAppointmentDto(appt));
+        }).RequireAuthorization();
+
+        api.MapPatch("/appointments/{appointmentId}", async (
+            string appointmentId,
+            AppointmentUpdateRequest req,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            CancellationToken ct) =>
+        {
+            var appt = await db.AppointmentsAndTests.FirstOrDefaultAsync(a => a.Id == appointmentId, ct);
+            if (appt is null) return Results.NotFound();
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, appt.PersonId, GetUserId(principal), requireWrite: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            if (req.Status is not null) appt.Status = req.Status;
+            if (req.ScheduledAt.HasValue) appt.ScheduledAt = req.ScheduledAt.Value;
+            if (req.Location is not null) appt.Location = req.Location;
+            if (req.Notes is not null) appt.Notes = req.Notes;
+            await db.SaveChangesAsync(ct);
+
+            return Results.Ok(ToAppointmentDto(appt));
+        }).RequireAuthorization();
+
+        api.MapGet("/notifications", async (ClaimsPrincipal principal, PillPalDbContext db, CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var list = (await db.NotificationEvents.AsNoTracking().Where(n => n.RecipientUserId == uid).ToListAsync(ct))
+                .OrderByDescending(n => n.CreatedAt)
+                .Take(50)
+                .Select(ToNotificationDto)
+                .ToList();
+            return Results.Ok(list);
+        }).RequireAuthorization();
+
+        api.MapPost("/notifications/{notificationId}/read", async (string notificationId, ClaimsPrincipal principal, PillPalDbContext db, CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var notif = await db.NotificationEvents.FirstOrDefaultAsync(n => n.Id == notificationId && n.RecipientUserId == uid, ct);
+            if (notif is null) return Results.NotFound();
+            notif.Read = true;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(ToNotificationDto(notif));
+        }).RequireAuthorization();
+
+        api.MapPost("/scheduler/tick", async (PillPalDbContext db, DoseSchedulerService scheduler, CancellationToken ct) =>
+            Results.Ok(await scheduler.RunTickAsync(db, ct))).RequireAuthorization();
+
+        // =================================================================
+        // 5. Doctor Visit History & Deterministic Safety Guardrails
+        // =================================================================
+        api.MapGet("/persons/{personId}/history", async (
+            string personId,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            CancellationToken ct,
+            int days = 30,
+            string? export = null) =>
+        {
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, GetUserId(principal), ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var cutoff = DateTimeOffset.UtcNow.AddDays(-Math.Clamp(days, 1, 365));
+            var events = (await db.DoseEvents.AsNoTracking().Where(d => d.PersonId == personId).ToListAsync(ct))
+                .Where(d => d.PlannedAt >= cutoff)
+                .OrderByDescending(d => d.PlannedAt)
+                .ToList();
+            var medMap = await db.Medications.AsNoTracking().Where(m => m.PersonId == personId).ToDictionaryAsync(m => m.Id, ct);
+
+            var dtos = events.Select(e => ToDoseDto(e, medMap.GetValueOrDefault(e.MedicationId))).ToList();
+
+            if (string.Equals(export, "csv", StringComparison.OrdinalIgnoreCase))
+            {
+                var sb = new StringBuilder();
+                sb.AppendLine("Planned Time (UTC),Medicine,Strength,Status,Acted At (UTC),Note");
+                foreach (var item in dtos)
+                {
+                    sb.AppendLine(string.Join(",",
+                        CsvCell(item.PlannedAt.ToString("O")),
+                        CsvCell(item.DrugNameAsWritten),
+                        CsvCell(item.Strength),
+                        CsvCell(item.Status),
+                        CsvCell(item.ActedAt?.ToString("O")),
+                        CsvCell(item.Note)));
+                }
+                return Results.File(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", $"pillpal-history-{personId[..8]}.csv");
+            }
+
+            var taken = events.Count(e => e.Status == "taken");
+            var skipped = events.Count(e => e.Status == "skipped");
+            var missed = events.Count(e => e.Status == "missed");
+            var pending = events.Count(e => e.Status is "pending" or "snoozed");
+            var completed = taken + skipped + missed;
+            var rate = completed > 0 ? Math.Round((double)taken / completed * 100.0, 1) : 100.0;
+
+            return Results.Ok(new AdherenceHistoryDto(
+                person.Id,
+                person.DisplayName,
+                SafetyGuardrailService.FixedMedicalAdviceMessage,
+                new AdherenceSummaryDto(events.Count, taken, skipped, missed, pending, rate),
+                dtos));
+        }).RequireAuthorization();
+
+        api.MapPost("/safety/check", (SafetyCheckRequest req) =>
+            Results.Ok(SafetyGuardrailService.Evaluate(req.Text))).RequireAuthorization();
+    }
+}

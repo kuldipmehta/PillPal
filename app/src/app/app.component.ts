@@ -13,10 +13,10 @@ import { AppConfigService } from './core/services/app-config.service';
 import {
   AuditLogDto,
   CareCircleMemberDto,
-  Module1ApiService,
   PersonDto,
+  PillPalApiService,
   UserDto,
-} from './core/services/module1-api.service';
+} from './core/services/pillpal-api.service';
 import { OAuthService } from './core/services/oauth.service';
 import { AlarmDiagnostics, OfflineAlarmService } from './core/services/offline-alarm.service';
 import { DoctorHistoryComponent } from './pages/history/doctor-history.component';
@@ -86,7 +86,7 @@ export class AppComponent implements OnInit {
   googleClientIdInput = '';
 
   constructor(
-    private readonly api: Module1ApiService,
+    private readonly api: PillPalApiService,
     private readonly alarms: OfflineAlarmService,
     public readonly cfg: AppConfigService,
     public readonly oauth: OAuthService,

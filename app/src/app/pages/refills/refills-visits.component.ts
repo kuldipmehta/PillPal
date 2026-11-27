@@ -3,8 +3,7 @@ import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core
 import { FormsModule } from '@angular/forms';
 import { IonBadge, IonButton, IonIcon } from '@ionic/angular/standalone';
 import { LanguageCode, tr } from '../../core/i18n/translations';
-import { MedicationDto } from '../../core/services/module2-api.service';
-import { AppointmentDto, Module3to5ApiService } from '../../core/services/module3to5-api.service';
+import { AppointmentDto, MedicationDto, PillPalApiService } from '../../core/services/pillpal-api.service';
 
 @Component({
   selector: 'app-refills-visits',
@@ -26,7 +25,7 @@ export class RefillsVisitsComponent implements OnChanges {
   apptTitle = '';
   apptDate = '';
 
-  constructor(private readonly api: Module3to5ApiService) {}
+  constructor(private readonly api: PillPalApiService) {}
 
   async ngOnChanges(): Promise<void> {
     if (this.token && this.personId) {

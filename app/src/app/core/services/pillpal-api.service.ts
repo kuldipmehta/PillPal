@@ -1,0 +1,494 @@
+import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { Injectable } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { AppConfigService } from './app-config.service';
+import { OfflineAlarmService } from './offline-alarm.service';
+import { StandaloneStoreService } from './standalone-store.service';
+
+export interface UserDto {
+  id: string;
+  email: string;
+  full_name: string;
+  auth_provider: string;
+  preferred_language: string;
+  timezone: string;
+}
+
+export interface PersonDto {
+  id: string;
+  owner_user_id: string;
+  display_name: string;
+  timezone: string;
+  preferred_language: string;
+  voice_reminders_enabled: boolean;
+  senior_mode: boolean;
+  your_role: string;
+  consent_active: boolean;
+}
+
+export interface CareCircleMemberDto {
+  id: string;
+  user_id: string;
+  email: string;
+  full_name: string;
+  role: 'patient' | 'caregiver' | 'viewer';
+  relationship_label: string;
+  consent_active: boolean;
+}
+
+export interface AuditLogDto {
+  id: string;
+  entity_type: string;
+  entity_id: string;
+  action: string;
+  created_at: string;
+}
+
+export interface MedicationDto {
+  id: string;
+  person_id: string;
+  prescription_id?: string;
+  drug_name_as_written: string;
+  strength: string;
+  form: string;
+  frequency: string;
+  schedule_times: string[];
+  food_timing: string;
+  duration_days?: number;
+  quantity?: number;
+  quantity_remaining?: number;
+  dose_units_per_intake: number;
+  source_snippets: Record<string, string>;
+  field_origins: Record<string, string>;
+  validation_flags: string[];
+  confidence: number;
+  needs_confirmation: boolean;
+  status: string;
+  version: number;
+  days_until_refill?: number;
+}
+
+export interface PrescriptionDto {
+  id: string;
+  person_id: string;
+  source_type: string;
+  original_filename?: string;
+  signed_image_url?: string;
+  doctor_name?: string;
+  prescription_date?: string;
+  raw_ocr_text?: string;
+  extraction_provider: string;
+  status: string;
+  created_at: string;
+  medications: MedicationDto[];
+}
+
+export interface DoseEventDto {
+  id: string;
+  person_id: string;
+  medication_id: string;
+  drug_name_as_written?: string;
+  strength?: string;
+  food_timing?: string;
+  planned_at: string;
+  snoozed_until?: string;
+  status: string;
+  acted_at?: string;
+  note?: string;
+}
+
+export interface AppointmentDto {
+  id: string;
+  person_id: string;
+  kind: 'doctor_visit' | 'lab_test';
+  title: string;
+  scheduled_at: string;
+  location?: string;
+  notes?: string;
+  status: string;
+}
+
+export interface NotificationDto {
+  id: string;
+  person_id: string;
+  channel: string;
+  category: string;
+  message: string;
+  read: boolean;
+  created_at: string;
+}
+
+export interface AdherenceHistoryDto {
+  person_id: string;
+  person_name: string;
+  disclaimer: string;
+  summary: {
+    total_events: number;
+    taken: number;
+    skipped: number;
+    missed: number;
+    pending: number;
+    adherence_rate_percent: number;
+  };
+  events: DoseEventDto[];
+}
+
+export interface SafetyCheckResponse {
+  category: 'ok' | 'medical_question' | 'emergency';
+  blocked: boolean;
+  message: string;
+  matched_rules: string[];
+}
+
+export interface SsoLoginPayload {
+  email?: string;
+  full_name?: string;
+  id_token?: string;
+  code?: string;
+  code_verifier?: string;
+  redirect_uri?: string;
+  client_id?: string;
+  preferred_language: string;
+  timezone: string;
+}
+
+/**
+ * Unified API client for PillPal across Auth, Care Circle, Prescriptions, Doses, Refills, Appointments, and Safety.
+ * Dispatches transparently between the local offline store and the ASP.NET Core backend.
+ */
+@Injectable({ providedIn: 'root' })
+export class PillPalApiService {
+  constructor(
+    private readonly http: HttpClient,
+    private readonly cfg: AppConfigService,
+    private readonly store: StandaloneStoreService,
+    private readonly alarms: OfflineAlarmService,
+  ) {}
+
+  private authHeaders(token: string | null): HttpHeaders {
+    return token ? new HttpHeaders({ Authorization: `Bearer ${token}` }) : new HttpHeaders();
+  }
+
+  private isOffline(token: string | null): boolean {
+    return this.cfg.isStandalone || !!token?.startsWith('local_');
+  }
+
+  private async dispatch<T>(token: string | null, offlineFn: () => T | Promise<T>, onlineFn: (headers: HttpHeaders) => Promise<T>): Promise<T> {
+    if (this.isOffline(token)) {
+      return await offlineFn();
+    }
+    return await onlineFn(this.authHeaders(token));
+  }
+
+  private normalizeSignedUrl(rx: PrescriptionDto): PrescriptionDto {
+    if (rx.signed_image_url?.startsWith('/')) {
+      rx.signed_image_url = this.cfg.endpoint(rx.signed_image_url);
+    }
+    return rx;
+  }
+
+  // --- Auth & Account ---
+
+  register(payload: { email: string; full_name: string; password: string; preferred_language: string; timezone: string }) {
+    return this.dispatch(
+      null,
+      () => this.store.register(payload),
+      () => firstValueFrom(this.http.post<{ access_token: string; user: UserDto }>(this.cfg.endpoint('/api/v1/auth/register'), payload)),
+    );
+  }
+
+  login(payload: { email: string; password: string }) {
+    return this.dispatch(
+      null,
+      () => this.store.login(payload),
+      () => firstValueFrom(this.http.post<{ access_token: string; user: UserDto }>(this.cfg.endpoint('/api/v1/auth/login'), payload)),
+    );
+  }
+
+  getSsoConfig() {
+    return this.dispatch(
+      null,
+      () => ({ google_client_id: '', microsoft_client_id: '', apple_client_id: '', dev_simulation_enabled: true }),
+      () =>
+        firstValueFrom(
+          this.http.get<{
+            google_client_id: string;
+            microsoft_client_id: string;
+            apple_client_id: string;
+            dev_simulation_enabled: boolean;
+          }>(this.cfg.endpoint('/api/v1/auth/sso/config')),
+        ),
+    );
+  }
+
+  ssoLogin(provider: 'google' | 'microsoft' | 'apple', payload: SsoLoginPayload) {
+    return this.dispatch(
+      null,
+      () => this.store.ssoLogin(provider, payload),
+      () =>
+        firstValueFrom(
+          this.http.post<{ access_token: string; user: UserDto }>(this.cfg.endpoint(`/api/v1/auth/sso/${provider}`), payload),
+        ),
+    );
+  }
+
+  forgotPassword(email: string) {
+    return this.dispatch(
+      null,
+      () => ({ message: 'Offline mode active: password reset applies only when connected to a PillPal server.' }),
+      () => firstValueFrom(this.http.post<{ message: string }>(this.cfg.endpoint('/api/v1/auth/forgot-password'), { email })),
+    );
+  }
+
+  me(token: string) {
+    return this.dispatch(
+      token,
+      () => this.store.me(token),
+      (headers) => firstValueFrom(this.http.get<UserDto>(this.cfg.endpoint('/api/v1/auth/me'), { headers })),
+    );
+  }
+
+  async deleteAccount(token: string): Promise<void> {
+    await this.dispatch(
+      token,
+      () => {
+        this.store.deleteAccount(token);
+      },
+      (headers) => firstValueFrom(this.http.delete<void>(this.cfg.endpoint('/api/v1/auth/account'), { headers })),
+    );
+  }
+
+  // --- Profiles, Care Circle & Consent ---
+
+  listPersons(token: string) {
+    return this.dispatch(
+      token,
+      () => this.store.listPersons(token),
+      (headers) => firstValueFrom(this.http.get<PersonDto[]>(this.cfg.endpoint('/api/v1/persons'), { headers })),
+    );
+  }
+
+  createPerson(token: string, payload: { display_name: string; timezone: string; preferred_language: string; senior_mode: boolean }) {
+    return this.dispatch(
+      token,
+      () => this.store.createPerson(token, payload),
+      (headers) => firstValueFrom(this.http.post<PersonDto>(this.cfg.endpoint('/api/v1/persons'), payload, { headers })),
+    );
+  }
+
+  updatePerson(token: string, personId: string, payload: Partial<PersonDto>) {
+    return this.dispatch(
+      token,
+      () => this.store.updatePerson(personId, payload),
+      (headers) => firstValueFrom(this.http.patch<PersonDto>(this.cfg.endpoint(`/api/v1/persons/${personId}`), payload, { headers })),
+    );
+  }
+
+  listMembers(token: string, personId: string) {
+    return this.dispatch(
+      token,
+      () => this.store.listMembers(personId),
+      (headers) => firstValueFrom(this.http.get<CareCircleMemberDto[]>(this.cfg.endpoint(`/api/v1/persons/${personId}/members`), { headers })),
+    );
+  }
+
+  inviteMember(token: string, personId: string, email: string, role: 'caregiver' | 'viewer', relationship_label: string) {
+    return this.dispatch(
+      token,
+      () => this.store.inviteMember(personId, email, role, relationship_label),
+      (headers) =>
+        firstValueFrom(
+          this.http.post<CareCircleMemberDto>(
+            this.cfg.endpoint(`/api/v1/persons/${personId}/members`),
+            { email, role, relationship_label },
+            { headers },
+          ),
+        ),
+    );
+  }
+
+  grantConsent(token: string, personId: string, grantee_user_id: string) {
+    return this.dispatch(
+      token,
+      () => {
+        this.store.setConsent(personId, grantee_user_id, true);
+        return {};
+      },
+      (headers) => firstValueFrom(this.http.post(this.cfg.endpoint(`/api/v1/persons/${personId}/consents`), { grantee_user_id }, { headers })),
+    );
+  }
+
+  revokeConsent(token: string, personId: string, grantee_user_id: string) {
+    return this.dispatch(
+      token,
+      () => {
+        this.store.setConsent(personId, grantee_user_id, false);
+        return {};
+      },
+      (headers) =>
+        firstValueFrom(this.http.post(this.cfg.endpoint(`/api/v1/persons/${personId}/consents/${grantee_user_id}/revoke`), {}, { headers })),
+    );
+  }
+
+  getAuditLogs(token: string, personId: string) {
+    return this.dispatch(
+      token,
+      () => this.store.getAuditLogs(personId),
+      (headers) => firstValueFrom(this.http.get<AuditLogDto[]>(this.cfg.endpoint(`/api/v1/persons/${personId}/audit-logs`), { headers })),
+    );
+  }
+
+  // --- Prescriptions & Medications ---
+
+  async uploadPrescription(token: string, personId: string, formData: FormData): Promise<PrescriptionDto> {
+    const rx = await this.dispatch(
+      token,
+      () => this.store.uploadPrescription(personId, formData),
+      (headers) =>
+        firstValueFrom(
+          this.http.post<PrescriptionDto>(this.cfg.endpoint(`/api/v1/persons/${personId}/prescriptions/upload`), formData, { headers }),
+        ),
+    );
+    return this.normalizeSignedUrl(rx);
+  }
+
+  async listPrescriptions(token: string, personId: string): Promise<PrescriptionDto[]> {
+    const list = await this.dispatch(
+      token,
+      () => this.store.listPrescriptions(personId),
+      (headers) => firstValueFrom(this.http.get<PrescriptionDto[]>(this.cfg.endpoint(`/api/v1/persons/${personId}/prescriptions`), { headers })),
+    );
+    return list.map((rx) => this.normalizeSignedUrl(rx));
+  }
+
+  updateMedication(token: string, medId: string, payload: Partial<MedicationDto>) {
+    return this.dispatch(
+      token,
+      () => this.store.updateMedication(medId, payload),
+      (headers) => firstValueFrom(this.http.patch<MedicationDto>(this.cfg.endpoint(`/api/v1/medications/${medId}`), payload, { headers })),
+    );
+  }
+
+  async confirmPrescription(token: string, rxId: string): Promise<PrescriptionDto> {
+    const rx = await this.dispatch(
+      token,
+      () => this.store.confirmPrescription(rxId),
+      (headers) => firstValueFrom(this.http.post<PrescriptionDto>(this.cfg.endpoint(`/api/v1/prescriptions/${rxId}/confirm`), {}, { headers })),
+    );
+    const allTimes = Array.from(new Set(rx.medications.flatMap((m) => m.schedule_times || ['08:00'])));
+    await this.alarms.scheduleDailySlots(allTimes);
+    return rx;
+  }
+
+  listMedications(token: string, personId: string): Promise<MedicationDto[]> {
+    return this.dispatch(
+      token,
+      () => this.store.listMedications(personId),
+      (headers) => firstValueFrom(this.http.get<MedicationDto[]>(this.cfg.endpoint(`/api/v1/persons/${personId}/medications`), { headers })),
+    );
+  }
+
+  // --- Daily Doses, Refills, Visits, History & Safety ---
+
+  listDoses(token: string, personId: string): Promise<DoseEventDto[]> {
+    return this.dispatch(
+      token,
+      () => this.store.listDoses(personId),
+      (headers) =>
+        firstValueFrom(this.http.get<DoseEventDto[]>(this.cfg.endpoint(`/api/v1/persons/${personId}/doses?days_ahead=7&days_back=1`), { headers })),
+    );
+  }
+
+  actOnDose(token: string, doseId: string, action: 'taken' | 'snooze' | 'skip', snooze_minutes = 15): Promise<DoseEventDto> {
+    return this.dispatch(
+      token,
+      () => this.store.actOnDose(doseId, action, snooze_minutes),
+      (headers) =>
+        firstValueFrom(
+          this.http.post<DoseEventDto>(this.cfg.endpoint(`/api/v1/doses/${doseId}/action`), { action, snooze_minutes }, { headers }),
+        ),
+    );
+  }
+
+  async addRefill(token: string, medId: string, quantity_added: number, note?: string): Promise<void> {
+    await this.dispatch<void>(
+      token,
+      () => {
+        this.store.addRefill(medId, quantity_added);
+      },
+      (headers) => firstValueFrom(this.http.post<void>(this.cfg.endpoint(`/api/v1/medications/${medId}/refill`), { quantity_added, note }, { headers })),
+    );
+  }
+
+  listAppointments(token: string, personId: string): Promise<AppointmentDto[]> {
+    return this.dispatch(
+      token,
+      () => this.store.listAppointments(personId),
+      (headers) => firstValueFrom(this.http.get<AppointmentDto[]>(this.cfg.endpoint(`/api/v1/persons/${personId}/appointments`), { headers })),
+    );
+  }
+
+  createAppointment(
+    token: string,
+    personId: string,
+    payload: { kind: 'doctor_visit' | 'lab_test'; title: string; scheduled_at: string },
+  ): Promise<AppointmentDto> {
+    return this.dispatch(
+      token,
+      () => this.store.createAppointment(personId, payload),
+      (headers) =>
+        firstValueFrom(this.http.post<AppointmentDto>(this.cfg.endpoint(`/api/v1/persons/${personId}/appointments`), payload, { headers })),
+    );
+  }
+
+  listNotifications(token: string): Promise<NotificationDto[]> {
+    return this.dispatch(
+      token,
+      () => this.store.listNotifications(),
+      (headers) => firstValueFrom(this.http.get<NotificationDto[]>(this.cfg.endpoint('/api/v1/notifications'), { headers })),
+    );
+  }
+
+  async runSchedulerTick(token: string): Promise<void> {
+    await this.dispatch<void>(
+      token,
+      () => {
+        this.store.runSchedulerTick();
+      },
+      (headers) => firstValueFrom(this.http.post<void>(this.cfg.endpoint('/api/v1/scheduler/tick'), {}, { headers })),
+    );
+  }
+
+  getHistory(token: string, personId: string): Promise<AdherenceHistoryDto> {
+    return this.dispatch(
+      token,
+      () => this.store.getHistory(personId),
+      (headers) =>
+        firstValueFrom(this.http.get<AdherenceHistoryDto>(this.cfg.endpoint(`/api/v1/persons/${personId}/history?days=30`), { headers })),
+    );
+  }
+
+  downloadHistoryCsv(token: string, personId: string): Promise<Blob> {
+    return this.dispatch(
+      token,
+      () => {
+        const hist = this.store.getHistory(personId);
+        const rows = [
+          'Planned Time,Medicine,Strength,Status',
+          ...hist.events.map((e) => `"${e.planned_at}","${e.drug_name_as_written || ''}","${e.strength || ''}","${e.status}"`),
+        ];
+        return new Blob([rows.join('\n')], { type: 'text/csv' });
+      },
+      (headers) =>
+        firstValueFrom(this.http.get(this.cfg.endpoint(`/api/v1/persons/${personId}/history?days=30&export=csv`), { headers, responseType: 'blob' })),
+    );
+  }
+
+  safetyCheck(token: string, text: string): Promise<SafetyCheckResponse> {
+    return this.dispatch(
+      token,
+      () => this.store.safetyCheck(text),
+      (headers) => firstValueFrom(this.http.post<SafetyCheckResponse>(this.cfg.endpoint('/api/v1/safety/check'), { text }, { headers })),
+    );
+  }
+}
