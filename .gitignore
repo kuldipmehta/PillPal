@@ -23,7 +23,11 @@ app/.angular/
 app/android/.gradle/
 app/android/**/build/
 app/android/local.properties
-app/ios/
+app/ios/App/Pods/
+app/ios/App/build/
+app/ios/DerivedData/
+*.ipa
+*.xcarchive
 
 # Env / OS
 .env
