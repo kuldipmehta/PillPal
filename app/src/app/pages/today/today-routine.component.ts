@@ -75,15 +75,12 @@ export class TodayRoutineComponent implements OnChanges {
     }
   }
 
-  speakDose(d?: DoseEventDto): void {
-    const label = d ? `${d.drug_name_as_written || 'your medicine'} ${d.strength || ''}` : 'your scheduled medicines';
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(`Reminder for ${this.personName}. Please take ${label}.`);
-      u.lang = this.lang === 'hi' ? 'hi-IN' : this.lang === 'es' ? 'es-ES' : 'en-US';
-      u.rate = 0.9;
-      window.speechSynthesis.speak(u);
-    }
+  async speakDose(d?: DoseEventDto): Promise<void> {
+    const label = d ? `${d.drug_name_as_written || 'your medicine'} ${d.strength || ''}`.trim() : 'your scheduled medicines';
+    const note = d
+      ? await this.alarms.speakDose(this.personName, label, this.lang)
+      : await this.alarms.speakSample(this.personName, this.lang);
+    if (note) this.statusChanged.emit(note);
   }
 
   async testAlarm(): Promise<void> {

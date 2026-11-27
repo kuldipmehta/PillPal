@@ -22,8 +22,10 @@ export class AppConfigService {
   get isStandalone(): boolean {
     const stored = localStorage.getItem(this.standaloneKey);
     if (stored !== null) return stored === 'true';
-    // Default to standalone on native mobile if no server URL is configured
-    return Capacitor.isNativePlatform() && !this.apiBaseUrl;
+    if (this.apiBaseUrl) return false;
+    // Default to standalone offline mode unless running via the local dev server (:4200)
+    const isDevProxy = typeof window !== 'undefined' && window.location.port === '4200';
+    return Capacitor.isNativePlatform() || !isDevProxy;
   }
 
   setStandalone(enabled: boolean): void {

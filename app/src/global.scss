@@ -21,6 +21,12 @@
   --pp-scale: 1;
 }
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
   background: var(--pp-bg);
@@ -85,6 +91,29 @@ ion-content {
   gap: 9px;
   font-size: 1.25em;
   font-weight: 800;
+}
+
+.pp-lang-select {
+  border: 1px solid var(--pp-border);
+  background: #f8fafc;
+  color: var(--pp-text);
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 0.8em;
+  font-weight: 700;
+  max-width: 155px;
+  cursor: pointer;
+}
+
+.pp-lang-select-dark {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.pp-lang-select-dark option {
+  color: #0f172a;
+  background: #ffffff;
 }
 
 .pp-lang-pill {
@@ -342,6 +371,7 @@ ion-content {
   max-width: 1060px;
   margin: 0 auto;
   width: 100%;
+  overflow-x: hidden;
 }
 
 /* Fixed Mobile Bottom Tab Bar (Matches Screenshot 1 Mobile) */

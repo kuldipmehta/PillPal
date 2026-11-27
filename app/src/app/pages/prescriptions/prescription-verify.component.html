@@ -39,9 +39,9 @@
   <div *ngIf="selectedRx as rx" class="pp-grid-2">
     <!-- Left: Original Source of Truth -->
     <div class="pp-rx-preview">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
         <strong>Original Prescription (Source of Truth)</strong>
-        <ion-badge color="medium">{{ rx.extraction_provider }}</ion-badge>
+        <ion-badge color="medium" style="max-width:100%;white-space:normal;word-break:break-word;">{{ rx.extraction_provider }}</ion-badge>
       </div>
       <img
         *ngIf="rx.signed_image_url && rx.source_type === 'photo'"

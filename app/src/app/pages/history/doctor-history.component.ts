@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { IonBadge, IonButton, IonIcon } from '@ionic/angular/standalone';
+import { LanguageCode, tr } from '../../core/i18n/translations';
 import { AdherenceHistoryDto, Module3to5ApiService } from '../../core/services/module3to5-api.service';
 
 @Component({
@@ -12,11 +13,16 @@ import { AdherenceHistoryDto, Module3to5ApiService } from '../../core/services/m
 export class DoctorHistoryComponent implements OnChanges {
   @Input({ required: true }) token!: string;
   @Input({ required: true }) personId!: string;
+  @Input() lang: LanguageCode = 'en';
   @Output() deleteRequested = new EventEmitter<void>();
 
   history: AdherenceHistoryDto | null = null;
 
   constructor(private readonly api: Module3to5ApiService) {}
+
+  t(key: string): string {
+    return tr(this.lang, key);
+  }
 
   async ngOnChanges(): Promise<void> {
     if (this.token && this.personId) {

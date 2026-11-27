@@ -2,7 +2,7 @@
   <div class="pp-card">
     <h2 style="margin-top:0;display:flex;align-items:center;gap:8px;font-size:1.15em;">
       <ion-icon name="medkit-outline" color="primary"></ion-icon>
-      Refill Tracker
+      {{ t('refillTracker') }}
     </h2>
     <p *ngIf="medications.length === 0" style="color:var(--pp-muted);">No medications added yet.</p>
     <div class="pp-row" *ngFor="let m of medications">
@@ -19,7 +19,7 @@
         <ion-badge *ngIf="m.days_until_refill !== null && m.days_until_refill !== undefined && m.days_until_refill <= 5" color="danger">
           Refill Soon
         </ion-badge>
-        <ion-button *ngIf="!isReadOnly" size="small" fill="outline" (click)="logRefill(m)">+ Refill</ion-button>
+        <ion-button *ngIf="!isReadOnly" size="small" fill="outline" (click)="logRefill(m)">{{ t('addRefill') }}</ion-button>
       </div>
     </div>
   </div>
@@ -27,7 +27,7 @@
   <div class="pp-card">
     <h2 style="margin-top:0;display:flex;align-items:center;gap:8px;font-size:1.15em;">
       <ion-icon name="calendar-outline" color="primary"></ion-icon>
-      Follow-up Visits &amp; Lab Tests
+      {{ t('visitsTitle') }}
     </h2>
     <form *ngIf="!isReadOnly" (ngSubmit)="addAppointment()" style="display:grid;gap:8px;margin-bottom:12px;">
       <div class="pp-grid-2">

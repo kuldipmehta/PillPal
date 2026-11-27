@@ -8,7 +8,7 @@ import {
   IonContent,
   IonIcon,
 } from '@ionic/angular/standalone';
-import { LanguageCode, tr } from './core/i18n/translations';
+import { LANGUAGES, LanguageCode, tr } from './core/i18n/translations';
 import { AppConfigService } from './core/services/app-config.service';
 import {
   AuditLogDto,
@@ -42,9 +42,10 @@ import { TodayRoutineComponent } from './pages/today/today-routine.component';
   templateUrl: './app.component.html',
 })
 export class AppComponent implements OnInit {
+  readonly languages = LANGUAGES;
   token: string | null = localStorage.getItem('pillpal_token');
   user: UserDto | null = null;
-  lang: LanguageCode = 'en';
+  lang: LanguageCode = (localStorage.getItem('pillpal_lang') as LanguageCode) || 'en';
   seniorMode = false;
   activeTab: 'today' | 'prescriptions' | 'refills' | 'care' | 'history' = 'today';
   showPassword = false;
@@ -89,6 +90,11 @@ export class AppComponent implements OnInit {
     this.standaloneMode = this.cfg.isStandalone;
   }
 
+  setLanguage(next: LanguageCode): void {
+    this.lang = next;
+    localStorage.setItem('pillpal_lang', next);
+  }
+
   saveConnectionSettings(): void {
     this.cfg.apiBaseUrl = this.serverUrlInput;
     this.cfg.setStandalone(this.standaloneMode);
@@ -128,24 +134,47 @@ export class AppComponent implements OnInit {
     }
   }
 
+  private shouldFallbackOffline(err: unknown): boolean {
+    const status = (err as { status?: number })?.status;
+    return !this.cfg.isStandalone && (!this.cfg.apiBaseUrl || status === 0 || status === 404 || (status !== undefined && status >= 502));
+  }
+
+  private enableOfflineFallback(): void {
+    this.standaloneMode = true;
+    this.cfg.setStandalone(true);
+  }
+
   async submitEmailAuth(): Promise<void> {
     this.errorMsg = null;
     this.statusMsg = null;
-    try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-      const res =
-        this.authMode === 'register'
-          ? await this.api.register({
-              email: this.email,
-              full_name: this.fullName,
-              password: this.password,
-              preferred_language: this.lang,
-              timezone: tz,
-            })
-          : await this.api.login({ email: this.email, password: this.password });
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const invoke = () =>
+      this.authMode === 'register'
+        ? this.api.register({
+            email: this.email,
+            full_name: this.fullName,
+            password: this.password,
+            preferred_language: this.lang,
+            timezone: tz,
+          })
+        : this.api.login({ email: this.email, password: this.password });
 
-      this.finishAuth(res.access_token, res.user);
+    try {
+      const res = await invoke();
+      await this.finishAuth(res.access_token, res.user);
     } catch (err: unknown) {
+      if (this.shouldFallbackOffline(err)) {
+        try {
+          this.enableOfflineFallback();
+          const res = await invoke();
+          await this.finishAuth(res.access_token, res.user);
+          this.statusMsg = 'Server unreachable — signed in using Standalone Offline Phone Mode.';
+          return;
+        } catch (offlineErr: unknown) {
+          this.errorMsg = (offlineErr as { error?: { detail?: string } })?.error?.detail || 'Authentication failed.';
+          return;
+        }
+      }
       this.errorMsg = (err as { error?: { detail?: string } })?.error?.detail || 'Authentication failed.';
     }
   }
@@ -153,17 +182,31 @@ export class AppComponent implements OnInit {
   async loginWithSso(provider: 'google' | 'microsoft' | 'apple'): Promise<void> {
     this.errorMsg = null;
     this.statusMsg = null;
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const payload = {
+      email: this.email.trim() || undefined,
+      full_name: this.fullName.trim() || undefined,
+      preferred_language: this.lang,
+      timezone: tz,
+    };
+
     try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-      const res = await this.api.ssoLogin(provider, {
-        email: this.email.trim() || undefined,
-        full_name: this.fullName.trim() || undefined,
-        preferred_language: this.lang,
-        timezone: tz,
-      });
+      const res = await this.api.ssoLogin(provider, payload);
       await this.finishAuth(res.access_token, res.user);
       this.statusMsg = `Signed in with ${provider.toUpperCase()} (${res.user.email}).`;
     } catch (err: unknown) {
+      if (this.shouldFallbackOffline(err)) {
+        try {
+          this.enableOfflineFallback();
+          const res = await this.api.ssoLogin(provider, payload);
+          await this.finishAuth(res.access_token, res.user);
+          this.statusMsg = `Signed in with ${provider.toUpperCase()} in Standalone Offline Mode (${res.user.email}).`;
+          return;
+        } catch (offlineErr: unknown) {
+          this.errorMsg = (offlineErr as { error?: { detail?: string } })?.error?.detail || `${provider} sign-in failed.`;
+          return;
+        }
+      }
       this.errorMsg = (err as { error?: { detail?: string } })?.error?.detail || `${provider} sign-in failed.`;
     }
   }
@@ -180,6 +223,18 @@ export class AppComponent implements OnInit {
     this.token = token;
     this.user = user;
     await this.loadProfiles();
+    if (this.persons.length === 0) {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+      const starter = await this.api.createPerson(token, {
+        display_name: user.full_name?.trim() || 'My Family Routine',
+        timezone: tz,
+        preferred_language: this.lang,
+        senior_mode: this.seniorMode,
+      });
+      this.persons = [starter];
+      this.activePersonId = starter.id;
+      await this.loadCareCircle();
+    }
   }
 
   private async loadProfiles(): Promise<void> {
@@ -260,9 +315,10 @@ export class AppComponent implements OnInit {
     this.alarmDiagnostics = await this.alarms.getDiagnostics();
   }
 
-  speakSample(): void {
+  async speakSample(): Promise<void> {
     const name = this.activePerson?.display_name || this.user?.full_name || 'Parent';
-    this.alarms.speakSample(name, this.lang);
+    const note = await this.alarms.speakSample(name, this.lang);
+    if (note) this.statusMsg = note;
   }
 
   async deleteAccount(): Promise<void> {

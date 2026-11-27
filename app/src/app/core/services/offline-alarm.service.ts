@@ -1,7 +1,8 @@
 import { Injectable } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { LanguageCode, SPEECH_LOCALES } from '../i18n/translations';
+import { TextToSpeech } from '@capacitor-community/text-to-speech';
+import { buildDoseSpeech, buildSampleSpeech, LanguageCode, SPEECH_LOCALES } from '../i18n/translations';
 
 export interface AlarmDiagnostics {
   platform: string;
@@ -114,19 +115,75 @@ export class OfflineAlarmService {
     return notifications.length;
   }
 
-  speakSample(personName: string, lang: LanguageCode): void {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const text =
-      lang === 'hi'
-        ? `${personName} के लिए याद दिलाना। कृपया अपनी सुबह 8 बजे की दवा लें।`
-        : lang === 'es'
-          ? `Recordatorio para ${personName}. Por favor tome sus medicinas de las 8 de la mañana.`
-          : `Reminder for ${personName}. Please take your 8 AM medicines.`;
+  async speakSample(personName: string, lang: LanguageCode): Promise<string | null> {
+    const primary = buildSampleSpeech(lang, personName);
+    const fallback = lang === 'en' ? primary : buildSampleSpeech('en', personName);
+    return this.speakText(primary, lang, fallback);
+  }
+
+  async speakDose(personName: string, medLabel: string, lang: LanguageCode): Promise<string | null> {
+    const primary = buildDoseSpeech(lang, personName, medLabel);
+    const fallback = lang === 'en' ? primary : buildDoseSpeech('en', personName, medLabel);
+    return this.speakText(primary, lang, fallback);
+  }
+
+  private async speakText(text: string, lang: LanguageCode, englishFallback: string): Promise<string | null> {
+    const targetLocale = SPEECH_LOCALES[lang] || 'en-US';
+
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await TextToSpeech.stop().catch(() => undefined);
+        let useLocale = targetLocale;
+        let useText = text;
+        let fellBack = false;
+
+        if (lang !== 'en') {
+          const check = await TextToSpeech.isLanguageSupported({ lang: targetLocale }).catch(() => ({ supported: true }));
+          if (!check.supported) {
+            useLocale = 'en-US';
+            useText = englishFallback;
+            fellBack = true;
+          }
+        }
+
+        await TextToSpeech.speak({
+          text: useText,
+          lang: useLocale,
+          rate: 0.9,
+          pitch: 1.0,
+          volume: 1.0,
+          category: 'playback',
+        });
+
+        return fellBack
+          ? `Spoke in English (install ${targetLocale} voice in your phone's Text-to-Speech settings for native speech).`
+          : null;
+      } catch {
+        try {
+          await TextToSpeech.speak({
+            text: englishFallback,
+            lang: 'en-US',
+            rate: 0.9,
+            pitch: 1.0,
+            volume: 1.0,
+            category: 'playback',
+          });
+          return 'Spoke reminder using fallback English voice.';
+        } catch {
+          return 'Could not start phone voice engine. Check Media Volume and Text-to-Speech settings.';
+        }
+      }
+    }
+
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return 'Voice synthesis is not available in this browser.';
+    }
 
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = SPEECH_LOCALES[lang] || 'en-US';
+    utter.lang = targetLocale;
     utter.rate = 0.9;
     window.speechSynthesis.speak(utter);
+    return null;
   }
 }
