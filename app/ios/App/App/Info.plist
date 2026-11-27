@@ -49,5 +49,18 @@
 	<string>PillPal uses the camera so you can photograph prescriptions to draft your medicine schedule.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>PillPal accesses your photo library so you can attach prescription photos.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.pillpal.familyapp</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.pillpal.familyapp</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

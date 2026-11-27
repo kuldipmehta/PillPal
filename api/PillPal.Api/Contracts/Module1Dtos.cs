@@ -14,7 +14,11 @@ public sealed record SsoLoginRequest(
     string? Email,
     string? FullName,
     string PreferredLanguage = "en",
-    string Timezone = "UTC");
+    string Timezone = "UTC",
+    string? Code = null,
+    string? CodeVerifier = null,
+    string? RedirectUri = null,
+    string? ClientId = null);
 
 public sealed record ForgotPasswordRequest(string Email);
 

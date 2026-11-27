@@ -70,28 +70,38 @@ public sealed class ExternalSsoService
         string? idToken,
         string? email,
         string? fullName,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? code = null,
+        string? codeVerifier = null,
+        string? redirectUri = null,
+        string? clientId = null)
     {
         var normalized = (provider ?? string.Empty).Trim().ToLowerInvariant();
         if (normalized is not ("google" or "microsoft" or "apple"))
             return (null, "Unsupported SSO provider. Use google, microsoft, or apple.");
 
-        // Production path: verify Google ID token via Google's tokeninfo endpoint when configured
-        if (normalized == "google" && !string.IsNullOrWhiteSpace(_options.GoogleClientId) && !string.IsNullOrWhiteSpace(idToken))
+        // 1) Production OAuth 2.0 Authorization Code + PKCE exchange
+        if (!string.IsNullOrWhiteSpace(code) && !string.IsNullOrWhiteSpace(redirectUri))
         {
-            var resp = await _http.GetAsync($"https://oauth2.googleapis.com/tokeninfo?id_token={Uri.EscapeDataString(idToken)}", ct);
-            if (!resp.IsSuccessStatusCode) return (null, "Invalid Google ID token");
-            var payload = await resp.Content.ReadFromJsonAsync<JsonElement>(ct);
-            var aud = payload.TryGetProperty("aud", out var audProp) ? audProp.GetString() : null;
-            if (!string.Equals(aud, _options.GoogleClientId, StringComparison.Ordinal))
-                return (null, "Google token audience mismatch");
-            var sub = payload.GetProperty("sub").GetString() ?? "";
-            var gEmail = payload.GetProperty("email").GetString() ?? "";
-            var gName = payload.TryGetProperty("name", out var n) ? (n.GetString() ?? gEmail) : gEmail;
-            return (new SsoIdentity("google", sub, gEmail.ToLowerInvariant(), gName), null);
+            return normalized switch
+            {
+                "google" => await ExchangeGoogleCodeAsync(code, codeVerifier, redirectUri, clientId, ct),
+                "microsoft" => await ExchangeMicrosoftCodeAsync(code, codeVerifier, redirectUri, clientId, ct),
+                _ => await ExchangeAppleCodeAsync(code, redirectUri, clientId, ct),
+            };
         }
 
-        // Dev / local testing simulation mode when OAuth client IDs are not configured yet
+        // 2) Production ID Token verification
+        if (normalized == "google" && !string.IsNullOrWhiteSpace(idToken))
+            return await VerifyGoogleIdTokenAsync(idToken, clientId, ct);
+
+        if (normalized == "microsoft" && !string.IsNullOrWhiteSpace(idToken))
+            return VerifyMicrosoftJwtClaims(idToken, clientId);
+
+        if (normalized == "apple" && !string.IsNullOrWhiteSpace(idToken))
+            return VerifyAppleJwtClaims(idToken, clientId);
+
+        // 3) Dev / local testing simulation mode when OAuth client IDs are not configured yet
         if (!_options.AllowDevSsoSimulation)
             return (null, $"SSO provider '{normalized}' is not configured for this environment.");
 
@@ -108,6 +118,194 @@ public sealed class ExternalSsoService
             };
         var subject = $"dev_{normalized}_{cleanEmail}";
         return (new SsoIdentity(normalized, subject, cleanEmail, cleanName), null);
+    }
+
+    private async Task<(SsoIdentity? Identity, string? Error)> ExchangeGoogleCodeAsync(
+        string code,
+        string? codeVerifier,
+        string redirectUri,
+        string? requestedClientId,
+        CancellationToken ct)
+    {
+        var clientId = !string.IsNullOrWhiteSpace(requestedClientId) ? requestedClientId.Trim() : _options.GoogleClientId;
+        if (string.IsNullOrWhiteSpace(clientId))
+            return (null, "Google Client ID is not configured.");
+
+        var form = new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code",
+            ["code"] = code,
+            ["client_id"] = clientId,
+            ["redirect_uri"] = redirectUri,
+        };
+        if (!string.IsNullOrWhiteSpace(codeVerifier)) form["code_verifier"] = codeVerifier;
+        if (!string.IsNullOrWhiteSpace(_options.GoogleClientSecret)) form["client_secret"] = _options.GoogleClientSecret;
+
+        var resp = await _http.PostAsync("https://oauth2.googleapis.com/token", new FormUrlEncodedContent(form), ct);
+        var body = await resp.Content.ReadFromJsonAsync<JsonElement>(ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            var errMsg = body.TryGetProperty("error_description", out var d) ? d.GetString() : "Google authorization code exchange failed.";
+            return (null, errMsg);
+        }
+
+        if (body.TryGetProperty("id_token", out var idTok) && !string.IsNullOrWhiteSpace(idTok.GetString()))
+            return await VerifyGoogleIdTokenAsync(idTok.GetString()!, clientId, ct);
+
+        if (body.TryGetProperty("access_token", out var accTok) && !string.IsNullOrWhiteSpace(accTok.GetString()))
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, "https://openidconnect.googleapis.com/v1/userinfo");
+            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accTok.GetString());
+            var uResp = await _http.SendAsync(req, ct);
+            if (!uResp.IsSuccessStatusCode) return (null, "Could not fetch Google user profile.");
+            var u = await uResp.Content.ReadFromJsonAsync<JsonElement>(ct);
+            var sub = u.TryGetProperty("sub", out var s) ? s.GetString() ?? "" : "";
+            var gEmail = u.TryGetProperty("email", out var e) ? e.GetString() ?? "" : "";
+            var gName = u.TryGetProperty("name", out var n) ? (n.GetString() ?? gEmail) : gEmail;
+            if (string.IsNullOrWhiteSpace(sub) || string.IsNullOrWhiteSpace(gEmail)) return (null, "Google profile missing email.");
+            return (new SsoIdentity("google", sub, gEmail.ToLowerInvariant(), gName), null);
+        }
+
+        return (null, "Google token response did not include an identity token.");
+    }
+
+    private async Task<(SsoIdentity? Identity, string? Error)> VerifyGoogleIdTokenAsync(
+        string idToken,
+        string? requestedClientId,
+        CancellationToken ct)
+    {
+        var resp = await _http.GetAsync($"https://oauth2.googleapis.com/tokeninfo?id_token={Uri.EscapeDataString(idToken)}", ct);
+        if (!resp.IsSuccessStatusCode) return (null, "Invalid Google ID token");
+        var payload = await resp.Content.ReadFromJsonAsync<JsonElement>(ct);
+        var expectedAud = !string.IsNullOrWhiteSpace(_options.GoogleClientId) ? _options.GoogleClientId : requestedClientId;
+        var aud = payload.TryGetProperty("aud", out var audProp) ? audProp.GetString() : null;
+        if (!string.IsNullOrWhiteSpace(expectedAud) && !string.Equals(aud, expectedAud, StringComparison.Ordinal))
+            return (null, "Google token audience mismatch");
+        var sub = payload.TryGetProperty("sub", out var subProp) ? subProp.GetString() ?? "" : "";
+        var gEmail = payload.TryGetProperty("email", out var emProp) ? emProp.GetString() ?? "" : "";
+        var gName = payload.TryGetProperty("name", out var n) ? (n.GetString() ?? gEmail) : gEmail;
+        if (string.IsNullOrWhiteSpace(sub) || string.IsNullOrWhiteSpace(gEmail)) return (null, "Google token missing email.");
+        return (new SsoIdentity("google", sub, gEmail.ToLowerInvariant(), gName), null);
+    }
+
+    private async Task<(SsoIdentity? Identity, string? Error)> ExchangeMicrosoftCodeAsync(
+        string code,
+        string? codeVerifier,
+        string redirectUri,
+        string? requestedClientId,
+        CancellationToken ct)
+    {
+        var clientId = !string.IsNullOrWhiteSpace(requestedClientId) ? requestedClientId.Trim() : _options.MicrosoftClientId;
+        if (string.IsNullOrWhiteSpace(clientId))
+            return (null, "Microsoft 365 Client ID is not configured.");
+
+        var form = new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code",
+            ["code"] = code,
+            ["client_id"] = clientId,
+            ["redirect_uri"] = redirectUri,
+            ["scope"] = "openid profile email User.Read",
+        };
+        if (!string.IsNullOrWhiteSpace(codeVerifier)) form["code_verifier"] = codeVerifier;
+        if (!string.IsNullOrWhiteSpace(_options.MicrosoftClientSecret)) form["client_secret"] = _options.MicrosoftClientSecret;
+
+        var resp = await _http.PostAsync("https://login.microsoftonline.com/common/oauth2/v2.0/token", new FormUrlEncodedContent(form), ct);
+        var body = await resp.Content.ReadFromJsonAsync<JsonElement>(ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            var errMsg = body.TryGetProperty("error_description", out var d) ? d.GetString() : "Microsoft 365 code exchange failed.";
+            return (null, errMsg);
+        }
+
+        if (body.TryGetProperty("access_token", out var accTok) && !string.IsNullOrWhiteSpace(accTok.GetString()))
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, "https://graph.microsoft.com/oidc/userinfo");
+            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accTok.GetString());
+            var uResp = await _http.SendAsync(req, ct);
+            if (uResp.IsSuccessStatusCode)
+            {
+                var u = await uResp.Content.ReadFromJsonAsync<JsonElement>(ct);
+                var sub = u.TryGetProperty("sub", out var s) ? s.GetString() ?? "" : "";
+                var mEmail = (u.TryGetProperty("email", out var e) ? e.GetString() : null)
+                    ?? (u.TryGetProperty("preferred_username", out var p) ? p.GetString() : null) ?? "";
+                var mName = (u.TryGetProperty("name", out var n) ? n.GetString() : null) ?? mEmail;
+                if (!string.IsNullOrWhiteSpace(sub) && !string.IsNullOrWhiteSpace(mEmail))
+                    return (new SsoIdentity("microsoft", sub, mEmail.ToLowerInvariant(), mName), null);
+            }
+        }
+
+        if (body.TryGetProperty("id_token", out var idTok) && !string.IsNullOrWhiteSpace(idTok.GetString()))
+            return VerifyMicrosoftJwtClaims(idTok.GetString()!, clientId);
+
+        return (null, "Microsoft 365 response did not include an identity.");
+    }
+
+    private (SsoIdentity? Identity, string? Error) VerifyMicrosoftJwtClaims(string idToken, string? expectedClientId)
+    {
+        var claims = DecodeJwtPayload(idToken);
+        if (claims is null) return (null, "Invalid Microsoft ID token.");
+        var aud = claims.Value.TryGetProperty("aud", out var a) ? a.GetString() : null;
+        var checkAud = !string.IsNullOrWhiteSpace(_options.MicrosoftClientId) ? _options.MicrosoftClientId : expectedClientId;
+        if (!string.IsNullOrWhiteSpace(checkAud) && !string.Equals(aud, checkAud, StringComparison.OrdinalIgnoreCase))
+            return (null, "Microsoft token audience mismatch.");
+        var sub = (claims.Value.TryGetProperty("oid", out var oid) ? oid.GetString() : null)
+            ?? (claims.Value.TryGetProperty("sub", out var s) ? s.GetString() : null) ?? "";
+        var email = (claims.Value.TryGetProperty("email", out var em) ? em.GetString() : null)
+            ?? (claims.Value.TryGetProperty("preferred_username", out var pu) ? pu.GetString() : null) ?? "";
+        var name = (claims.Value.TryGetProperty("name", out var nm) ? nm.GetString() : null) ?? email;
+        if (string.IsNullOrWhiteSpace(sub) || string.IsNullOrWhiteSpace(email)) return (null, "Microsoft token missing email.");
+        return (new SsoIdentity("microsoft", sub, email.ToLowerInvariant(), name), null);
+    }
+
+    private async Task<(SsoIdentity? Identity, string? Error)> ExchangeAppleCodeAsync(
+        string code,
+        string redirectUri,
+        string? requestedClientId,
+        CancellationToken ct)
+    {
+        var clientId = !string.IsNullOrWhiteSpace(requestedClientId) ? requestedClientId.Trim() : _options.AppleClientId;
+        if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(_options.AppleClientSecret))
+            return (null, "Apple Client ID and signed Client Secret are required on the server for Sign in with Apple.");
+
+        var form = new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code",
+            ["code"] = code,
+            ["client_id"] = clientId,
+            ["client_secret"] = _options.AppleClientSecret,
+            ["redirect_uri"] = redirectUri,
+        };
+        var resp = await _http.PostAsync("https://appleid.apple.com/auth/token", new FormUrlEncodedContent(form), ct);
+        var body = await resp.Content.ReadFromJsonAsync<JsonElement>(ct);
+        if (!resp.IsSuccessStatusCode) return (null, "Apple authorization code exchange failed.");
+        var idTok = body.TryGetProperty("id_token", out var tok) ? tok.GetString() : null;
+        if (string.IsNullOrWhiteSpace(idTok)) return (null, "Apple token response missing id_token.");
+        return VerifyAppleJwtClaims(idTok, clientId);
+    }
+
+    private (SsoIdentity? Identity, string? Error) VerifyAppleJwtClaims(string idToken, string? expectedClientId)
+    {
+        var claims = DecodeJwtPayload(idToken);
+        if (claims is null) return (null, "Invalid Apple ID token.");
+        var aud = claims.Value.TryGetProperty("aud", out var a) ? a.GetString() : null;
+        var checkAud = !string.IsNullOrWhiteSpace(_options.AppleClientId) ? _options.AppleClientId : expectedClientId;
+        if (!string.IsNullOrWhiteSpace(checkAud) && !string.Equals(aud, checkAud, StringComparison.Ordinal))
+            return (null, "Apple token audience mismatch.");
+        var sub = claims.Value.TryGetProperty("sub", out var s) ? s.GetString() ?? "" : "";
+        var email = (claims.Value.TryGetProperty("email", out var e) ? e.GetString() : null) ?? $"{sub}@privaterelay.appleid.com";
+        if (string.IsNullOrWhiteSpace(sub)) return (null, "Apple token missing subject.");
+        return (new SsoIdentity("apple", sub, email.ToLowerInvariant(), email), null);
+    }
+
+    private static JsonElement? DecodeJwtPayload(string jwt)
+    {
+        var parts = jwt.Split('.');
+        if (parts.Length < 2) return null;
+        var padded = parts[1].Replace('-', '+').Replace('_', '/');
+        padded += (padded.Length % 4) switch { 2 => "==", 3 => "=", _ => "" };
+        var bytes = Convert.FromBase64String(padded);
+        return JsonSerializer.Deserialize<JsonElement>(bytes);
     }
 }
 

@@ -69,9 +69,33 @@ export class Module1ApiService {
     );
   }
 
+  async getSsoConfig() {
+    if (this.cfg.isStandalone) {
+      return { google_client_id: '', microsoft_client_id: '', apple_client_id: '', dev_simulation_enabled: true };
+    }
+    return firstValueFrom(
+      this.http.get<{
+        google_client_id: string;
+        microsoft_client_id: string;
+        apple_client_id: string;
+        dev_simulation_enabled: boolean;
+      }>(this.cfg.endpoint('/api/v1/auth/sso/config')),
+    );
+  }
+
   async ssoLogin(
     provider: 'google' | 'microsoft' | 'apple',
-    payload: { email?: string; full_name?: string; id_token?: string; preferred_language: string; timezone: string },
+    payload: {
+      email?: string;
+      full_name?: string;
+      id_token?: string;
+      code?: string;
+      code_verifier?: string;
+      redirect_uri?: string;
+      client_id?: string;
+      preferred_language: string;
+      timezone: string;
+    },
   ) {
     if (this.cfg.isStandalone) return this.store.ssoLogin(provider, payload);
     return firstValueFrom(

@@ -1,9 +1,11 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using PillPal.Api.Contracts;
 using PillPal.Api.Data;
 using PillPal.Api.Models;
+using PillPal.Api.Options;
 using PillPal.Api.Services;
 
 namespace PillPal.Api.Endpoints;
@@ -58,6 +60,27 @@ public static class Module1Endpoints
             return Results.Ok(new TokenResponse(tokens.CreateAccessToken(user.Id), "bearer", ToUserDto(user)));
         });
 
+        api.MapGet("/auth/sso/config", (IOptions<PillPalOptions> opts) =>
+        {
+            var o = opts.Value;
+            return Results.Ok(new
+            {
+                google_client_id = o.GoogleClientId,
+                microsoft_client_id = o.MicrosoftClientId,
+                apple_client_id = o.AppleClientId,
+                dev_simulation_enabled = o.AllowDevSsoSimulation,
+            });
+        });
+
+        api.MapGet("/auth/sso/mobile-bounce", (HttpRequest request) =>
+        {
+            var qs = request.QueryString.Value ?? string.Empty;
+            var deepLink = $"com.pillpal.familyapp://oauth/callback{qs}";
+            var escaped = System.Net.WebUtility.HtmlEncode(deepLink);
+            var html = $"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Returning to PillPal...</title></head><body style='font-family:sans-serif;text-align:center;padding:40px;'><h2>Returning to PillPal...</h2><p><a href='{escaped}'>Tap here if the app does not open automatically</a></p><script>window.location.replace({JsonSerializer.Serialize(deepLink)});</script></body></html>";
+            return Results.Content(html, "text/html; charset=utf-8");
+        });
+
         api.MapPost("/auth/sso/{provider}", async (
             string provider,
             SsoLoginRequest req,
@@ -66,7 +89,16 @@ public static class Module1Endpoints
             AuthTokenService tokens,
             CancellationToken ct) =>
         {
-            var (identity, error) = await sso.VerifyAsync(provider, req.IdToken, req.Email, req.FullName, ct);
+            var (identity, error) = await sso.VerifyAsync(
+                provider,
+                req.IdToken,
+                req.Email,
+                req.FullName,
+                ct,
+                req.Code,
+                req.CodeVerifier,
+                req.RedirectUri,
+                req.ClientId);
             if (identity is null)
                 return Results.BadRequest(new { detail = error ?? "SSO verification failed." });
 

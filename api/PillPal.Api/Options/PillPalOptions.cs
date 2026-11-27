@@ -13,6 +13,9 @@ public sealed class PillPalOptions
     public int SchedulerIntervalSeconds { get; set; } = 60;
     public bool AllowDevSsoSimulation { get; set; } = true;
     public string GoogleClientId { get; set; } = string.Empty;
+    public string GoogleClientSecret { get; set; } = string.Empty;
     public string MicrosoftClientId { get; set; } = string.Empty;
+    public string MicrosoftClientSecret { get; set; } = string.Empty;
     public string AppleClientId { get; set; } = string.Empty;
+    public string AppleClientSecret { get; set; } = string.Empty;
 }
