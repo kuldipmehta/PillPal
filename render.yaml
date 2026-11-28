@@ -28,10 +28,7 @@ services:
       - key: PillPal__AllowedOrigins
         value: "*"
       - key: PillPal__ExtractionServiceUrl
-        fromService:
-          type: web
-          name: pillpal-extractor
-          property: url
+        value: https://pillpal-extractor.onrender.com
 
   - type: web
     name: pillpal-web

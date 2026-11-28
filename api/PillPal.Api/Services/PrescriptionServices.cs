@@ -178,7 +178,14 @@ public sealed class ExtractionClient
     public ExtractionClient(HttpClient http, IOptions<PillPalOptions> options)
     {
         _http = http;
-        _baseUrl = options.Value.ExtractionServiceUrl.TrimEnd('/');
+        var rawUrl = (options.Value.ExtractionServiceUrl ?? string.Empty).Trim().TrimEnd('/');
+        if (!string.IsNullOrEmpty(rawUrl)
+            && !rawUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            && !rawUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            rawUrl = rawUrl.Contains(':') ? $"http://{rawUrl}" : $"https://{rawUrl}";
+        }
+        _baseUrl = rawUrl;
     }
 
     public async Task<FastApiExtractionResult> ExtractAsync(
