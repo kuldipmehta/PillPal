@@ -212,6 +212,28 @@ npm run cap:sync       # Production build + sync Android & iOS Capacitor assets
 
 ---
 
+## Cloud Deployment (Railway + Portable Docker / Azure)
+
+PillPal supports **SQLite** locally and **PostgreSQL** (`DATABASE_URL` or `ConnectionStrings:DefaultConnection`) in production with portable containers (`api/Dockerfile`, `extractor/Dockerfile`, `app/Dockerfile`, and `docker-compose.yml`), making it easy to start on **Railway** and migrate anytime to **Azure Container Apps**, **AWS**, or a **VPS**:
+
+1. **Create a Railway Project** connected to this GitHub repository and add **4 services**:
+   - **PostgreSQL** (managed Railway Postgres plugin — exposes `DATABASE_URL`).
+   - **Extractor** (`Root Directory: extractor`, builds `extractor/Dockerfile`).
+   - **API** (`Root Directory: api`, builds `api/Dockerfile`, mount a **Railway Volume** at `/data/blobs`), with environment variables:
+     - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`
+     - `PillPal__SecretKey` = `<32+ char random secret>`
+     - `PillPal__ExtractionServiceUrl` = `http://${{extractor.RAILWAY_PRIVATE_DOMAIN}}:8000` (or internal service URL)
+     - `PillPal__BlobDir` = `/data/blobs`
+     - `PillPal__GoogleClientId` / `PillPal__GoogleClientSecret`
+     - `PillPal__AllowedOrigins` = `https://<your-web-domain>` (comma-separated, or `*`)
+   - **Web** (`Root Directory: app`, builds `app/Dockerfile` — or host `app/` on Cloudflare Pages / Netlify).
+2. **Connect Web & Mobile Builds to Railway:**
+   - Set `DEFAULT_API_BASE_URL` in [app/src/environments/google-oauth.config.ts](app/src/environments/google-oauth.config.ts) to your Railway API URL (`https://<your-api>.up.railway.app`) and push to `main` so GitHub Actions rebuilds your Web, Android `.apk`, and iOS `.ipa` pointing to the centralized PostgreSQL database.
+3. **Update Google Cloud Redirect URIs:**
+   - Add `https://<your-web-domain>/` and `https://<your-api>.up.railway.app/api/v1/auth/sso/mobile-bounce` under **Authorized redirect URIs** in Google Cloud Console.
+
+---
+
 ## Mobile Builds (Android APK & iOS IPA)
 
 Every push to `main` runs **Deploy PillPal Mobile (Android & iOS)** (`mobile-deploy.yml`) to compile both mobile packages in the cloud and publish them to the [`mobile-latest` release](https://github.com/kuldipmehta/PillPal/releases/tag/mobile-latest):

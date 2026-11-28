@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pillpal
+      POSTGRES_PASSWORD: pillpal_dev_password
+      POSTGRES_DB: pillpal
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  extractor:
+    build: ./extractor
+    environment:
+      PORT: 8000
+    ports:
+      - "8000:8000"
+
+  api:
+    build: ./api
+    depends_on:
+      - postgres
+      - extractor
+    environment:
+      PORT: 8080
+      DATABASE_URL: postgresql://pillpal:pillpal_dev_password@postgres:5432/pillpal
+      PillPal__ExtractionServiceUrl: http://extractor:8000
+      PillPal__BlobDir: /data/blobs
+      PillPal__SecretKey: replace-with-32-plus-char-production-secret-key
+      PillPal__AllowedOrigins: "*"
+    ports:
+      - "5000:8080"
+    volumes:
+      - blobs:/data/blobs
+
+  web:
+    build: ./app
+    depends_on:
+      - api
+    environment:
+      PORT: 80
+    ports:
+      - "4200:80"
+
+volumes:
+  pgdata:
+  blobs:

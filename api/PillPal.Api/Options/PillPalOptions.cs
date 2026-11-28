@@ -18,4 +18,5 @@ public sealed class PillPalOptions
     public string MicrosoftClientSecret { get; set; } = string.Empty;
     public string AppleClientId { get; set; } = string.Empty;
     public string AppleClientSecret { get; set; } = string.Empty;
+    public string AllowedOrigins { get; set; } = string.Empty;
 }

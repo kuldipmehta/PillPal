@@ -944,7 +944,7 @@ public static class PillPalEndpoints
                 PersonId = personId,
                 Kind = req.Kind == "lab_test" ? "lab_test" : "doctor_visit",
                 Title = req.Title.Trim(),
-                ScheduledAt = req.ScheduledAt,
+                ScheduledAt = req.ScheduledAt.ToUniversalTime(),
                 Location = req.Location,
                 Notes = req.Notes,
                 Status = "upcoming"
@@ -971,7 +971,7 @@ public static class PillPalEndpoints
             if (person is null) return Error(err ?? "Access denied.", code);
 
             if (req.Status is not null) appt.Status = req.Status;
-            if (req.ScheduledAt.HasValue) appt.ScheduledAt = req.ScheduledAt.Value;
+            if (req.ScheduledAt.HasValue) appt.ScheduledAt = req.ScheduledAt.Value.ToUniversalTime();
             if (req.Location is not null) appt.Location = req.Location;
             if (req.Notes is not null) appt.Notes = req.Notes;
             await db.SaveChangesAsync(ct);

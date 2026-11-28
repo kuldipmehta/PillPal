@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
+import { DEFAULT_API_BASE_URL } from '../../../environments/google-oauth.config';
 
 @Injectable({ providedIn: 'root' })
 export class AppConfigService {
@@ -7,7 +8,8 @@ export class AppConfigService {
   private readonly standaloneKey = 'pillpal_standalone_mode';
 
   get apiBaseUrl(): string {
-    return (localStorage.getItem(this.urlKey) || '').trim().replace(/\/+$/, '');
+    const raw = (localStorage.getItem(this.urlKey) || DEFAULT_API_BASE_URL || '').trim();
+    return raw.replace(/\/+$/, '');
   }
 
   set apiBaseUrl(url: string) {

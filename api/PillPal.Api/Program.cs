@@ -19,8 +19,19 @@ builder.Services.ConfigureHttpJsonOptions(opts =>
     opts.SerializerOptions.DictionaryKeyPolicy = JsonNamingPolicy.SnakeCaseLower;
 });
 
-builder.Services.AddDbContext<PillPalDbContext>(opts =>
-    opts.UseSqlite(pillPalOpts.DatabaseConnectionString));
+var rawConn = Environment.GetEnvironmentVariable("DATABASE_URL")
+    ?? builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? pillPalOpts.DatabaseConnectionString;
+
+if (IsPostgresConnection(rawConn))
+{
+    var npgsqlConn = BuildPostgresConnectionString(rawConn);
+    builder.Services.AddDbContext<PillPalDbContext>(opts => opts.UseNpgsql(npgsqlConn));
+}
+else
+{
+    builder.Services.AddDbContext<PillPalDbContext>(opts => opts.UseSqlite(rawConn));
+}
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(opts =>
@@ -36,13 +47,21 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddAuthorization();
+var defaultOrigins = new[] { "http://localhost:4200", "http://localhost:8100", "capacitor://localhost", "https://localhost", "http://localhost" };
+var extraOrigins = (pillPalOpts.AllowedOrigins ?? string.Empty)
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+var allowAnyOrigin = extraOrigins.Contains("*");
+var allowedOrigins = defaultOrigins.Concat(extraOrigins.Where(o => o != "*")).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
 builder.Services.AddCors(opts =>
 {
     opts.AddDefaultPolicy(policy =>
-        policy.WithOrigins("http://localhost:4200", "http://localhost:8100", "capacitor://localhost", "http://localhost")
-            .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials());
+    {
+        if (allowAnyOrigin)
+            policy.SetIsOriginAllowed(_ => true).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
+        else
+            policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
+    });
 });
 
 builder.Services.AddSingleton<AuthTokenService>();
@@ -72,8 +91,43 @@ app.MapPillPalEndpoints();
 
 app.Run();
 
+static bool IsPostgresConnection(string conn) =>
+    conn.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+    || conn.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase)
+    || conn.Contains("Host=", StringComparison.OrdinalIgnoreCase);
+
+static string BuildPostgresConnectionString(string raw)
+{
+    if (!raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+        && !raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+        return raw;
+
+    var uri = new Uri(raw);
+    var userInfo = uri.UserInfo.Split(':', 2);
+    var username = Uri.UnescapeDataString(userInfo[0]);
+    var password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty;
+    var dbName = uri.AbsolutePath.TrimStart('/');
+    var port = uri.Port > 0 ? uri.Port : 5432;
+    return $"Host={uri.Host};Port={port};Database={dbName};Username={username};Password={password};SSL Mode=Prefer;Trust Server Certificate=true";
+}
+
 static void EnsurePersonMealColumns(PillPalDbContext db)
 {
+    if (db.Database.IsNpgsql())
+    {
+        var pgStatements = new[]
+        {
+            "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"BreakfastTime\" text NOT NULL DEFAULT '08:00';",
+            "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"LunchTime\" text NOT NULL DEFAULT '13:00';",
+            "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"DinnerTime\" text NOT NULL DEFAULT '20:00';",
+            "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"BeforeFoodOffsetMinutes\" integer NOT NULL DEFAULT 30;",
+            "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"AfterFoodOffsetMinutes\" integer NOT NULL DEFAULT 30;"
+        };
+        foreach (var sql in pgStatements)
+            db.Database.ExecuteSqlRaw(sql);
+        return;
+    }
+
     var conn = db.Database.GetDbConnection();
     if (conn.State != System.Data.ConnectionState.Open) conn.Open();
     var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
