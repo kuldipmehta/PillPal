@@ -4,4 +4,4 @@ export const GOOGLE_OAUTH_CLIENT_ID = '297470118158-v4isa23b551qrrjqdfj3srrkmphd
 // After deploying PillPal.Api to Railway (e.g. 'https://pillpal-api-production.up.railway.app'),
 // set this URL so Web, Android APK, and iOS IPA connect to your shared centralized PostgreSQL backend.
 // Leave empty ('') to use localhost:4200 dev proxy locally or Standalone Offline Phone Mode on mobile.
-export const DEFAULT_API_BASE_URL = '';
+export const DEFAULT_API_BASE_URL = 'https://pillpal-api-szlr.onrender.com';
