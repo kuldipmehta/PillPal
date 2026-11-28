@@ -59,6 +59,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<PillPalDbContext>();
     db.Database.EnsureCreated();
+    EnsurePersonMealColumns(db);
 }
 
 app.UseCors();
@@ -70,5 +71,33 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok", module = "unified-v1
 app.MapPillPalEndpoints();
 
 app.Run();
+
+static void EnsurePersonMealColumns(PillPalDbContext db)
+{
+    var conn = db.Database.GetDbConnection();
+    if (conn.State != System.Data.ConnectionState.Open) conn.Open();
+    var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    using (var cmd = conn.CreateCommand())
+    {
+        cmd.CommandText = "PRAGMA table_info(\"Persons\");";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read()) existing.Add(reader.GetString(1));
+    }
+    var alters = new (string Col, string Sql)[]
+    {
+        ("BreakfastTime", "ALTER TABLE \"Persons\" ADD COLUMN \"BreakfastTime\" TEXT NOT NULL DEFAULT '08:00';"),
+        ("LunchTime", "ALTER TABLE \"Persons\" ADD COLUMN \"LunchTime\" TEXT NOT NULL DEFAULT '13:00';"),
+        ("DinnerTime", "ALTER TABLE \"Persons\" ADD COLUMN \"DinnerTime\" TEXT NOT NULL DEFAULT '20:00';"),
+        ("BeforeFoodOffsetMinutes", "ALTER TABLE \"Persons\" ADD COLUMN \"BeforeFoodOffsetMinutes\" INTEGER NOT NULL DEFAULT 30;"),
+        ("AfterFoodOffsetMinutes", "ALTER TABLE \"Persons\" ADD COLUMN \"AfterFoodOffsetMinutes\" INTEGER NOT NULL DEFAULT 30;"),
+    };
+    foreach (var (col, sql) in alters)
+    {
+        if (existing.Contains(col)) continue;
+        using var alterCmd = conn.CreateCommand();
+        alterCmd.CommandText = sql;
+        alterCmd.ExecuteNonQuery();
+    }
+}
 
 public partial class Program { }

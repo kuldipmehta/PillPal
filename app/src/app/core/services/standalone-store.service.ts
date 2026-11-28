@@ -136,15 +136,26 @@ export class StandaloneStoreService {
     this.save(db);
   }
 
+  private withMealDefaults(p: PersonDto): PersonDto {
+    return {
+      ...p,
+      breakfast_time: p.breakfast_time || '08:00',
+      lunch_time: p.lunch_time || '13:00',
+      dinner_time: p.dinner_time || '20:00',
+      before_food_offset_minutes: p.before_food_offset_minutes ?? 30,
+      after_food_offset_minutes: p.after_food_offset_minutes ?? 30,
+    };
+  }
+
   listPersons(token: string): PersonDto[] {
     const user = this.me(token);
-    return this.load().persons.filter((p) => p.owner_user_id === user.id);
+    return this.load().persons.filter((p) => p.owner_user_id === user.id).map((p) => this.withMealDefaults(p));
   }
 
   createPerson(token: string, payload: { display_name: string; timezone: string; preferred_language: string; senior_mode: boolean }): PersonDto {
     const user = this.me(token);
     const db = this.load();
-    const person: PersonDto = {
+    const person: PersonDto = this.withMealDefaults({
       id: this.uid(),
       owner_user_id: user.id,
       display_name: payload.display_name.trim(),
@@ -154,7 +165,7 @@ export class StandaloneStoreService {
       senior_mode: payload.senior_mode,
       your_role: 'patient',
       consent_active: true,
-    };
+    });
     db.persons.push(person);
     db.members[person.id] = [
       {
@@ -176,7 +187,25 @@ export class StandaloneStoreService {
     const db = this.load();
     const person = db.persons.find((p) => p.id === personId);
     if (!person) throw { error: { detail: 'Profile not found' } };
+    const mealChanged =
+      payload.breakfast_time !== undefined ||
+      payload.lunch_time !== undefined ||
+      payload.dinner_time !== undefined ||
+      payload.before_food_offset_minutes !== undefined ||
+      payload.after_food_offset_minutes !== undefined;
     Object.assign(person, payload);
+    const normalized = this.withMealDefaults(person);
+    Object.assign(person, normalized);
+
+    if (mealChanged) {
+      const now = Date.now();
+      db.doses = db.doses.filter((d) => !(d.person_id === personId && d.status === 'pending' && new Date(d.planned_at).getTime() >= now));
+      const activeMeds = db.prescriptions.filter((r) => r.person_id === personId).flatMap((r) => r.medications).filter((m) => m.status === 'active');
+      for (const med of activeMeds) {
+        this.generateDosesForMed(db, med, person);
+      }
+    }
+
     this.audit(db, personId, 'person', personId, 'update_person');
     this.save(db);
     return person;
@@ -283,6 +312,12 @@ export class StandaloneStoreService {
         }
         med.version += 1;
         med.validation_flags = med.strength ? [] : ['unverified_or_missing_strength'];
+        if (med.status === 'active') {
+          const person = this.withMealDefaults(db.persons.find((p) => p.id === rx.person_id) || ({} as PersonDto));
+          const now = Date.now();
+          db.doses = db.doses.filter((d) => !(d.medication_id === med.id && d.status === 'pending' && new Date(d.planned_at).getTime() >= now));
+          this.generateDosesForMed(db, med, person);
+        }
         this.audit(db, rx.person_id, 'medication', med.id, 'edit_medication');
         this.save(db);
         return { ...med, days_until_refill: this.calcRefillDays(med) };
@@ -296,33 +331,72 @@ export class StandaloneStoreService {
     const rx = db.prescriptions.find((r) => r.id === rxId);
     if (!rx) throw { error: { detail: 'Prescription not found' } };
     rx.status = 'confirmed';
-    const today = new Date();
+    const person = this.withMealDefaults(db.persons.find((p) => p.id === rx.person_id) || ({} as PersonDto));
     for (const med of rx.medications) {
       med.status = 'active';
       med.needs_confirmation = false;
-      for (let d = 0; d < 7; d++) {
-        for (const hhmm of med.schedule_times || ['08:00']) {
-          const [hh, mm] = hhmm.split(':').map(Number);
-          const planned = new Date(today.getFullYear(), today.getMonth(), today.getDate() + d, hh || 8, mm || 0);
-          const exists = db.doses.some((ev) => ev.medication_id === med.id && ev.planned_at === planned.toISOString());
-          if (!exists) {
-            db.doses.push({
-              id: this.uid(),
-              person_id: rx.person_id,
-              medication_id: med.id,
-              drug_name_as_written: med.drug_name_as_written,
-              strength: med.strength,
-              food_timing: med.food_timing,
-              planned_at: planned.toISOString(),
-              status: 'pending',
-            });
-          }
-        }
-      }
+      this.generateDosesForMed(db, med, person);
     }
     this.audit(db, rx.person_id, 'prescription', rx.id, 'confirm_and_activate');
     this.save(db);
     return rx;
+  }
+
+  private resolveMealScheduleTimes(med: MedicationDto, person: PersonDto): Array<[number, number]> {
+    const rawTimes = med.schedule_times || ['08:00'];
+    const parseHm = (val: string | undefined, defH: number, defM: number): number => {
+      const m = (val || '').match(/^(\d{1,2}):(\d{2})$/);
+      if (!m) return defH * 60 + defM;
+      return Math.min(23, Number(m[1])) * 60 + Math.min(59, Number(m[2]));
+    };
+    const breakfast = parseHm(person.breakfast_time, 8, 0);
+    const lunch = parseHm(person.lunch_time, 13, 0);
+    const dinner = parseHm(person.dinner_time, 20, 0);
+    const shift =
+      med.food_timing === 'before_food'
+        ? -Math.max(0, Math.min(180, person.before_food_offset_minutes ?? 30))
+        : med.food_timing === 'after_food'
+          ? Math.max(0, Math.min(180, person.after_food_offset_minutes ?? 30))
+          : 0;
+
+    const seen = new Set<number>();
+    const out: Array<[number, number]> = [];
+    for (const hhmm of rawTimes) {
+      const [hRaw, mRaw] = hhmm.split(':').map(Number);
+      const h = Number.isFinite(hRaw) ? hRaw : 8;
+      const m = Number.isFinite(mRaw) ? mRaw : 0;
+      const anchor = rawTimes.length <= 3 ? (h < 11 ? breakfast : h < 16 ? lunch : dinner) : h * 60 + m;
+      const total = ((anchor + shift) % 1440 + 1440) % 1440;
+      if (!seen.has(total)) {
+        seen.add(total);
+        out.push([Math.floor(total / 60), total % 60]);
+      }
+    }
+    return out.length > 0 ? out : [[8, 0]];
+  }
+
+  private generateDosesForMed(db: StandaloneDb, med: MedicationDto, person: PersonDto): void {
+    const today = new Date();
+    const resolved = this.resolveMealScheduleTimes(med, person);
+    for (let d = 0; d < 7; d++) {
+      for (const [hh, mm] of resolved) {
+        const planned = new Date(today.getFullYear(), today.getMonth(), today.getDate() + d, hh, mm);
+        const iso = planned.toISOString();
+        const exists = db.doses.some((ev) => ev.medication_id === med.id && ev.planned_at === iso);
+        if (!exists) {
+          db.doses.push({
+            id: this.uid(),
+            person_id: med.person_id,
+            medication_id: med.id,
+            drug_name_as_written: med.drug_name_as_written,
+            strength: med.strength,
+            food_timing: med.food_timing,
+            planned_at: iso,
+            status: 'pending',
+          });
+        }
+      }
+    }
   }
 
   listDoses(personId: string): DoseEventDto[] {
@@ -528,7 +602,23 @@ export class StandaloneStoreService {
         ? clean.slice(0, clean.toLowerCase().indexOf(strength.toLowerCase())).replace(/[-:,]+$/, '').trim()
         : clean.split(/\b(?:OD|BD|TDS|1-0-1|1-1-1)\b/i)[0].trim();
 
-      const times = freq === '1-0-1' || freq === 'BD' ? ['08:00', '20:00'] : freq === 'HS' ? ['21:00'] : ['08:00'];
+      const timesMap: Record<string, string[]> = {
+        OD: ['08:00'],
+        '1-0-0': ['08:00'],
+        '0-1-0': ['13:00'],
+        '0-0-1': ['20:00'],
+        HS: ['21:00'],
+        BD: ['08:00', '20:00'],
+        BID: ['08:00', '20:00'],
+        '1-0-1': ['08:00', '20:00'],
+        '1-1-0': ['08:00', '13:00'],
+        '0-1-1': ['13:00', '20:00'],
+        TDS: ['08:00', '13:00', '20:00'],
+        TID: ['08:00', '13:00', '20:00'],
+        '1-1-1': ['08:00', '13:00', '20:00'],
+        QID: ['08:00', '12:00', '16:00', '20:00'],
+      };
+      const times = timesMap[freq] || ['08:00'];
       const flags: string[] = [];
       if (!strength) flags.push('unverified_or_missing_strength');
 

@@ -37,6 +37,11 @@ public sealed class Person
     public string PreferredLanguage { get; set; } = "en";
     public bool VoiceRemindersEnabled { get; set; } = true;
     public bool SeniorMode { get; set; } = false;
+    public string BreakfastTime { get; set; } = "08:00";
+    public string LunchTime { get; set; } = "13:00";
+    public string DinnerTime { get; set; } = "20:00";
+    public int BeforeFoodOffsetMinutes { get; set; } = 30;
+    public int AfterFoodOffsetMinutes { get; set; } = 30;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public CareCircle? CareCircle { get; set; }

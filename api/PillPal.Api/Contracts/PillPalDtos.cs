@@ -48,14 +48,24 @@ public sealed record PersonCreateRequest(
     string Timezone = "UTC",
     string PreferredLanguage = "en",
     bool VoiceRemindersEnabled = true,
-    bool SeniorMode = false);
+    bool SeniorMode = false,
+    string BreakfastTime = "08:00",
+    string LunchTime = "13:00",
+    string DinnerTime = "20:00",
+    int BeforeFoodOffsetMinutes = 30,
+    int AfterFoodOffsetMinutes = 30);
 
 public sealed record PersonUpdateRequest(
     string? DisplayName = null,
     string? Timezone = null,
     string? PreferredLanguage = null,
     bool? VoiceRemindersEnabled = null,
-    bool? SeniorMode = null);
+    bool? SeniorMode = null,
+    string? BreakfastTime = null,
+    string? LunchTime = null,
+    string? DinnerTime = null,
+    int? BeforeFoodOffsetMinutes = null,
+    int? AfterFoodOffsetMinutes = null);
 
 public sealed record PersonDto(
     string Id,
@@ -67,7 +77,12 @@ public sealed record PersonDto(
     bool VoiceRemindersEnabled,
     bool SeniorMode,
     string YourRole,
-    bool ConsentActive);
+    bool ConsentActive,
+    string BreakfastTime = "08:00",
+    string LunchTime = "13:00",
+    string DinnerTime = "20:00",
+    int BeforeFoodOffsetMinutes = 30,
+    int AfterFoodOffsetMinutes = 30);
 
 public sealed record InviteMemberRequest(string Email, string Role, string RelationshipLabel = "family");
 

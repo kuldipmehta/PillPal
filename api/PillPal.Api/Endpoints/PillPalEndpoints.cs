@@ -32,7 +32,8 @@ public static class PillPalEndpoints
 
     private static PersonDto ToPersonDto(Person p, string role, bool consented) => new(
         p.Id, p.OwnerUserId, p.DisplayName, p.DateOfBirth,
-        p.Timezone, p.PreferredLanguage, p.VoiceRemindersEnabled, p.SeniorMode, role, consented);
+        p.Timezone, p.PreferredLanguage, p.VoiceRemindersEnabled, p.SeniorMode, role, consented,
+        p.BreakfastTime, p.LunchTime, p.DinnerTime, p.BeforeFoodOffsetMinutes, p.AfterFoodOffsetMinutes);
 
     private static ConsentDto ToConsentDto(ConsentRecord c) =>
         new(c.Id, c.PatientId, c.GranteeUserId, c.Scope, c.Active, c.GrantedAt, c.RevokedAt);
@@ -249,7 +250,12 @@ public static class PillPalEndpoints
                 Timezone = req.Timezone,
                 PreferredLanguage = req.PreferredLanguage,
                 VoiceRemindersEnabled = req.VoiceRemindersEnabled,
-                SeniorMode = req.SeniorMode
+                SeniorMode = req.SeniorMode,
+                BreakfastTime = DoseSchedulerService.NormalizeMealTime(req.BreakfastTime, "08:00"),
+                LunchTime = DoseSchedulerService.NormalizeMealTime(req.LunchTime, "13:00"),
+                DinnerTime = DoseSchedulerService.NormalizeMealTime(req.DinnerTime, "20:00"),
+                BeforeFoodOffsetMinutes = Math.Clamp(req.BeforeFoodOffsetMinutes, 0, 180),
+                AfterFoodOffsetMinutes = Math.Clamp(req.AfterFoodOffsetMinutes, 0, 180)
             };
             db.Persons.Add(person);
 
@@ -310,20 +316,32 @@ public static class PillPalEndpoints
             return Results.Ok(list);
         }).RequireAuthorization();
 
-        api.MapPatch("/persons/{personId}", async (string personId, PersonUpdateRequest req, ClaimsPrincipal principal, PillPalDbContext db, CareAccessService access, CancellationToken ct) =>
+        api.MapPatch("/persons/{personId}", async (string personId, PersonUpdateRequest req, ClaimsPrincipal principal, PillPalDbContext db, CareAccessService access, DoseSchedulerService scheduler, CancellationToken ct) =>
         {
             var uid = GetUserId(principal);
             var (person, role, code, err) = await access.ResolveAccessAsync(db, personId, uid, requireWrite: true, ct: ct);
             if (person is null) return Error(err ?? "Access denied.", code);
 
+            var mealChanged = false;
             if (req.DisplayName is not null) person.DisplayName = req.DisplayName.Trim();
-            if (req.Timezone is not null) person.Timezone = req.Timezone;
+            if (req.Timezone is not null) { person.Timezone = req.Timezone; mealChanged = true; }
             if (req.PreferredLanguage is not null) person.PreferredLanguage = req.PreferredLanguage;
             if (req.VoiceRemindersEnabled.HasValue) person.VoiceRemindersEnabled = req.VoiceRemindersEnabled.Value;
             if (req.SeniorMode.HasValue) person.SeniorMode = req.SeniorMode.Value;
+            if (req.BreakfastTime is not null) { person.BreakfastTime = DoseSchedulerService.NormalizeMealTime(req.BreakfastTime, person.BreakfastTime); mealChanged = true; }
+            if (req.LunchTime is not null) { person.LunchTime = DoseSchedulerService.NormalizeMealTime(req.LunchTime, person.LunchTime); mealChanged = true; }
+            if (req.DinnerTime is not null) { person.DinnerTime = DoseSchedulerService.NormalizeMealTime(req.DinnerTime, person.DinnerTime); mealChanged = true; }
+            if (req.BeforeFoodOffsetMinutes.HasValue) { person.BeforeFoodOffsetMinutes = Math.Clamp(req.BeforeFoodOffsetMinutes.Value, 0, 180); mealChanged = true; }
+            if (req.AfterFoodOffsetMinutes.HasValue) { person.AfterFoodOffsetMinutes = Math.Clamp(req.AfterFoodOffsetMinutes.Value, 0, 180); mealChanged = true; }
 
             CareAccessService.RecordAudit(db, person.Id, uid, "person", person.Id, "update_person", req);
             await db.SaveChangesAsync(ct);
+
+            if (mealChanged)
+            {
+                await scheduler.ReschedulePendingDosesForPersonAsync(db, person, ct);
+                await db.SaveChangesAsync(ct);
+            }
 
             return Results.Ok(ToPersonDto(person, role, true));
         }).RequireAuthorization();
@@ -717,7 +735,7 @@ public static class PillPalEndpoints
             med.ValidationFlagsJson = JsonSerializer.Serialize(flags);
 
             if (med.Status == "active")
-                await scheduler.GenerateDoseEventsAsync(db, med, person, ct: ct);
+                await scheduler.ReschedulePendingDosesForMedicationAsync(db, med, person, ct);
 
             CareAccessService.RecordAudit(db, med.PersonId, uid, "medication", med.Id, "edit_medication",
                 new { med.Version, before, after = new { med.DrugNameAsWritten, med.Strength, med.Frequency, med.FoodTiming, med.Quantity } });

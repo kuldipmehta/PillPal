@@ -93,12 +93,16 @@
           </div>
           <div>
             <small style="color:var(--pp-muted);">Food Timing</small>
-            <input
+            <select
               class="pp-input"
-              [value]="m.food_timing"
+              [value]="m.food_timing || 'unspecified'"
               [disabled]="isReadOnly"
-              (blur)="editField(m, 'food_timing', $any($event.target).value)"
-            />
+              (change)="editField(m, 'food_timing', $any($event.target).value)"
+            >
+              <option value="before_food">Before Food</option>
+              <option value="after_food">After Food</option>
+              <option value="unspecified">With / Any Food</option>
+            </select>
           </div>
           <div>
             <small style="color:var(--pp-muted);">Quantity</small>

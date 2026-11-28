@@ -240,9 +240,11 @@
             [token]="token"
             [personId]="activePerson.id"
             [personName]="activePerson.display_name"
+            [person]="activePerson"
             [isReadOnly]="activePerson.your_role === 'viewer'"
             [seniorMode]="seniorMode"
             [lang]="lang"
+            (personUpdated)="onPersonUpdated($event)"
             (statusChanged)="statusMsg = $event"
             (errorOccurred)="errorMsg = $event"
           ></app-today-routine>

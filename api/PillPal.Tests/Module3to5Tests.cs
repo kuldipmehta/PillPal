@@ -141,4 +141,68 @@ public sealed class Module3to5Tests : IClassFixture<WebApplicationFactory<Progra
         Assert.True(emerg.GetProperty("blocked").GetBoolean());
         Assert.Equal("emergency", emerg.GetProperty("category").GetString());
     }
+
+    [Fact]
+    public async Task MealTimes_ScheduleAndRescheduleBeforeAndAfterFoodDoses()
+    {
+        var client = _factory.CreateClient();
+        var reg = await client.PostAsJsonAsync("/api/v1/auth/sso/google", new { email = $"meal_{Guid.NewGuid():N}@gmail.com", full_name = "Kiran Patel" });
+        reg.EnsureSuccessStatusCode();
+        var token = (await reg.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var personResp = await client.PostAsJsonAsync("/api/v1/persons", new
+        {
+            display_name = "Ramesh Patel",
+            timezone = "UTC",
+            breakfast_time = "08:30",
+            lunch_time = "13:15",
+            dinner_time = "20:45",
+            before_food_offset_minutes = 30,
+            after_food_offset_minutes = 45
+        });
+        personResp.EnsureSuccessStatusCode();
+        var personJson = await personResp.Content.ReadFromJsonAsync<JsonElement>();
+        var personId = personJson.GetProperty("id").GetString()!;
+        Assert.Equal("08:30", personJson.GetProperty("breakfast_time").GetString());
+        Assert.Equal(45, personJson.GetProperty("after_food_offset_minutes").GetInt32());
+
+        var rxResp = await client.PostAsJsonAsync($"/api/v1/persons/{personId}/prescriptions/manual", new
+        {
+            activate_immediately = true,
+            medications = new[]
+            {
+                new { drug_name_as_written = "Pantoprazole", strength = "40 mg", frequency = "OD", food_timing = "before_food", quantity = 30 },
+                new { drug_name_as_written = "Metformin", strength = "500 mg", frequency = "1-0-1", food_timing = "after_food", quantity = 60 }
+            }
+        });
+        rxResp.EnsureSuccessStatusCode();
+
+        var doses = await client.GetFromJsonAsync<JsonElement[]>($"/api/v1/persons/{personId}/doses?days_ahead=2&days_back=0");
+        Assert.NotEmpty(doses!);
+
+        // Pantoprazole before breakfast: 08:30 - 30m = 08:00 UTC
+        var beforeTimes = doses!.Where(d => d.GetProperty("drug_name_as_written").GetString() == "Pantoprazole")
+            .Select(d => DateTimeOffset.Parse(d.GetProperty("planned_at").GetString()!).ToString("HH:mm")).Distinct().ToList();
+        Assert.Contains("08:00", beforeTimes);
+
+        // Metformin after breakfast & dinner: 08:30 + 45m = 09:15, 20:45 + 45m = 21:30
+        var afterTimes = doses!.Where(d => d.GetProperty("drug_name_as_written").GetString() == "Metformin")
+            .Select(d => DateTimeOffset.Parse(d.GetProperty("planned_at").GetString()!).ToString("HH:mm")).Distinct().ToList();
+        Assert.Contains("09:15", afterTimes);
+        Assert.Contains("21:30", afterTimes);
+
+        // Update breakfast_time to 09:00 -> pending doses should automatically reschedule to 08:30 (before) and 09:45 (after)
+        var patchResp = await client.PatchAsJsonAsync($"/api/v1/persons/{personId}", new { breakfast_time = "09:00" });
+        patchResp.EnsureSuccessStatusCode();
+
+        var updatedDoses = await client.GetFromJsonAsync<JsonElement[]>($"/api/v1/persons/{personId}/doses?days_ahead=2&days_back=0");
+        var updatedBefore = updatedDoses!.Where(d => d.GetProperty("drug_name_as_written").GetString() == "Pantoprazole")
+            .Select(d => DateTimeOffset.Parse(d.GetProperty("planned_at").GetString()!).ToString("HH:mm")).Distinct().ToList();
+        var updatedAfter = updatedDoses!.Where(d => d.GetProperty("drug_name_as_written").GetString() == "Metformin")
+            .Select(d => DateTimeOffset.Parse(d.GetProperty("planned_at").GetString()!).ToString("HH:mm")).Distinct().ToList();
+
+        Assert.Contains("08:30", updatedBefore);
+        Assert.Contains("09:45", updatedAfter);
+    }
 }

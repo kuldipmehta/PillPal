@@ -24,6 +24,11 @@ export interface PersonDto {
   senior_mode: boolean;
   your_role: string;
   consent_active: boolean;
+  breakfast_time?: string;
+  lunch_time?: string;
+  dinner_time?: string;
+  before_food_offset_minutes?: number;
+  after_food_offset_minutes?: number;
 }
 
 export interface CareCircleMemberDto {
@@ -281,12 +286,22 @@ export class PillPalApiService {
     );
   }
 
-  updatePerson(token: string, personId: string, payload: Partial<PersonDto>) {
-    return this.dispatch(
+  async updatePerson(token: string, personId: string, payload: Partial<PersonDto>): Promise<PersonDto> {
+    const updated = await this.dispatch(
       token,
       () => this.store.updatePerson(personId, payload),
       (headers) => firstValueFrom(this.http.patch<PersonDto>(this.cfg.endpoint(`/api/v1/persons/${personId}`), payload, { headers })),
     );
+    if (
+      payload.breakfast_time !== undefined ||
+      payload.lunch_time !== undefined ||
+      payload.dinner_time !== undefined ||
+      payload.before_food_offset_minutes !== undefined ||
+      payload.after_food_offset_minutes !== undefined
+    ) {
+      await this.syncPersonAlarms(token, personId);
+    }
+    return updated;
   }
 
   listMembers(token: string, personId: string) {
@@ -380,9 +395,19 @@ export class PillPalApiService {
       () => this.store.confirmPrescription(rxId),
       (headers) => firstValueFrom(this.http.post<PrescriptionDto>(this.cfg.endpoint(`/api/v1/prescriptions/${rxId}/confirm`), {}, { headers })),
     );
-    const allTimes = Array.from(new Set(rx.medications.flatMap((m) => m.schedule_times || ['08:00'])));
-    await this.alarms.scheduleDailySlots(allTimes);
+    await this.syncPersonAlarms(token, rx.person_id);
     return rx;
+  }
+
+  async syncPersonAlarms(token: string, personId: string): Promise<number> {
+    const doses = await this.listDoses(token, personId);
+    const hhmmSlots = doses
+      .filter((d) => d.status === 'pending' || d.status === 'snoozed')
+      .map((d) => {
+        const dt = new Date(d.planned_at);
+        return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+      });
+    return this.alarms.scheduleDailySlots(hhmmSlots);
   }
 
   listMedications(token: string, personId: string): Promise<MedicationDto[]> {

@@ -31,6 +31,45 @@ public sealed class DoseSchedulerService
         return (int)Math.Floor(med.QuantityRemaining.Value / daily);
     }
 
+    public static string NormalizeMealTime(string? hhmm, string fallback)
+    {
+        if (!string.IsNullOrWhiteSpace(hhmm) && TimeOnly.TryParse(hhmm.Trim(), out var parsed))
+            return parsed.ToString("HH:mm");
+        return fallback;
+    }
+
+    /// <summary>
+    /// Maps medication dose slots onto the patient's Breakfast / Lunch / Dinner times
+    /// and shifts before_food / after_food doses by the configured minute offsets.
+    /// </summary>
+    public static List<TimeOnly> ResolveMealBasedTimes(Medication med, Person person)
+    {
+        var rawTimes = JsonSerializer.Deserialize<List<string>>(med.ScheduleTimesJson) ?? new() { "08:00" };
+        var breakfast = TimeOnly.TryParse(person.BreakfastTime, out var b) ? b : new TimeOnly(8, 0);
+        var lunch = TimeOnly.TryParse(person.LunchTime, out var l) ? l : new TimeOnly(13, 0);
+        var dinner = TimeOnly.TryParse(person.DinnerTime, out var d) ? d : new TimeOnly(20, 0);
+
+        var foodShift = med.FoodTiming switch
+        {
+            "before_food" => -Math.Clamp(person.BeforeFoodOffsetMinutes, 0, 180),
+            "after_food" => Math.Clamp(person.AfterFoodOffsetMinutes, 0, 180),
+            _ => 0,
+        };
+
+        var result = new List<TimeOnly>();
+        foreach (var hhmm in rawTimes)
+        {
+            if (!TimeOnly.TryParse(hhmm, out var slot)) continue;
+            var anchor = rawTimes.Count <= 3
+                ? (slot.Hour < 11 ? breakfast : slot.Hour < 16 ? lunch : dinner)
+                : slot;
+            var adjusted = anchor.AddMinutes(foodShift);
+            if (!result.Contains(adjusted)) result.Add(adjusted);
+        }
+        if (result.Count == 0) result.Add(breakfast.AddMinutes(foodShift));
+        return result;
+    }
+
     public async Task<int> GenerateDoseEventsAsync(
         PillPalDbContext db,
         Medication med,
@@ -46,7 +85,7 @@ public sealed class DoseSchedulerService
         var endDay = startDay.AddDays(horizonDays - 1);
         if (med.EndDate.HasValue && med.EndDate.Value < endDay) endDay = med.EndDate.Value;
 
-        var times = JsonSerializer.Deserialize<List<string>>(med.ScheduleTimesJson) ?? new() { "08:00" };
+        var times = ResolveMealBasedTimes(med, person);
         var existing = (await db.DoseEvents
             .Where(d => d.MedicationId == med.Id)
             .Select(d => d.PlannedAt)
@@ -59,9 +98,8 @@ public sealed class DoseSchedulerService
                 (day.DayNumber - med.StartDate.DayNumber) % 7 != 0)
                 continue;
 
-            foreach (var hhmm in times)
+            foreach (var time in times)
             {
-                if (!TimeOnly.TryParse(hhmm, out var time)) continue;
                 var localDt = DateTime.SpecifyKind(day.ToDateTime(time), DateTimeKind.Unspecified);
                 var offset = tz.GetUtcOffset(localDt);
                 var plannedUtc = new DateTimeOffset(localDt, offset).ToUniversalTime();
@@ -78,6 +116,46 @@ public sealed class DoseSchedulerService
             }
         }
         return created;
+    }
+
+    public async Task ReschedulePendingDosesForMedicationAsync(
+        PillPalDbContext db,
+        Medication med,
+        Person person,
+        CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var pending = (await db.DoseEvents
+            .Where(d => d.MedicationId == med.Id && d.Status == "pending")
+            .ToListAsync(ct))
+            .Where(d => d.PlannedAt >= now)
+            .ToList();
+        if (pending.Count > 0) db.DoseEvents.RemoveRange(pending);
+        await db.SaveChangesAsync(ct);
+
+        if (med.Status == "active")
+            await GenerateDoseEventsAsync(db, med, person, ct: ct);
+    }
+
+    public async Task ReschedulePendingDosesForPersonAsync(
+        PillPalDbContext db,
+        Person person,
+        CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var pending = (await db.DoseEvents
+            .Where(d => d.PersonId == person.Id && d.Status == "pending")
+            .ToListAsync(ct))
+            .Where(d => d.PlannedAt >= now)
+            .ToList();
+        if (pending.Count > 0) db.DoseEvents.RemoveRange(pending);
+        await db.SaveChangesAsync(ct);
+
+        var activeMeds = await db.Medications
+            .Where(m => m.PersonId == person.Id && m.Status == "active")
+            .ToListAsync(ct);
+        foreach (var med in activeMeds)
+            await GenerateDoseEventsAsync(db, med, person, ct: ct);
     }
 
     public async Task<object> RunTickAsync(PillPalDbContext db, CancellationToken ct = default)
@@ -225,7 +303,14 @@ public sealed class DoseSchedulerHostedService : BackgroundService
                 // Keep hosted scheduler loop resilient
             }
 
-            await Task.Delay(TimeSpan.FromSeconds(_options.SchedulerIntervalSeconds), stoppingToken);
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(_options.SchedulerIntervalSeconds), stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
         }
     }
 }

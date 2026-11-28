@@ -3,6 +3,10 @@
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
       <h2 style="margin:0;font-size:1.15em;">{{ t('todayTitle') }}</h2>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <ion-button *ngIf="!isReadOnly" size="small" [fill]="showMealSettings ? 'solid' : 'outline'" (click)="showMealSettings = !showMealSettings">
+          <ion-icon name="time-outline" slot="start"></ion-icon>
+          {{ t('mealTimesBtn') }}
+        </ion-button>
         <ion-button size="small" fill="outline" (click)="speakDose()">
           <ion-icon name="volume-high-outline" slot="start"></ion-icon>
           {{ t('speakSample') }}
@@ -12,6 +16,47 @@
           {{ t('testAlarm') }}
         </ion-button>
       </div>
+    </div>
+
+    <!-- Meal Schedule Settings Card -->
+    <div *ngIf="showMealSettings && !isReadOnly" class="pp-card" style="border-color:#0a5c63;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong style="font-size:1em;color:#0a5c63;">{{ t('mealScheduleTitle') }}</strong>
+        <button type="button" (click)="showMealSettings = false" style="border:none;background:transparent;color:#475569;cursor:pointer;font-weight:700;">✕</button>
+      </div>
+      <form (ngSubmit)="saveMealTimes()" style="display:grid;gap:10px;">
+        <div class="pp-grid-3" style="gap:8px;">
+          <div>
+            <small style="color:var(--pp-muted);font-weight:600;">{{ t('breakfastLabel') }}</small>
+            <input class="pp-input" type="time" [(ngModel)]="breakfastTime" name="breakfastTime" required />
+          </div>
+          <div>
+            <small style="color:var(--pp-muted);font-weight:600;">{{ t('lunchLabel') }}</small>
+            <input class="pp-input" type="time" [(ngModel)]="lunchTime" name="lunchTime" required />
+          </div>
+          <div>
+            <small style="color:var(--pp-muted);font-weight:600;">{{ t('dinnerLabel') }}</small>
+            <input class="pp-input" type="time" [(ngModel)]="dinnerTime" name="dinnerTime" required />
+          </div>
+        </div>
+        <div class="pp-grid-2" style="gap:8px;">
+          <div>
+            <small style="color:var(--pp-muted);font-weight:600;">{{ t('beforeFoodMin') }}</small>
+            <input class="pp-input" type="number" min="0" max="180" step="5" [(ngModel)]="beforeFoodOffset" name="beforeFoodOffset" />
+          </div>
+          <div>
+            <small style="color:var(--pp-muted);font-weight:600;">{{ t('afterFoodMin') }}</small>
+            <input class="pp-input" type="number" min="0" max="180" step="5" [(ngModel)]="afterFoodOffset" name="afterFoodOffset" />
+          </div>
+        </div>
+        <div class="pp-snippet" style="margin-top:0;">
+          <div><strong>{{ t('beforeFoodOpt') }}:</strong> {{ formatShiftedMeal(breakfastTime, -beforeFoodOffset) }} · {{ formatShiftedMeal(lunchTime, -beforeFoodOffset) }} · {{ formatShiftedMeal(dinnerTime, -beforeFoodOffset) }}</div>
+          <div><strong>{{ t('afterFoodOpt') }}:</strong> {{ formatShiftedMeal(breakfastTime, afterFoodOffset) }} · {{ formatShiftedMeal(lunchTime, afterFoodOffset) }} · {{ formatShiftedMeal(dinnerTime, afterFoodOffset) }}</div>
+        </div>
+        <button type="submit" class="pp-primary-btn" [disabled]="savingMeals">
+          {{ savingMeals ? 'Updating...' : t('saveMealTimes') }}
+        </button>
+      </form>
     </div>
 
     <div *ngIf="doses.length === 0" class="pp-card" style="color:var(--pp-muted);">

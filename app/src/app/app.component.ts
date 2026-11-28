@@ -172,6 +172,10 @@ export class AppComponent implements OnInit {
     }
   }
 
+  onPersonUpdated(updated: PersonDto): void {
+    this.persons = this.persons.map((p) => (p.id === updated.id ? updated : p));
+  }
+
   private shouldFallbackOffline(err: unknown): boolean {
     const status = (err as { status?: number })?.status;
     return !this.cfg.isStandalone && (!this.cfg.apiBaseUrl || status === 0 || status === 404 || (status !== undefined && status >= 502));

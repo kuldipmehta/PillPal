@@ -96,6 +96,9 @@ export class PrescriptionVerifyComponent implements OnChanges {
     if (String(med[field] ?? '') === String(value)) return;
     try {
       await this.api.updateMedication(this.token, med.id, { [field]: value });
+      if (med.status === 'active') {
+        await this.api.syncPersonAlarms(this.token, this.personId);
+      }
       await this.loadPrescriptions();
       this.statusChanged.emit(`Saved edit to ${med.drug_name_as_written} (logged in Audit Trail).`);
     } catch (err: unknown) {
