@@ -79,35 +79,17 @@ export class AppComponent implements OnInit {
     scheduledCount: 0,
   };
 
-  serverUrlInput = '';
-  standaloneMode = false;
-
-  showGoogleSetup = false;
-  googleClientIdInput = '';
-
   constructor(
     private readonly api: PillPalApiService,
     private readonly alarms: OfflineAlarmService,
     public readonly cfg: AppConfigService,
     public readonly oauth: OAuthService,
     private readonly zone: NgZone,
-  ) {
-    this.serverUrlInput = this.cfg.apiBaseUrl;
-    this.standaloneMode = this.cfg.isStandalone;
-    this.googleClientIdInput = this.oauth.getGoogleClientId();
-  }
+  ) {}
 
   setLanguage(next: LanguageCode): void {
     this.lang = next;
     localStorage.setItem('pillpal_lang', next);
-  }
-
-  saveConnectionSettings(): void {
-    this.cfg.apiBaseUrl = this.serverUrlInput;
-    this.cfg.setStandalone(this.standaloneMode);
-    this.statusMsg = this.standaloneMode
-      ? 'Standalone Offline Mode enabled (runs directly on phone without a server).'
-      : `Connected to server: ${this.cfg.apiBaseUrl || 'local proxy (/api)'}`;
   }
 
   async ngOnInit(): Promise<void> {
@@ -123,16 +105,14 @@ export class AppComponent implements OnInit {
       const remote = await this.api.getSsoConfig();
       if (remote.google_client_id) {
         if (!this.oauth.getGoogleClientId()) {
-          this.googleClientIdInput = this.oauth.saveGoogleClientId(remote.google_client_id);
+          this.oauth.saveGoogleClientId(remote.google_client_id);
         }
-        // Backend API is reachable & configured with Google OAuth; prefer PKCE server exchange
         if (this.cfg.isStandalone && typeof window !== 'undefined' && window.location.port === '4200') {
-          this.standaloneMode = false;
           this.cfg.setStandalone(false);
         }
       }
     } catch {
-      // Backend optional; user can still use locally configured Google Client ID or Offline Preview
+      // Backend optional; uses compiled Google Client ID or Offline Mode automatically
     }
 
     if (typeof window !== 'undefined') {
@@ -182,7 +162,6 @@ export class AppComponent implements OnInit {
   }
 
   private enableOfflineFallback(): void {
-    this.standaloneMode = true;
     this.cfg.setStandalone(true);
   }
 
@@ -226,8 +205,7 @@ export class AppComponent implements OnInit {
     this.statusMsg = null;
 
     if (!this.oauth.getGoogleClientId()) {
-      this.showGoogleSetup = true;
-      this.statusMsg = 'Paste your Google OAuth Client ID once to redirect to Google Sign-In.';
+      this.errorMsg = 'Google Sign-In is not configured for this build.';
       return;
     }
 
@@ -237,32 +215,6 @@ export class AppComponent implements OnInit {
     } catch (err: unknown) {
       this.errorMsg = (err as Error)?.message || 'Could not open Google login.';
     }
-  }
-
-  async saveGoogleClientIdAndLogin(): Promise<void> {
-    const saved = this.oauth.saveGoogleClientId(this.googleClientIdInput);
-    if (!saved) {
-      this.errorMsg = 'Please enter a valid Google OAuth Client ID.';
-      return;
-    }
-    this.showGoogleSetup = false;
-    await this.loginWithGoogle();
-  }
-
-  async continueOfflinePreviewGoogle(): Promise<void> {
-    this.errorMsg = null;
-    this.statusMsg = null;
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    this.enableOfflineFallback();
-    const res = await this.api.ssoLogin('google', {
-      email: this.email.trim() || undefined,
-      full_name: this.fullName.trim() || undefined,
-      preferred_language: this.lang,
-      timezone: tz,
-    });
-    this.showGoogleSetup = false;
-    await this.finishAuth(res.access_token, res.user);
-    this.statusMsg = `Offline preview session active (${res.user.email}).`;
   }
 
   private async handleGoogleCallbackUrl(callbackUrl: string): Promise<void> {
