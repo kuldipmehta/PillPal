@@ -232,6 +232,13 @@ PillPal supports **SQLite** locally and **PostgreSQL** (`DATABASE_URL` or `Conne
 3. **Update Google Cloud Redirect URIs:**
    - Add `https://<your-web-domain>/` and `https://<your-api>.up.railway.app/api/v1/auth/sso/mobile-bounce` under **Authorized redirect URIs** in Google Cloud Console.
 
+### Free Tier (`$0`: Neon PostgreSQL + Render Blueprint)
+Prefer zero upfront billing? PillPal includes a [render.yaml](render.yaml) Blueprint that provisions `pillpal-extractor` (Docker Free), `pillpal-api` (Docker Free), and `pillpal-web` (Free Static Site) with zero credit card required:
+1. Create a free database at [neon.tech](https://neon.tech) and copy its `postgresql://...?sslmode=require` connection string.
+2. In [dashboard.render.com](https://dashboard.render.com), click **New -> Blueprint**, connect `kuldipmehta/PillPal`, and paste `DATABASE_URL` (from Neon) plus `PillPal__GoogleClientSecret` when prompted.
+3. Set `DEFAULT_API_BASE_URL` in [app/src/environments/google-oauth.config.ts](app/src/environments/google-oauth.config.ts) to your `https://<pillpal-api>.onrender.com` URL and push to `main`.
+4. Add `https://<pillpal-web>.onrender.com/` and `https://<pillpal-api>.onrender.com/api/v1/auth/sso/mobile-bounce` under **Authorized redirect URIs** in Google Cloud Console.
+
 ---
 
 ## Mobile Builds (Android APK & iOS IPA)

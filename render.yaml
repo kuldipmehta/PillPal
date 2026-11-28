@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: pillpal-extractor
+    runtime: docker
+    plan: free
+    dockerContext: ./extractor
+    dockerfilePath: ./extractor/Dockerfile
+    healthCheckPath: /health
+
+  - type: web
+    name: pillpal-api
+    runtime: docker
+    plan: free
+    dockerContext: ./api
+    dockerfilePath: ./api/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: PillPal__GoogleClientSecret
+        sync: false
+      - key: PillPal__GoogleClientId
+        value: 297470118158-v4isa23b551qrrjqdfj3srrkmphdj550.apps.googleusercontent.com
+      - key: PillPal__SecretKey
+        generateValue: true
+      - key: PillPal__BlobDir
+        value: /tmp/pillpal-blobs
+      - key: PillPal__AllowedOrigins
+        value: "*"
+      - key: PillPal__ExtractionServiceUrl
+        fromService:
+          type: web
+          name: pillpal-extractor
+          property: url
+
+  - type: web
+    name: pillpal-web
+    runtime: static
+    buildCommand: cd app && npm ci && npm run build
+    staticPublishPath: ./app/www/browser
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

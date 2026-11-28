@@ -108,7 +108,28 @@ static string BuildPostgresConnectionString(string raw)
     var password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty;
     var dbName = uri.AbsolutePath.TrimStart('/');
     var port = uri.Port > 0 ? uri.Port : 5432;
-    return $"Host={uri.Host};Port={port};Database={dbName};Username={username};Password={password};SSL Mode=Prefer;Trust Server Certificate=true";
+    var sslMode = "Prefer";
+    if (!string.IsNullOrWhiteSpace(uri.Query))
+    {
+        var query = uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var pair in query)
+        {
+            var kv = pair.Split('=', 2);
+            if (kv.Length == 2 && string.Equals(kv[0], "sslmode", StringComparison.OrdinalIgnoreCase))
+            {
+                sslMode = Uri.UnescapeDataString(kv[1]).ToLowerInvariant() switch
+                {
+                    "disable" => "Disable",
+                    "allow" => "Allow",
+                    "require" => "Require",
+                    "verify-ca" => "VerifyCA",
+                    "verify-full" => "VerifyFull",
+                    _ => "Prefer"
+                };
+            }
+        }
+    }
+    return $"Host={uri.Host};Port={port};Database={dbName};Username={username};Password={password};SSL Mode={sslMode};Trust Server Certificate=true";
 }
 
 static void EnsurePersonMealColumns(PillPalDbContext db)
