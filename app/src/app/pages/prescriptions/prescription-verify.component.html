@@ -1,142 +1,265 @@
-<div *ngIf="!isReadOnly" class="pp-card">
-  <h2 style="margin-top:0;display:flex;align-items:center;gap:8px;font-size:1.15em;">
-    <ion-icon name="cloud-upload-outline" color="primary"></ion-icon>
-    {{ t('uploadRxTitle') }}
+<!-- ===========================================================
+     ADD MEDICINES: two clear choices
+     =========================================================== -->
+<section *ngIf="!isReadOnly" class="pp-card">
+  <h2 class="pp-section-title">
+    <ion-icon name="add-circle-outline"></ion-icon>
+    {{ t('addMedsTitle') }}
   </h2>
-  <form (ngSubmit)="uploadAndExtract()" style="display:grid;gap:10px;">
-    <input type="file" accept="image/*,.pdf,.txt" (change)="onFileSelected($event)" />
-    <textarea
-      class="pp-input"
-      rows="4"
-      [(ngModel)]="rxOcrText"
-      name="rxOcrText"
-      placeholder="Optional prescription text / OCR override, or load the sample below"
-    ></textarea>
-    <div style="display:flex;flex-wrap:wrap;gap:8px;">
-      <ion-button fill="outline" type="button" (click)="loadSample()">
-        {{ t('loadSampleRx') }}
-      </ion-button>
-      <button type="submit" class="pp-primary-btn" style="width:auto;padding:10px 20px;" [disabled]="loading">
-        {{ loading ? 'Extracting...' : t('extractDraft') }}
-      </button>
-    </div>
-  </form>
-</div>
 
-<div *ngIf="prescriptions.length > 0" class="pp-card">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-    <h2 style="margin:0;display:flex;align-items:center;gap:8px;font-size:1.15em;">
-      <ion-icon name="document-text-outline" color="primary"></ion-icon>
-      {{ t('verifyTitle') }}
+  <div class="pp-action-tiles">
+    <button type="button" class="pp-action-tile" [class.active]="mode === 'manual'" (click)="openMode('manual')">
+      <ion-icon name="create-outline"></ion-icon>
+      <span class="pp-action-title">{{ t('addManualBtn') }}</span>
+      <span class="pp-action-sub">{{ t('addManualSub') }}</span>
+    </button>
+    <button type="button" class="pp-action-tile" [class.active]="mode === 'scan'" (click)="openMode('scan')">
+      <ion-icon name="camera-outline"></ion-icon>
+      <span class="pp-action-title">{{ t('scanRxBtn') }}</span>
+      <span class="pp-action-sub">{{ t('scanRxSub') }}</span>
+    </button>
+  </div>
+
+  <!-- ---------------- Scan photo / PDF ---------------- -->
+  <div *ngIf="mode === 'scan'" class="pp-panel">
+    <label class="pp-file-drop">
+      <input type="file" accept="image/*,.pdf,.txt" (change)="onFileSelected($event)" />
+      <ion-icon name="image-outline"></ion-icon>
+      <span>{{ rxFile ? rxFile.name : t('choosePhoto') }}</span>
+    </label>
+    <img *ngIf="rxPreviewUrl" [src]="rxPreviewUrl" class="pp-photo-preview" alt="Selected prescription" />
+
+    <details class="pp-details">
+      <summary>{{ t('pasteTextToggle') }}</summary>
+      <textarea class="pp-input" rows="4" [(ngModel)]="rxOcrText" name="rxOcrText" [placeholder]="t('pasteTextPh')"></textarea>
+    </details>
+
+    <p class="pp-hint">{{ t('scanTip') }}</p>
+    <div *ngIf="scanNotice" class="pp-alert pp-alert-warn">{{ scanNotice }}</div>
+
+    <button type="button" class="pp-primary-btn" [disabled]="loading" (click)="uploadAndExtract()">
+      {{ loading ? t('readingRx') : t('extractDraft') }}
+    </button>
+  </div>
+
+  <!-- ---------------- Manual Add medicine form ---------------- -->
+  <form *ngIf="mode === 'manual'" class="pp-panel" (ngSubmit)="saveManual()">
+    <div *ngIf="scanNotice" class="pp-alert pp-alert-warn">{{ scanNotice }}</div>
+    <img *ngIf="rxPreviewUrl" [src]="rxPreviewUrl" class="pp-photo-preview" alt="Prescription photo for reference" />
+
+    <label class="pp-field">
+      <span class="pp-label">{{ t('doctorNameOpt') }}</span>
+      <input class="pp-input" [(ngModel)]="doctorName" name="doctorName" placeholder="Dr. ..." autocomplete="off" />
+    </label>
+
+    <div *ngFor="let d of drafts; let i = index" class="pp-med-form">
+      <div class="pp-med-form-head">
+        <strong>{{ t('medicineLabel') }} {{ i + 1 }}</strong>
+        <button *ngIf="drafts.length > 1" type="button" class="pp-link-btn danger" (click)="removeDraft(i)">
+          <ion-icon name="trash-outline"></ion-icon> {{ t('removeBtn') }}
+        </button>
+      </div>
+
+      <label class="pp-field">
+        <span class="pp-label">{{ t('medNameLabel') }} *</span>
+        <input class="pp-input" [(ngModel)]="d.name" [name]="'name' + i" [placeholder]="t('medNamePh')" autocomplete="off" autocapitalize="words" />
+      </label>
+
+      <div class="pp-field-row">
+        <label class="pp-field">
+          <span class="pp-label">{{ t('strengthLabel') }}</span>
+          <input class="pp-input" [(ngModel)]="d.strength" [name]="'strength' + i" placeholder="500 mg" autocomplete="off" />
+        </label>
+        <label class="pp-field">
+          <span class="pp-label">{{ t('typeLabel') }}</span>
+          <select class="pp-input" [(ngModel)]="d.form" [name]="'form' + i">
+            <option *ngFor="let f of forms" [value]="f">{{ t('form_' + f) }}</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="pp-field">
+        <span class="pp-label">{{ t('whenToTake') }} *</span>
+        <div class="pp-chip-row">
+          <button type="button" class="pp-chip" [class.on]="d.morning" (click)="d.morning = !d.morning" [attr.aria-pressed]="d.morning">
+            <span class="pp-chip-ico">🌅</span>{{ t('morning') }}
+          </button>
+          <button type="button" class="pp-chip" [class.on]="d.noon" (click)="d.noon = !d.noon" [attr.aria-pressed]="d.noon">
+            <span class="pp-chip-ico">☀️</span>{{ t('noon') }}
+          </button>
+          <button type="button" class="pp-chip" [class.on]="d.night" (click)="d.night = !d.night" [attr.aria-pressed]="d.night">
+            <span class="pp-chip-ico">🌙</span>{{ t('night') }}
+          </button>
+        </div>
+      </div>
+
+      <div class="pp-field">
+        <span class="pp-label">{{ t('foodLabel') }}</span>
+        <div class="pp-seg">
+          <button type="button" [class.on]="d.food === 'before_food'" (click)="d.food = 'before_food'">{{ t('beforeFoodOpt') }}</button>
+          <button type="button" [class.on]="d.food === 'after_food'" (click)="d.food = 'after_food'">{{ t('afterFoodOpt') }}</button>
+          <button type="button" [class.on]="d.food === 'with_food'" (click)="d.food = 'with_food'">{{ t('withFoodOpt') }}</button>
+          <button type="button" [class.on]="d.food === 'unspecified'" (click)="d.food = 'unspecified'">{{ t('anyTimeOpt') }}</button>
+        </div>
+      </div>
+
+      <div class="pp-field-row pp-field-row-3">
+        <label class="pp-field">
+          <span class="pp-label">{{ t('dosePerTime') }}</span>
+          <input class="pp-input" type="number" inputmode="decimal" min="0.25" step="0.25" [(ngModel)]="d.dosePerTime" [name]="'dose' + i" />
+        </label>
+        <label class="pp-field">
+          <span class="pp-label">{{ t('daysLabel') }}</span>
+          <input class="pp-input" type="number" inputmode="numeric" min="1" max="365" [(ngModel)]="d.days" [name]="'days' + i" [placeholder]="t('ongoing')" />
+        </label>
+        <label class="pp-field">
+          <span class="pp-label">{{ t('totalQty') }}</span>
+          <input class="pp-input" type="number" inputmode="numeric" min="1" [(ngModel)]="d.quantity" [name]="'qty' + i" [placeholder]="suggestedQuantity(d)?.toString() || '—'" />
+        </label>
+      </div>
+
+      <div *ngIf="timesPerDay(d) > 0" class="pp-reminder-preview">
+        <ion-icon name="alarm-outline"></ion-icon>
+        <span>{{ t('remindersAt') }} <strong>{{ reminderPreview(d) }}</strong></span>
+      </div>
+      <div *ngIf="timesPerDay(d) === 0" class="pp-reminder-preview warn">
+        <ion-icon name="alert-circle-outline"></ion-icon>
+        <span>{{ t('errPickTime') }}</span>
+      </div>
+    </div>
+
+    <button type="button" class="pp-secondary-btn" (click)="addDraft()">
+      <ion-icon name="add-outline"></ion-icon> {{ t('addAnotherMed') }}
+    </button>
+
+    <p class="pp-hint">{{ t('mealTimesHint') }}</p>
+    <div *ngIf="formError" class="pp-alert pp-alert-error">{{ formError }}</div>
+
+    <button type="submit" class="pp-primary-btn" [disabled]="saving">
+      {{ saving ? t('saving') : t('saveStartReminders') }}
+    </button>
+  </form>
+</section>
+
+<!-- ===========================================================
+     MY MEDICINES / REVIEW EXTRACTED DRAFTS
+     =========================================================== -->
+<section *ngIf="prescriptions.length > 0" class="pp-card">
+  <div class="pp-card-head">
+    <h2 class="pp-section-title">
+      <ion-icon name="document-text-outline"></ion-icon>
+      {{ t('myMedsTitle') }}
     </h2>
-    <select class="pp-input" style="width:auto;" [(ngModel)]="selectedRxId">
+    <select class="pp-input pp-rx-select" [(ngModel)]="selectedRxId" aria-label="Prescription">
       <option *ngFor="let r of prescriptions" [value]="r.id">
-        {{ r.doctor_name || 'Prescription' }} — {{ r.status.toUpperCase() }} ({{ r.created_at | date:'shortDate' }})
+        {{ r.doctor_name || (r.source_type === 'manual' ? t('addedByYou') : 'Prescription') }} · {{ r.status }} · {{ r.created_at | date:'d MMM' }}
       </option>
     </select>
   </div>
 
-  <div *ngIf="selectedRx as rx" class="pp-grid-2">
-    <!-- Left: Original Source of Truth -->
-    <div class="pp-rx-preview">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
-        <strong>Original Prescription (Source of Truth)</strong>
-        <ion-badge color="medium" style="max-width:100%;white-space:normal;word-break:break-word;">{{ rx.extraction_provider }}</ion-badge>
+  <div *ngIf="selectedRx as rx" class="pp-rx-layout" [class.single]="rx.source_type === 'manual'">
+    <!-- Original source (photo / text) -->
+    <div *ngIf="rx.source_type !== 'manual'" class="pp-rx-preview">
+      <div class="pp-rx-preview-head">
+        <strong>{{ t('originalRx') }}</strong>
+        <ion-badge color="medium">{{ rx.extraction_provider }}</ion-badge>
       </div>
-      <img
-        *ngIf="rx.signed_image_url && rx.source_type === 'photo'"
-        [src]="rx.signed_image_url"
-        alt="Original prescription"
-      />
-      <pre style="white-space:pre-wrap;font-size:0.88em;margin:8px 0 0;">{{ rx.raw_ocr_text || 'Verify directly against the uploaded file.' }}</pre>
+      <img *ngIf="rx.signed_image_url && rx.source_type === 'photo'" [src]="rx.signed_image_url" alt="Original prescription" />
+      <pre *ngIf="rx.raw_ocr_text">{{ rx.raw_ocr_text }}</pre>
     </div>
 
-    <!-- Right: Editable AI Draft + Grounding Snippets -->
     <div>
       <div *ngIf="rx.status === 'draft'" class="pp-draft-banner">
-        <ion-icon name="warning-outline" style="font-size:19px;flex-shrink:0;"></ion-icon>
+        <ion-icon name="warning-outline"></ion-icon>
         <span>{{ t('draftWarning') }}</span>
       </div>
 
-      <div *ngFor="let m of rx.medications" class="pp-row" style="display:block;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
-          <strong style="font-size:1.02em;">{{ m.drug_name_as_written }} · {{ m.form }}</strong>
-          <div style="display:flex;gap:6px;align-items:center;">
-            <ion-badge [color]="m.validation_flags.length === 0 ? 'success' : 'warning'">
-              {{ m.validation_flags.length === 0 ? 'Grounded ✓' : 'Needs Check' }}
+      <div *ngIf="rx.medications.length === 0" class="pp-empty">
+        {{ t('scanNoMeds') }}
+        <button *ngIf="!isReadOnly" type="button" class="pp-link-btn" (click)="mode = 'manual'">{{ t('addManualBtn') }}</button>
+      </div>
+
+      <div *ngFor="let m of rx.medications" class="pp-med-card" [class.stopped]="m.status === 'stopped'">
+        <div class="pp-med-card-head">
+          <div class="pp-med-card-title">
+            <span class="pp-med-icon sm"><ion-icon name="medkit-outline"></ion-icon></span>
+            <div>
+              <strong>{{ m.drug_name_as_written }}</strong>
+              <div class="pp-muted-sm">{{ m.strength || '—' }} · {{ t('form_' + m.form) }}</div>
+            </div>
+          </div>
+          <div class="pp-badge-row">
+            <ion-badge *ngIf="rx.source_type !== 'manual'" [color]="m.validation_flags.length === 0 ? 'success' : 'warning'">
+              {{ m.validation_flags.length === 0 ? t('groundedOk') : t('needsCheck') }}
             </ion-badge>
-            <ion-badge [color]="m.status === 'active' ? 'success' : 'medium'">
-              {{ m.status }} · v{{ m.version }}
-            </ion-badge>
+            <ion-badge [color]="m.status === 'active' ? 'success' : 'medium'">{{ m.status }}</ion-badge>
           </div>
         </div>
 
-        <div class="pp-grid-2" style="gap:8px;">
-          <div>
-            <small style="color:var(--pp-muted);">Strength</small>
+        <!-- Morning / Noon / Night -->
+        <div class="pp-chip-row compact">
+          <button type="button" class="pp-chip" [class.on]="hasSlot(m, 0)" [disabled]="isReadOnly || m.status === 'stopped'" (click)="toggleSlot(m, 0)">🌅 {{ t('morning') }}</button>
+          <button type="button" class="pp-chip" [class.on]="hasSlot(m, 1)" [disabled]="isReadOnly || m.status === 'stopped'" (click)="toggleSlot(m, 1)">☀️ {{ t('noon') }}</button>
+          <button type="button" class="pp-chip" [class.on]="hasSlot(m, 2)" [disabled]="isReadOnly || m.status === 'stopped'" (click)="toggleSlot(m, 2)">🌙 {{ t('night') }}</button>
+        </div>
+
+        <div class="pp-field-row">
+          <label class="pp-field">
+            <span class="pp-label">{{ t('strengthLabel') }}</span>
             <input
               class="pp-input"
               [value]="m.strength"
               [disabled]="isReadOnly"
-              [style.borderColor]="m.validation_flags.includes('unverified_or_missing_strength') ? '#f59e0b' : ''"
+              [class.warn]="rx.source_type !== 'manual' && m.validation_flags.includes('unverified_or_missing_strength')"
               (blur)="editField(m, 'strength', $any($event.target).value)"
             />
-          </div>
-          <div>
-            <small style="color:var(--pp-muted);">Frequency</small>
-            <input
-              class="pp-input"
-              [value]="m.frequency"
-              [disabled]="isReadOnly"
-              (blur)="editField(m, 'frequency', $any($event.target).value)"
-            />
-          </div>
-          <div>
-            <small style="color:var(--pp-muted);">Food Timing</small>
+          </label>
+          <label class="pp-field">
+            <span class="pp-label">{{ t('foodLabel') }}</span>
             <select
               class="pp-input"
               [value]="m.food_timing || 'unspecified'"
               [disabled]="isReadOnly"
               (change)="editField(m, 'food_timing', $any($event.target).value)"
             >
-              <option value="before_food">Before Food</option>
-              <option value="after_food">After Food</option>
-              <option value="unspecified">With / Any Food</option>
+              <option value="before_food">{{ t('beforeFoodOpt') }}</option>
+              <option value="after_food">{{ t('afterFoodOpt') }}</option>
+              <option value="with_food">{{ t('withFoodOpt') }}</option>
+              <option value="unspecified">{{ t('anyTimeOpt') }}</option>
             </select>
-          </div>
-          <div>
-            <small style="color:var(--pp-muted);">Quantity</small>
+          </label>
+          <label class="pp-field">
+            <span class="pp-label">{{ t('totalQty') }}</span>
             <input
               class="pp-input"
               type="number"
-              [value]="m.quantity ?? 30"
+              inputmode="numeric"
+              [value]="m.quantity ?? ''"
               [disabled]="isReadOnly"
               (blur)="editField(m, 'quantity', $any($event.target).value)"
             />
-          </div>
+          </label>
         </div>
 
-        <div class="pp-snippet">
-          <strong>From Rx:</strong>
-          <span *ngFor="let kv of snippetEntries(m); let last = last">
-            {{ kv[0] }}: "{{ kv[1] }}"{{ last ? '' : ' · ' }}
-          </span>
-          <span *ngIf="snippetEntries(m).length === 0">Entered / edited by user</span>
+        <div *ngIf="rx.source_type !== 'manual'" class="pp-snippet">
+          <strong>{{ t('fromRx') }}:</strong>
+          <span *ngFor="let kv of snippetEntries(m); let last = last"> {{ kv[0] }}: "{{ kv[1] }}"{{ last ? '' : ' · ' }}</span>
+          <span *ngIf="snippetEntries(m).length === 0"> {{ t('enteredByUser') }}</span>
+        </div>
+        <div *ngIf="rx.source_type !== 'manual' && m.validation_flags.length > 0" class="pp-flag-text">
+          {{ t('needsCheck') }}: {{ m.validation_flags.join(', ') }}
         </div>
 
-        <div *ngIf="m.validation_flags.length > 0" style="margin-top:6px;color:#b45309;font-size:0.84em;font-weight:600;">
-          Needs verification: {{ m.validation_flags.join(', ') }}
+        <div *ngIf="!isReadOnly && m.status === 'active'" class="pp-med-card-foot">
+          <button type="button" class="pp-link-btn danger" (click)="stopMedicine(m)">
+            <ion-icon name="stop-circle-outline"></ion-icon> {{ t('stopMed') }}
+          </button>
         </div>
       </div>
 
-      <button
-        *ngIf="!isReadOnly && rx.status === 'draft'"
-        type="button"
-        class="pp-primary-btn"
-        (click)="confirmSchedule(rx.id)"
-      >
+      <button *ngIf="!isReadOnly && rx.status === 'draft' && rx.medications.length > 0" type="button" class="pp-primary-btn" (click)="confirmSchedule(rx.id)">
         ✓ {{ t('confirmActivate') }}
       </button>
     </div>
   </div>
-</div>
+</section>

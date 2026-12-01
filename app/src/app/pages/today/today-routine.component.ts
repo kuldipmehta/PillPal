@@ -66,6 +66,83 @@ export class TodayRoutineComponent implements OnChanges {
     return tr(this.lang, key);
   }
 
+  /** Doses grouped by day (today, tomorrow, …) for a compact mobile list. */
+  get doseGroups(): Array<{ label: string; items: DoseEventDto[] }> {
+    const groups = new Map<string, DoseEventDto[]>();
+    const today = new Date();
+    const keyOf = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    const todayKey = keyOf(today);
+    const tomorrowKey = keyOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
+    const cutoff = Date.now() - 12 * 3600 * 1000;
+    for (const d of this.doses) {
+      const at = new Date(d.planned_at);
+      // Hide yesterday's finished doses; keep anything still needing action.
+      if (at.getTime() < cutoff && d.status !== 'pending' && d.status !== 'snoozed') continue;
+      const k = keyOf(at);
+      const label =
+        k === todayKey
+          ? this.t('todayLabel')
+          : k === tomorrowKey
+            ? this.t('tomorrowLabel')
+            : at.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label)!.push(d);
+    }
+    return Array.from(groups.entries())
+      .slice(0, 2)
+      .map(([label, items]) => ({ label, items }));
+  }
+
+  /** Action buttons only for doses that are due now / overdue / within the next hour. */
+  isActionable(d: DoseEventDto): boolean {
+    if (d.status === 'missed') return true;
+    if (d.status !== 'pending' && d.status !== 'snoozed') return false;
+    const due = new Date(d.status === 'snoozed' && d.snoozed_until ? d.snoozed_until : d.planned_at).getTime();
+    return due <= Date.now() + 60 * 60000;
+  }
+
+  get nextDose(): DoseEventDto | null {
+    const now = Date.now();
+    return (
+      this.doses.find(
+        (d) => (d.status === 'pending' || d.status === 'snoozed') && new Date(d.snoozed_until || d.planned_at).getTime() >= now - 45 * 60000,
+      ) ?? null
+    );
+  }
+
+  get isNative(): boolean {
+    return this.alarmDiagnostics.platform === 'android' || this.alarmDiagnostics.platform === 'ios';
+  }
+
+  get notificationsBlocked(): boolean {
+    return this.isNative && this.alarmDiagnostics.permissionStatus !== 'granted';
+  }
+
+  get exactAlarmsBlocked(): boolean {
+    return this.alarmDiagnostics.platform === 'android' && this.alarmDiagnostics.exactAlarmStatus === 'denied';
+  }
+
+  foodLabel(f: string | undefined): string {
+    switch (f) {
+      case 'before_food':
+      case 'empty_stomach':
+        return this.t('beforeFoodOpt');
+      case 'after_food':
+        return this.t('afterFoodOpt');
+      case 'with_food':
+        return this.t('withFoodOpt');
+      default:
+        return '';
+    }
+  }
+
+  async enableNotifications(): Promise<void> {
+    const msg = await this.alarms.sendPrivacySafeTestAlarm('test');
+    await this.api.syncAllAlarms(this.token).catch(() => 0);
+    this.alarmDiagnostics = await this.alarms.getDiagnostics();
+    this.statusChanged.emit(msg);
+  }
+
   formatShiftedMeal(hhmm: string, deltaMinutes: number): string {
     const m = (hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
     if (!m) return hhmm;

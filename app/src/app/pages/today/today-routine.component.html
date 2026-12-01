@@ -1,150 +1,152 @@
-<div class="pp-grid-2">
-  <div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
-      <h2 style="margin:0;font-size:1.15em;">{{ t('todayTitle') }}</h2>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <ion-button *ngIf="!isReadOnly" size="small" [fill]="showMealSettings ? 'solid' : 'outline'" (click)="showMealSettings = !showMealSettings">
-          <ion-icon name="time-outline" slot="start"></ion-icon>
-          {{ t('mealTimesBtn') }}
-        </ion-button>
-        <ion-button size="small" fill="outline" (click)="speakDose()">
-          <ion-icon name="volume-high-outline" slot="start"></ion-icon>
-          {{ t('speakSample') }}
-        </ion-button>
-        <ion-button *ngIf="!seniorMode" size="small" fill="outline" (click)="testAlarm()">
-          <ion-icon name="alarm-outline" slot="start"></ion-icon>
-          {{ t('testAlarm') }}
-        </ion-button>
+<!-- Reminder health: shown whenever the phone would NOT ring on time -->
+<div *ngIf="notificationsBlocked" class="pp-alert pp-alert-error pp-alert-action">
+  <ion-icon name="notifications-off-outline"></ion-icon>
+  <span>{{ t('notifOffMsg') }}</span>
+  <button type="button" class="pp-mini-btn" (click)="enableNotifications()">{{ t('enableBtn') }}</button>
+</div>
+<div *ngIf="!notificationsBlocked && exactAlarmsBlocked" class="pp-alert pp-alert-warn pp-alert-action">
+  <ion-icon name="alarm-outline"></ion-icon>
+  <span>{{ t('exactAlarmOffMsg') }}</span>
+  <button type="button" class="pp-mini-btn" (click)="openExactAlarmSettings()">{{ t('enableBtn') }}</button>
+</div>
+
+<div class="pp-today-layout">
+  <div class="pp-today-main">
+    <div class="pp-page-head">
+      <h2>{{ t('todayTitle') }}</h2>
+      <div class="pp-head-actions">
+        <button *ngIf="!isReadOnly" type="button" class="pp-pill-btn" [class.on]="showMealSettings" (click)="showMealSettings = !showMealSettings">
+          <ion-icon name="restaurant-outline"></ion-icon><span>{{ t('mealTimesBtn') }}</span>
+        </button>
+        <button type="button" class="pp-icon-circle-btn" (click)="speakDose()" [title]="t('speakSample')" [attr.aria-label]="t('speakSample')">
+          <ion-icon name="volume-high-outline"></ion-icon>
+        </button>
+        <button type="button" class="pp-icon-circle-btn" (click)="testAlarm()" [title]="t('testAlarm')" [attr.aria-label]="t('testAlarm')">
+          <ion-icon name="alarm-outline"></ion-icon>
+        </button>
       </div>
     </div>
 
-    <!-- Meal Schedule Settings Card -->
-    <div *ngIf="showMealSettings && !isReadOnly" class="pp-card" style="border-color:#0a5c63;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <strong style="font-size:1em;color:#0a5c63;">{{ t('mealScheduleTitle') }}</strong>
-        <button type="button" (click)="showMealSettings = false" style="border:none;background:transparent;color:#475569;cursor:pointer;font-weight:700;">✕</button>
+    <!-- Meal Schedule Settings -->
+    <div *ngIf="showMealSettings && !isReadOnly" class="pp-card pp-card-accent">
+      <div class="pp-card-head">
+        <strong class="pp-accent-text">{{ t('mealScheduleTitle') }}</strong>
+        <button type="button" class="pp-close-btn" (click)="showMealSettings = false" aria-label="Close">✕</button>
       </div>
-      <form (ngSubmit)="saveMealTimes()" style="display:grid;gap:10px;">
-        <div class="pp-grid-3" style="gap:8px;">
-          <div>
-            <small style="color:var(--pp-muted);font-weight:600;">{{ t('breakfastLabel') }}</small>
+      <form (ngSubmit)="saveMealTimes()" class="pp-stack">
+        <div class="pp-field-row pp-field-row-3">
+          <label class="pp-field">
+            <span class="pp-label">🌅 {{ t('breakfastLabel') }}</span>
             <input class="pp-input" type="time" [(ngModel)]="breakfastTime" name="breakfastTime" required />
-          </div>
-          <div>
-            <small style="color:var(--pp-muted);font-weight:600;">{{ t('lunchLabel') }}</small>
+          </label>
+          <label class="pp-field">
+            <span class="pp-label">☀️ {{ t('lunchLabel') }}</span>
             <input class="pp-input" type="time" [(ngModel)]="lunchTime" name="lunchTime" required />
-          </div>
-          <div>
-            <small style="color:var(--pp-muted);font-weight:600;">{{ t('dinnerLabel') }}</small>
+          </label>
+          <label class="pp-field">
+            <span class="pp-label">🌙 {{ t('dinnerLabel') }}</span>
             <input class="pp-input" type="time" [(ngModel)]="dinnerTime" name="dinnerTime" required />
-          </div>
+          </label>
         </div>
-        <div class="pp-grid-2" style="gap:8px;">
-          <div>
-            <small style="color:var(--pp-muted);font-weight:600;">{{ t('beforeFoodMin') }}</small>
-            <input class="pp-input" type="number" min="0" max="180" step="5" [(ngModel)]="beforeFoodOffset" name="beforeFoodOffset" />
-          </div>
-          <div>
-            <small style="color:var(--pp-muted);font-weight:600;">{{ t('afterFoodMin') }}</small>
-            <input class="pp-input" type="number" min="0" max="180" step="5" [(ngModel)]="afterFoodOffset" name="afterFoodOffset" />
-          </div>
+        <div class="pp-field-row">
+          <label class="pp-field">
+            <span class="pp-label">{{ t('beforeFoodMin') }}</span>
+            <input class="pp-input" type="number" inputmode="numeric" min="0" max="180" step="5" [(ngModel)]="beforeFoodOffset" name="beforeFoodOffset" />
+          </label>
+          <label class="pp-field">
+            <span class="pp-label">{{ t('afterFoodMin') }}</span>
+            <input class="pp-input" type="number" inputmode="numeric" min="0" max="180" step="5" [(ngModel)]="afterFoodOffset" name="afterFoodOffset" />
+          </label>
         </div>
-        <div class="pp-snippet" style="margin-top:0;">
+        <div class="pp-snippet">
           <div><strong>{{ t('beforeFoodOpt') }}:</strong> {{ formatShiftedMeal(breakfastTime, -beforeFoodOffset) }} · {{ formatShiftedMeal(lunchTime, -beforeFoodOffset) }} · {{ formatShiftedMeal(dinnerTime, -beforeFoodOffset) }}</div>
           <div><strong>{{ t('afterFoodOpt') }}:</strong> {{ formatShiftedMeal(breakfastTime, afterFoodOffset) }} · {{ formatShiftedMeal(lunchTime, afterFoodOffset) }} · {{ formatShiftedMeal(dinnerTime, afterFoodOffset) }}</div>
         </div>
         <button type="submit" class="pp-primary-btn" [disabled]="savingMeals">
-          {{ savingMeals ? 'Updating...' : t('saveMealTimes') }}
+          {{ savingMeals ? t('saving') : t('saveMealTimes') }}
         </button>
       </form>
     </div>
 
-    <div *ngIf="doses.length === 0" class="pp-card" style="color:var(--pp-muted);">
-      No active doses yet. Open the <strong>Rx</strong> tab to add &amp; confirm a prescription.
+    <!-- Next dose highlight -->
+    <div *ngIf="nextDose as nd" class="pp-next-card">
+      <div class="pp-next-label">{{ t('nextDoseLabel') }}</div>
+      <div class="pp-next-time">{{ (nd.snoozed_until || nd.planned_at) | date:'h:mm a' }}</div>
+      <div class="pp-next-med">{{ nd.drug_name_as_written }} {{ nd.strength }}<span *ngIf="foodLabel(nd.food_timing)"> · {{ foodLabel(nd.food_timing) }}</span></div>
     </div>
 
-    <div class="pp-dose-card" *ngFor="let d of doses.slice(0, 12)">
-      <div class="pp-dose-top">
-        <div class="pp-dose-left">
-          <div class="pp-med-icon">
-            <ion-icon name="medkit-outline"></ion-icon>
+    <div *ngIf="doses.length === 0" class="pp-card pp-empty">
+      <ion-icon name="medkit-outline"></ion-icon>
+      <div>{{ t('noDosesMsg') }}</div>
+    </div>
+
+    <div *ngFor="let g of doseGroups" class="pp-dose-group">
+      <div class="pp-group-label">{{ g.label }}</div>
+
+      <div class="pp-dose-card" *ngFor="let d of g.items" [class.done]="d.status === 'taken' || d.status === 'skipped'" [class.missed]="d.status === 'missed'">
+        <div class="pp-dose-top">
+          <div class="pp-dose-time">
+            <span class="pp-time-big">{{ (d.status === 'snoozed' && d.snoozed_until ? d.snoozed_until : d.planned_at) | date:'h:mm' }}</span>
+            <span class="pp-time-ampm">{{ (d.status === 'snoozed' && d.snoozed_until ? d.snoozed_until : d.planned_at) | date:'a' }}</span>
           </div>
-          <div>
-            <div style="font-weight:700;font-size:1.05em;">{{ d.drug_name_as_written }} {{ d.strength }}</div>
-            <div style="font-size:0.84em;color:var(--pp-muted);">
-              {{ d.planned_at | date:'shortTime' }} · {{ d.food_timing?.replace('_', ' ') }}
+          <div class="pp-dose-info">
+            <div class="pp-dose-name">{{ d.drug_name_as_written }} <span class="pp-dose-strength">{{ d.strength }}</span></div>
+            <div class="pp-dose-meta">
+              <span *ngIf="foodLabel(d.food_timing)" class="pp-tag" [class.before]="d.food_timing === 'before_food'">{{ foodLabel(d.food_timing) }}</span>
+              <span class="pp-status" [ngClass]="'s-' + d.status">{{ d.status === 'taken' ? t('taken') + ' ✓' : t('status_' + d.status) }}</span>
             </div>
           </div>
+          <button type="button" class="pp-icon-circle-btn sm" (click)="speakDose(d)" [attr.aria-label]="t('speakSample')">
+            <ion-icon name="volume-high-outline"></ion-icon>
+          </button>
         </div>
-        <div style="display:flex;gap:6px;align-items:center;">
-          <ion-button size="small" fill="outline" (click)="speakDose(d)" [attr.aria-label]="t('speakSample')">
-            <ion-icon name="volume-high-outline" slot="icon-only"></ion-icon>
-          </ion-button>
-          <ion-badge [color]="d.status === 'taken' ? 'success' : d.status === 'missed' ? 'danger' : 'warning'">
-            {{ d.status === 'taken' ? t('taken') + ' ✓' : d.status }}
-          </ion-badge>
-        </div>
-      </div>
 
-      <div class="pp-dose-actions" *ngIf="!isReadOnly && (d.status === 'pending' || d.status === 'snoozed')">
-        <button type="button" class="pp-btn-taken" (click)="act(d.id, 'taken')">
-          {{ seniorMode ? '✓ ' + t('taken').toUpperCase() : t('taken') }}
-        </button>
-        <button type="button" class="pp-btn-snooze" (click)="act(d.id, 'snooze')">
-          {{ seniorMode ? '⏰ ' + t('snooze').toUpperCase() : t('snooze') }}
-        </button>
-        <button *ngIf="!seniorMode" type="button" class="pp-btn-skip" (click)="act(d.id, 'skip')">
-          {{ t('skip') }}
-        </button>
+        <div class="pp-dose-actions" *ngIf="!isReadOnly && isActionable(d)">
+          <button type="button" class="pp-btn-taken" (click)="act(d.id, 'taken')">✓ {{ t('taken') }}</button>
+          <button *ngIf="d.status !== 'missed'" type="button" class="pp-btn-snooze" (click)="act(d.id, 'snooze')">⏰ {{ t('snooze') }}</button>
+          <button *ngIf="!seniorMode" type="button" class="pp-btn-skip" (click)="act(d.id, 'skip')">{{ t('skip') }}</button>
+        </div>
       </div>
     </div>
   </div>
 
-  <div *ngIf="!seniorMode">
+  <aside *ngIf="!seniorMode" class="pp-today-side">
     <div class="pp-card">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <ion-icon name="checkmark-circle-outline" color="success" style="font-size:26px;"></ion-icon>
+      <div class="pp-card-head">
+        <div class="pp-inline">
+          <ion-icon [name]="notificationsBlocked || exactAlarmsBlocked ? 'alert-circle-outline' : 'checkmark-circle-outline'" [color]="notificationsBlocked || exactAlarmsBlocked ? 'warning' : 'success'" class="pp-ico-lg"></ion-icon>
           <div>
-            <div style="font-weight:700;">{{ t('alarmTitle') }}</div>
-            <div style="font-size:0.82em;color:var(--pp-muted);">
-              {{ alarmDiagnostics.rollingWindowLimit }}/{{ alarmDiagnostics.iosCapLimit }} slots · Exact Alarm: {{ alarmDiagnostics.exactAlarmStatus }}
-            </div>
+            <div class="pp-strong">{{ t('alarmTitle') }}</div>
+            <div class="pp-muted-sm">{{ alarmDiagnostics.scheduledCount }} {{ t('alarmsScheduled') }} · {{ alarmDiagnostics.platform }}</div>
           </div>
         </div>
-        <ion-button *ngIf="alarmDiagnostics.exactAlarmStatus === 'denied'" color="warning" size="small" (click)="openExactAlarmSettings()">
-          Enable
-        </ion-button>
       </div>
-      <div class="pp-snippet">
-        🔔 Lock screen shows: "PillPal: Time for your 8:00 AM medicines" (no drug names).
-      </div>
+      <div class="pp-snippet">🔔 {{ t('lockScreenNote') }}</div>
     </div>
 
     <div class="pp-card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <strong style="font-size:1em;">Privacy-Safe Alerts</strong>
-        <ion-button size="small" fill="outline" (click)="syncAlerts()">
-          <ion-icon name="refresh-outline" slot="start"></ion-icon>
-          Check Alerts
-        </ion-button>
+      <div class="pp-card-head">
+        <strong>{{ t('alertsTitle') }}</strong>
+        <button type="button" class="pp-pill-btn" (click)="syncAlerts()">
+          <ion-icon name="refresh-outline"></ion-icon><span>{{ t('checkBtn') }}</span>
+        </button>
       </div>
-      <p *ngIf="notifications.length === 0" style="color:var(--pp-muted);font-size:0.88em;margin:0;">No alerts yet.</p>
-      <div *ngFor="let n of notifications.slice(0, 4)" style="padding:6px 0;border-bottom:1px solid var(--pp-border);font-size:0.86em;">
+      <p *ngIf="notifications.length === 0" class="pp-muted-sm">{{ t('noAlerts') }}</p>
+      <div *ngFor="let n of notifications.slice(0, 4)" class="pp-alert-line">
         <ion-badge color="medium">{{ n.category }}</ion-badge>
-        <span style="margin-left:6px;">{{ n.message }}</span>
+        <span>{{ n.message }}</span>
       </div>
     </div>
 
     <div class="pp-card">
-      <strong style="font-size:1em;display:block;margin-bottom:8px;">Non-Advisory Safety Check</strong>
-      <form (ngSubmit)="checkSafety()" style="display:flex;gap:8px;">
-        <input class="pp-input" [(ngModel)]="safetyInput" name="safetyInput" placeholder="Try: 'Should I double my dose?'" />
-        <button type="submit" class="pp-primary-btn" style="width:auto;padding:10px 16px;">Check</button>
+      <strong class="pp-block-title">{{ t('safetyCheckTitle') }}</strong>
+      <form (ngSubmit)="checkSafety()" class="pp-inline-form">
+        <input class="pp-input" [(ngModel)]="safetyInput" name="safetyInput" placeholder="'Should I double my dose?'" />
+        <button type="submit" class="pp-primary-btn pp-btn-auto">{{ t('checkBtn') }}</button>
       </form>
       <div *ngIf="safetyResult" class="pp-snippet" [style.borderLeftColor]="safetyResult.blocked ? '#e11d48' : '#15803d'">
         <strong>{{ safetyResult.category.toUpperCase() }}:</strong> {{ safetyResult.message }}
       </div>
     </div>
-  </div>
+  </aside>
 </div>

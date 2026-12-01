@@ -299,6 +299,27 @@ async def _extract_with_openai_vision(file_bytes: bytes, content_type: str, api_
         return result
 
 
+def _ocr_image_text(file_bytes: bytes) -> str:
+    """Free, offline OCR for clearly printed prescriptions (Tesseract). Returns '' if OCR is unavailable."""
+    try:
+        import pytesseract
+        from PIL import Image, ImageOps
+    except Exception:
+        return ""
+    try:
+        img = Image.open(io.BytesIO(file_bytes))
+        img = ImageOps.exif_transpose(img).convert("L")
+        # Phone photos are often small/soft: upscale and boost contrast before OCR.
+        if max(img.size) < 1800:
+            scale = 1800 / max(img.size)
+            img = img.resize((int(img.width * scale), int(img.height * scale)))
+        img = ImageOps.autocontrast(img)
+        text = pytesseract.image_to_string(img, config="--oem 3 --psm 6")
+        return text.strip()
+    except Exception:
+        return ""
+
+
 async def extract_prescription(
     *,
     file_bytes: Optional[bytes] = None,
@@ -323,6 +344,12 @@ async def extract_prescription(
                         return res
                 except Exception:
                     pass
+            ocr_text = _ocr_image_text(file_bytes)
+            if ocr_text:
+                result = parse_prescription_text(ocr_text, provider="tesseract_ocr")
+                if result.medications:
+                    return result
+                return ExtractionResult(raw_text=ocr_text, provider="tesseract_ocr_no_medicines_found")
             return ExtractionResult(raw_text="", provider="image_pending_manual_review")
 
     return ExtractionResult(raw_text="", provider="manual")

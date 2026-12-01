@@ -9,6 +9,12 @@ namespace PillPal.Api.Services;
 
 public sealed class DoseSchedulerService
 {
+    /// <summary>How many days of future dose events are kept ready (phones schedule alarms from these).</summary>
+    public const int DefaultHorizonDays = 14;
+
+    private static DateTimeOffset _lastHorizonTopUp = DateTimeOffset.MinValue;
+    private static readonly object HorizonLock = new();
+
     private readonly PillPalOptions _options;
 
     public DoseSchedulerService(IOptions<PillPalOptions> options) => _options = options.Value;
@@ -74,10 +80,11 @@ public sealed class DoseSchedulerService
         PillPalDbContext db,
         Medication med,
         Person person,
-        int horizonDays = 7,
+        int horizonDays = DefaultHorizonDays,
         CancellationToken ct = default)
     {
         if (med.Status != "active") return 0;
+        var nowUtc = DateTimeOffset.UtcNow;
 
         var tz = ResolveTimeZone(person.Timezone);
         var todayLocal = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz).DateTime);
@@ -103,6 +110,9 @@ public sealed class DoseSchedulerService
                 var localDt = DateTime.SpecifyKind(day.ToDateTime(time), DateTimeKind.Unspecified);
                 var offset = tz.GetUtcOffset(localDt);
                 var plannedUtc = new DateTimeOffset(localDt, offset).ToUniversalTime();
+                // Never create doses that are already in the past: they would instantly be marked "missed"
+                // and trigger false caregiver alerts (e.g. activating a medicine at 3 PM created a missed 8 AM dose).
+                if (plannedUtc < nowUtc) continue;
                 if (existing.Contains(plannedUtc)) continue;
 
                 db.DoseEvents.Add(new DoseEvent
@@ -158,8 +168,48 @@ public sealed class DoseSchedulerService
             await GenerateDoseEventsAsync(db, med, person, ct: ct);
     }
 
+    /// <summary>
+    /// Rolls the dose window forward for one person: previously doses were generated only once (7 days)
+    /// at confirmation time, so reminders silently stopped after the first week.
+    /// </summary>
+    public async Task<int> EnsureDoseHorizonForPersonAsync(PillPalDbContext db, Person person, CancellationToken ct = default)
+    {
+        var activeMeds = await db.Medications
+            .Where(m => m.PersonId == person.Id && m.Status == "active")
+            .ToListAsync(ct);
+        var created = 0;
+        foreach (var med in activeMeds)
+            created += await GenerateDoseEventsAsync(db, med, person, ct: ct);
+        if (created > 0) await db.SaveChangesAsync(ct);
+        return created;
+    }
+
+    /// <summary>Tops up every active medication's dose window (runs at most once per hour from the background tick).</summary>
+    public async Task<int> EnsureDoseHorizonForAllAsync(PillPalDbContext db, CancellationToken ct = default)
+    {
+        lock (HorizonLock)
+        {
+            if (DateTimeOffset.UtcNow - _lastHorizonTopUp < TimeSpan.FromHours(1)) return 0;
+            _lastHorizonTopUp = DateTimeOffset.UtcNow;
+        }
+
+        var personIds = await db.Medications
+            .Where(m => m.Status == "active")
+            .Select(m => m.PersonId)
+            .Distinct()
+            .ToListAsync(ct);
+        var created = 0;
+        foreach (var pid in personIds)
+        {
+            var person = await db.Persons.FirstOrDefaultAsync(p => p.Id == pid, ct);
+            if (person is not null) created += await EnsureDoseHorizonForPersonAsync(db, person, ct);
+        }
+        return created;
+    }
+
     public async Task<object> RunTickAsync(PillPalDbContext db, CancellationToken ct = default)
     {
+        await EnsureDoseHorizonForAllAsync(db, ct);
         var now = DateTimeOffset.UtcNow;
         var graceCutoff = now.AddMinutes(-_options.MissedGraceMinutes);
         var missedMarked = 0;

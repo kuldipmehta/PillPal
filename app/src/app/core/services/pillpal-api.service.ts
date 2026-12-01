@@ -70,7 +70,27 @@ export interface MedicationDto {
   needs_confirmation: boolean;
   status: string;
   version: number;
+  start_date?: string;
+  end_date?: string | null;
   days_until_refill?: number;
+}
+
+export interface ManualMedicationInput {
+  drug_name_as_written: string;
+  strength?: string;
+  form?: string;
+  frequency: string;
+  schedule_times: string[];
+  food_timing: 'before_food' | 'after_food' | 'with_food' | 'unspecified';
+  duration_days?: number | null;
+  quantity?: number | null;
+  dose_units_per_intake?: number;
+}
+
+export interface ManualPrescriptionPayload {
+  doctor_name?: string | null;
+  medications: ManualMedicationInput[];
+  activate_immediately: boolean;
 }
 
 export interface PrescriptionDto {
@@ -399,15 +419,41 @@ export class PillPalApiService {
     return rx;
   }
 
-  async syncPersonAlarms(token: string, personId: string): Promise<number> {
-    const doses = await this.listDoses(token, personId);
-    const hhmmSlots = doses
+  /** Kept for existing callers: alarms are always rebuilt for every profile on this phone. */
+  async syncPersonAlarms(token: string, _personId?: string): Promise<number> {
+    return this.syncAllAlarms(token);
+  }
+
+  /**
+   * Rebuilds the phone's exact dose alarms from every profile this user can act on
+   * (owner/patient and caregiver; read-only viewers do not get alarms).
+   * Previously each profile's sync overwrote the previous one, so only one family member had alarms.
+   */
+  async syncAllAlarms(token: string): Promise<number> {
+    if (!token) return 0;
+    const persons = (await this.listPersons(token)).filter((p) => p.your_role !== 'viewer');
+    const lists = await Promise.all(persons.map((p) => this.listDoses(token, p.id).catch(() => [] as DoseEventDto[])));
+    const dueTimes = lists
+      .flat()
       .filter((d) => d.status === 'pending' || d.status === 'snoozed')
-      .map((d) => {
-        const dt = new Date(d.planned_at);
-        return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
-      });
-    return this.alarms.scheduleDailySlots(hhmmSlots);
+      .map((d) => new Date(d.status === 'snoozed' && d.snoozed_until ? d.snoozed_until : d.planned_at));
+    return this.alarms.scheduleUpcomingDoses(dueTimes);
+  }
+
+  /** Medicines typed in by the user (name + morning/noon/night + before/after food) — active immediately. */
+  async createManualPrescription(token: string, personId: string, payload: ManualPrescriptionPayload): Promise<PrescriptionDto> {
+    const rx = await this.dispatch(
+      token,
+      () => this.store.createManualPrescription(personId, payload),
+      (headers) =>
+        firstValueFrom(
+          this.http.post<PrescriptionDto>(this.cfg.endpoint(`/api/v1/persons/${personId}/prescriptions/manual`), payload, { headers }),
+        ),
+    );
+    if (payload.activate_immediately) {
+      await this.syncAllAlarms(token).catch(() => 0);
+    }
+    return this.normalizeSignedUrl(rx);
   }
 
   listMedications(token: string, personId: string): Promise<MedicationDto[]> {
@@ -425,12 +471,12 @@ export class PillPalApiService {
       token,
       () => this.store.listDoses(personId),
       (headers) =>
-        firstValueFrom(this.http.get<DoseEventDto[]>(this.cfg.endpoint(`/api/v1/persons/${personId}/doses?days_ahead=7&days_back=1`), { headers })),
+        firstValueFrom(this.http.get<DoseEventDto[]>(this.cfg.endpoint(`/api/v1/persons/${personId}/doses?days_ahead=14&days_back=1`), { headers })),
     );
   }
 
-  actOnDose(token: string, doseId: string, action: 'taken' | 'snooze' | 'skip', snooze_minutes = 15): Promise<DoseEventDto> {
-    return this.dispatch(
+  async actOnDose(token: string, doseId: string, action: 'taken' | 'snooze' | 'skip', snooze_minutes = 15): Promise<DoseEventDto> {
+    const ev = await this.dispatch(
       token,
       () => this.store.actOnDose(doseId, action, snooze_minutes),
       (headers) =>
@@ -438,6 +484,8 @@ export class PillPalApiService {
           this.http.post<DoseEventDto>(this.cfg.endpoint(`/api/v1/doses/${doseId}/action`), { action, snooze_minutes }, { headers }),
         ),
     );
+    await this.syncAllAlarms(token).catch(() => 0);
+    return ev;
   }
 
   async addRefill(token: string, medId: string, quantity_added: number, note?: string): Promise<void> {

@@ -734,8 +734,9 @@ public static class PillPalEndpoints
                 snippets, origins, med.Confidence, rxText);
             med.ValidationFlagsJson = JsonSerializer.Serialize(flags);
 
-            if (med.Status == "active")
-                await scheduler.ReschedulePendingDosesForMedicationAsync(db, med, person, ct);
+            // Always clear future pending doses; they are regenerated only while the medicine is active
+            // (previously a stopped medicine kept ringing until its old dose events ran out).
+            await scheduler.ReschedulePendingDosesForMedicationAsync(db, med, person, ct);
 
             CareAccessService.RecordAudit(db, med.PersonId, uid, "medication", med.Id, "edit_medication",
                 new { med.Version, before, after = new { med.DrugNameAsWritten, med.Strength, med.Frequency, med.FoodTiming, med.Quantity } });
@@ -799,12 +800,16 @@ public static class PillPalEndpoints
             ClaimsPrincipal principal,
             PillPalDbContext db,
             CareAccessService access,
+            DoseSchedulerService scheduler,
             CancellationToken ct,
             int days_ahead = 7,
             int days_back = 1) =>
         {
             var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, GetUserId(principal), ct: ct);
             if (person is null) return Error(err ?? "Access denied.", code);
+
+            // Keep the upcoming dose window filled so the phone can always schedule its alarms.
+            await scheduler.EnsureDoseHorizonForPersonAsync(db, person, ct);
 
             var now = DateTimeOffset.UtcNow;
             var start = now.AddDays(-Math.Clamp(days_back, 0, 90));

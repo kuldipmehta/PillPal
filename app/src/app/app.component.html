@@ -104,80 +104,98 @@
          =================================================== -->
     <ng-container *ngIf="token">
       <div class="pp-top-safety no-print">
-        <ion-icon name="shield-checkmark-outline" style="font-size:16px;flex-shrink:0;"></ion-icon>
+        <ion-icon name="shield-checkmark-outline"></ion-icon>
         <span>{{ t('safetyBanner') }}</span>
       </div>
 
-      <header class="pp-app-header no-print">
-        <div class="pp-header-left">
-          <div class="pp-header-brand">
-            <ion-icon name="medkit-outline" style="font-size:22px;"></ion-icon>
-            <span>PillPal</span>
-          </div>
-          <select class="pp-profile-select" [(ngModel)]="activePersonId" (change)="loadCareCircle()">
-            <option *ngIf="persons.length === 0" value="">Add Profile</option>
-            <option *ngFor="let p of persons" [value]="p.id">{{ p.display_name }}</option>
-          </select>
-          <button type="button" class="pp-icon-circle-btn" (click)="showAddProfile = !showAddProfile" title="Add parent or patient">
-            <ion-icon name="person-add-outline"></ion-icon>
-          </button>
+      <div class="pp-sticky-top no-print">
+      <header class="pp-app-header">
+        <div class="pp-header-brand">
+          <ion-icon name="medkit-outline"></ion-icon>
+          <span>PillPal</span>
         </div>
 
-        <div class="pp-header-right">
-          <select
-            class="pp-lang-select"
-            aria-label="Language"
-            [ngModel]="lang"
-            (ngModelChange)="setLanguage($event)"
-          >
-            <option *ngFor="let l of languages" [value]="l.code">{{ l.label }}</option>
+        <div class="pp-profile-wrap">
+          <ion-icon name="person-circle-outline" class="pp-profile-ico"></ion-icon>
+          <select class="pp-profile-select" [(ngModel)]="activePersonId" (change)="loadCareCircle()" aria-label="Profile">
+            <option *ngIf="persons.length === 0" value="">{{ t('addBtn') }}</option>
+            <option *ngFor="let p of persons" [value]="p.id">{{ p.display_name }}</option>
           </select>
-          <label class="pp-senior-switch">
-            <input type="checkbox" [checked]="seniorMode" (change)="toggleSeniorMode()" />
-            <span>{{ t('seniorMode') }}</span>
-          </label>
-          <button type="button" class="pp-icon-circle-btn" (click)="speakSample()" [title]="t('speakSample')">
-            <ion-icon name="volume-high-outline"></ion-icon>
+        </div>
+
+        <div class="pp-header-actions">
+          <button type="button" class="pp-icon-circle-btn" (click)="showAddProfile = !showAddProfile" [title]="t('addProfilePlaceholder')" [attr.aria-label]="t('addProfilePlaceholder')">
+            <ion-icon name="person-add-outline"></ion-icon>
           </button>
-          <button type="button" class="pp-icon-circle-btn" (click)="signOut()" [title]="t('signOut')">
-            <ion-icon name="log-out-outline"></ion-icon>
+          <button type="button" class="pp-icon-circle-btn" [class.on]="showSettings" (click)="showSettings = !showSettings" aria-label="Settings">
+            <ion-icon name="settings-outline"></ion-icon>
           </button>
         </div>
       </header>
 
+      <div *ngIf="showSettings" class="pp-settings-panel">
+        <label class="pp-field">
+          <span class="pp-label">Language</span>
+          <select class="pp-input" aria-label="Language" [ngModel]="lang" (ngModelChange)="setLanguage($event)">
+            <option *ngFor="let l of languages" [value]="l.code">{{ l.label }}</option>
+          </select>
+        </label>
+        <label class="pp-toggle-row">
+          <span>{{ t('seniorMode') }}</span>
+          <input type="checkbox" class="pp-switch" [checked]="seniorMode" (change)="toggleSeniorMode()" />
+        </label>
+        <div class="pp-settings-actions">
+          <button type="button" class="pp-pill-btn" (click)="speakSample()">
+            <ion-icon name="volume-high-outline"></ion-icon><span>{{ t('speakSample') }}</span>
+          </button>
+          <button type="button" class="pp-pill-btn" (click)="testOfflineAlarm()">
+            <ion-icon name="alarm-outline"></ion-icon><span>{{ t('testAlarm') }}</span>
+          </button>
+          <button type="button" class="pp-pill-btn danger" (click)="signOut()">
+            <ion-icon name="log-out-outline"></ion-icon><span>{{ t('signOut') }}</span>
+          </button>
+        </div>
+        <div class="pp-muted-sm">{{ user?.email }}</div>
+      </div>
+      </div>
+
       <div class="pp-desktop-layout">
         <!-- Desktop Sidebar (hidden on mobile) -->
         <aside *ngIf="activePerson" class="pp-sidebar no-print">
-          <button type="button" class="pp-side-btn" [class.active]="activeTab === 'today'" (click)="activeTab = 'today'">
+          <button type="button" class="pp-side-btn" [class.active]="activeTab === 'today'" (click)="setTab('today')">
             <ion-icon name="time-outline"></ion-icon><span>{{ t('tabToday') }}</span>
           </button>
-          <button type="button" class="pp-side-btn" [class.active]="activeTab === 'prescriptions'" (click)="activeTab = 'prescriptions'">
+          <button type="button" class="pp-side-btn" [class.active]="activeTab === 'prescriptions'" (click)="setTab('prescriptions')">
             <ion-icon name="document-text-outline"></ion-icon><span>{{ t('tabPrescriptions') }}</span>
           </button>
-          <button type="button" class="pp-side-btn" [class.active]="activeTab === 'refills'" (click)="activeTab = 'refills'">
+          <button type="button" class="pp-side-btn" [class.active]="activeTab === 'refills'" (click)="setTab('refills')">
             <ion-icon name="calendar-outline"></ion-icon><span>{{ t('tabRefills') }}</span>
           </button>
-          <button type="button" class="pp-side-btn" [class.active]="activeTab === 'care'" (click)="activeTab = 'care'">
+          <button type="button" class="pp-side-btn" [class.active]="activeTab === 'care'" (click)="setTab('care')">
             <ion-icon name="people-outline"></ion-icon><span>{{ t('tabCareAlarms') }}</span>
           </button>
-          <button type="button" class="pp-side-btn" [class.active]="activeTab === 'history'" (click)="activeTab = 'history'">
+          <button type="button" class="pp-side-btn" [class.active]="activeTab === 'history'" (click)="setTab('history')">
             <ion-icon name="checkmark-circle-outline"></ion-icon><span>{{ t('tabHistory') }}</span>
           </button>
         </aside>
 
         <main class="pp-main-pane">
-          <div *ngIf="errorMsg" class="pp-card" style="border-color:#f43f5e;background:#fff1f2;color:#881337;">
-            <strong>Error:</strong> {{ errorMsg }}
+          <div *ngIf="errorMsg" class="pp-alert pp-alert-error pp-alert-action">
+            <ion-icon name="alert-circle-outline"></ion-icon>
+            <span>{{ errorMsg }}</span>
+            <button type="button" class="pp-close-btn" (click)="errorMsg = null" aria-label="Dismiss">✕</button>
           </div>
-          <div *ngIf="statusMsg" class="pp-card" style="border-color:#10b981;background:#ecfdf5;color:#064e3b;">
-            {{ statusMsg }}
+          <div *ngIf="statusMsg" class="pp-alert pp-alert-ok pp-alert-action">
+            <ion-icon name="checkmark-circle-outline"></ion-icon>
+            <span>{{ statusMsg }}</span>
+            <button type="button" class="pp-close-btn" (click)="statusMsg = null" aria-label="Dismiss">✕</button>
           </div>
 
           <!-- Inline Add Profile drawer (shown on first use or when + tapped) -->
           <div *ngIf="persons.length === 0 || showAddProfile" class="pp-card">
-            <form (ngSubmit)="createPerson()" style="display:flex;gap:8px;align-items:center;">
+            <form (ngSubmit)="createPerson()" class="pp-inline-form">
               <input class="pp-input" [(ngModel)]="newPersonName" name="newPersonName" [placeholder]="t('addProfilePlaceholder')" required />
-              <button type="submit" class="pp-primary-btn" style="width:auto;padding:10px 18px;">{{ t('addBtn') }}</button>
+              <button type="submit" class="pp-primary-btn pp-btn-auto">{{ t('addBtn') }}</button>
             </form>
           </div>
 
@@ -207,6 +225,7 @@
             *ngIf="activePerson && activeTab === 'prescriptions' && token"
             [token]="token"
             [personId]="activePerson.id"
+            [person]="activePerson"
             [isReadOnly]="activePerson.your_role === 'viewer'"
             [lang]="lang"
             (statusChanged)="statusMsg = $event; loadCareCircle()"
@@ -277,20 +296,20 @@
       </div>
 
       <!-- Fixed 5-Icon Mobile Bottom Tab Bar -->
-      <nav *ngIf="activePerson" class="pp-bottom-tabs no-print">
-        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'today'" (click)="activeTab = 'today'">
+      <nav *ngIf="activePerson" slot="fixed" class="pp-bottom-tabs no-print">
+        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'today'" (click)="setTab('today')">
           <ion-icon name="time-outline"></ion-icon><span>{{ t('tabToday') }}</span>
         </button>
-        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'prescriptions'" (click)="activeTab = 'prescriptions'">
+        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'prescriptions'" (click)="setTab('prescriptions')">
           <ion-icon name="document-text-outline"></ion-icon><span>{{ t('tabRxShort') }}</span>
         </button>
-        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'refills'" (click)="activeTab = 'refills'">
+        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'refills'" (click)="setTab('refills')">
           <ion-icon name="calendar-outline"></ion-icon><span>{{ t('tabRefillsShort') }}</span>
         </button>
-        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'care'" (click)="activeTab = 'care'">
+        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'care'" (click)="setTab('care')">
           <ion-icon name="people-outline"></ion-icon><span>{{ t('tabFamilyShort') }}</span>
         </button>
-        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'history'" (click)="activeTab = 'history'">
+        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'history'" (click)="setTab('history')">
           <ion-icon name="checkmark-circle-outline"></ion-icon><span>{{ t('tabDoctorShort') }}</span>
         </button>
       </nav>

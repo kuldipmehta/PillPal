@@ -1,3 +1,5 @@
+import { EXTRA_TRANSLATIONS } from './translations-extra';
+
 export type LanguageCode = 'en' | 'gu' | 'hi' | 'mr' | 'ta' | 'bn' | 'es' | 'fr';
 
 export interface LanguageOption {
@@ -455,7 +457,13 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
 };
 
 export function tr(lang: LanguageCode, key: string): string {
-  return TRANSLATIONS[lang]?.[key] ?? TRANSLATIONS.en[key] ?? key;
+  return (
+    TRANSLATIONS[lang]?.[key] ??
+    EXTRA_TRANSLATIONS[lang]?.[key] ??
+    TRANSLATIONS.en[key] ??
+    EXTRA_TRANSLATIONS['en'][key] ??
+    key
+  );
 }
 
 export function buildSampleSpeech(lang: LanguageCode, personName: string): string {

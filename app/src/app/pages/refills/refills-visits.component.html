@@ -5,7 +5,7 @@
       {{ t('refillTracker') }}
     </h2>
     <p *ngIf="medications.length === 0" style="color:var(--pp-muted);">No medications added yet.</p>
-    <div class="pp-row" *ngFor="let m of medications">
+    <ng-container *ngFor="let m of medications"><div class="pp-row" *ngIf="m.status === 'active'">
       <div>
         <strong>{{ m.drug_name_as_written }}</strong> {{ m.strength }}
         <div style="font-size:0.86em;color:var(--pp-muted);">
@@ -21,7 +21,7 @@
         </ion-badge>
         <ion-button *ngIf="!isReadOnly" size="small" fill="outline" (click)="logRefill(m)">{{ t('addRefill') }}</ion-button>
       </div>
-    </div>
+    </div></ng-container>
   </div>
 
   <div class="pp-card">
@@ -37,9 +37,9 @@
         </select>
         <input class="pp-input" type="datetime-local" [(ngModel)]="apptDate" name="apptDate" required />
       </div>
-      <div style="display:flex;gap:8px;">
+      <div class="pp-inline-form">
         <input class="pp-input" [(ngModel)]="apptTitle" name="apptTitle" placeholder="HbA1c / Dr. Nair Review" required />
-        <button type="submit" class="pp-primary-btn" style="width:auto;padding:10px 18px;">Add</button>
+        <button type="submit" class="pp-primary-btn pp-btn-auto">Add</button>
       </div>
     </form>
 

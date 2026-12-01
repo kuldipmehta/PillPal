@@ -84,7 +84,7 @@ sequenceDiagram
     App->>API: POST /api/v1/prescriptions/{id}/confirm
     API->>API: Generate timezone-aware DoseEvents + AuditLog
     API-->>App: Active medications & schedule times
-    App->>Device: Schedule rolling 60 offline notifications (<64 iOS cap)
+    App->>Device: Schedule up to 60 one-shot exact alarms (<64 iOS cap), rebuilt on every app open
     Note over Device: Privacy-safe lock screen text (no drug names)
 ```
 
@@ -150,8 +150,9 @@ PillPal/
 ## Core Capabilities
 
 - **Family Care Circle & Consent Gating:** Owners manage profiles for parents or relatives with explicit grant/revoke `ConsentRecord` permissions (`patient`, `caregiver`, read-only `viewer`) and an immutable `AuditLog`.
+- **Add Medicine Form:** Type the medicine name, tick Morning / Afternoon / Night and Before / After / With food; reminder times are shown instantly from the person's meal times and start immediately.
 - **Grounded Prescription Verification:** Upload photos/PDFs/text, review extracted strengths/schedules side-by-side against the original source text and HMAC-signed preview, and require human confirmation before reminders activate.
-- **Offline Alarms & Native Voice (Android & iOS):** Schedules up to 60 repeating slots via `@capacitor/local-notifications` (safely below iOS's 64-notification cap) with privacy-safe lock screen text, plus native Android `TextToSpeech` and iOS `AVSpeechSynthesizer` voice readouts via `@capacitor-community/text-to-speech`.
+- **Offline Alarms & Native Voice (Android & iOS):** Schedules up to 60 one-shot exact, wake-up alarms (one per upcoming dose time, 14-day window, rebuilt whenever the app opens or resumes) via `@capacitor/local-notifications` (safely below iOS's 64-notification cap) with privacy-safe lock screen text, plus native Android `TextToSpeech` and iOS `AVSpeechSynthesizer` voice readouts via `@capacitor-community/text-to-speech`.
 - **8 Languages + Senior Mode:** UI and spoken reminders localized in **English, Gujarati (`ગુજરાતી`), Hindi (`हिन्दी`), Marathi (`मराठी`), Tamil (`தமிழ்`), Bengali (`বাংলা`), Spanish (`Español`), and French (`Français`)**, paired with high-contrast large controls in Senior Mode.
 - **Standalone Offline Phone Mode:** Works directly on Android/iOS devices with on-device LocalStorage persistence and prescription text parsing when no backend server is configured.
 - **Doctor Visit Summary:** 30-day adherence calculation, missed/taken/skipped breakdown, CSV export, and print-friendly layout.
@@ -246,4 +247,7 @@ Prefer zero upfront billing? PillPal includes a [render.yaml](render.yaml) Bluep
 Every push to `main` runs **Deploy PillPal Mobile (Android & iOS)** (`mobile-deploy.yml`) to compile both mobile packages in the cloud and publish them to the [`mobile-latest` release](https://github.com/kuldipmehta/PillPal/releases/tag/mobile-latest):
 
 - **Android APK:** [`PillPal-android-debug.apk`](https://github.com/kuldipmehta/PillPal/releases/download/mobile-latest/PillPal-android-debug.apk) — Install directly on Android.
-- **iOS IPA:** [`PillPal-unsigned.ipa`](https://github.com/kuldipmehta/PillPal/releases/download/mobile-latest/PillPal-unsigned.ipa) — Sideload onto an iPhone using **Sideloadly** / **AltStore** from Windows, or open `app/ios/App/App.xcworkspace` in Xcode on macOS to sign and install.
+- **iOS IPA:** [`PillPal-unsigned.ipa`](https://github.com/kuldipmehta/PillPal/releases/download/mobile-latest/PillPal-unsigned.ipa) — this file is **unsigned**, so opening it directly on an iPhone shows *"unsupported"*. Install it from a computer with **Sideloadly** / **AltStore** (they sign it with your Apple ID; free Apple IDs must re-sign every 7 days), or open `app/ios/App/App.xcworkspace` in Xcode on macOS to sign and install. For normal installs (TestFlight / App Store) an Apple Developer Program membership is required.
+
+### Prescription photo reading
+The extractor reads photos with **OpenAI Vision** when `PILLPAL_OPENAI_API_KEY` is set on the extractor service (best for handwriting), otherwise with free **Tesseract OCR** (works well for clearly printed prescriptions). If nothing can be read, the app keeps the photo and opens the Add Medicine form.

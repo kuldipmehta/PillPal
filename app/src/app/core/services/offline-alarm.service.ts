@@ -59,22 +59,56 @@ export class OfflineAlarmService {
     }
   }
 
+  /** Android notification channel used for all dose reminders (high importance = heads-up + sound). */
+  readonly channelId = 'pillpal_doses';
+  /** Notification id ranges owned by PillPal reminders (cancelled and rebuilt on every sync). */
+  private readonly doseIdBase = 2000;
+  private readonly keepAliveId = 3999;
+  private channelReady = false;
+  private syncChain: Promise<unknown> = Promise.resolve();
+  private webTimers: ReturnType<typeof setTimeout>[] = [];
+
+  private async ensureChannel(): Promise<void> {
+    if (this.channelReady || Capacitor.getPlatform() !== 'android') return;
+    try {
+      await LocalNotifications.createChannel({
+        id: this.channelId,
+        name: 'Medicine reminders',
+        description: 'Dose reminders at the scheduled time (no medicine names shown).',
+        importance: 5,
+        visibility: 1,
+        vibration: true,
+        lights: true,
+        lightColor: '#0A5C63',
+      });
+      this.channelReady = true;
+    } catch {
+      // Older Android versions without channels
+    }
+  }
+
+  private formatClock(dt: Date): string {
+    return dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+
   async sendPrivacySafeTestAlarm(timeLabel = '8:00 AM'): Promise<string> {
     const body = `Time for your ${timeLabel} medicines.`;
     if (Capacitor.isNativePlatform()) {
       const perm = await LocalNotifications.requestPermissions();
-      if (perm.display !== 'granted') return 'Notification permission denied on device.';
+      if (perm.display !== 'granted') return 'Notification permission denied on device. Enable notifications for PillPal in phone Settings.';
+      await this.ensureChannel();
       await LocalNotifications.schedule({
         notifications: [
           {
             id: 1001,
             title: 'PillPal Medicine Reminder',
             body,
-            schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true },
+            channelId: this.channelId,
+            schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true },
           },
         ],
       });
-      return `Offline native alarm scheduled in 3 seconds: "${body}"`;
+      return `Test alarm scheduled in 5 seconds. Lock your phone to check it appears: "${body}"`;
     }
 
     if (typeof window !== 'undefined' && 'Notification' in window) {
@@ -88,31 +122,105 @@ export class OfflineAlarmService {
     return `Privacy-safe reminder preview ready: "${body}"`;
   }
 
-  async scheduleDailySlots(hhmmList: string[]): Promise<number> {
-    const uniqueSlots = Array.from(new Set(hhmmList)).slice(0, this.rollingWindowLimit);
+  /**
+   * Schedules one exact, wake-up notification per upcoming dose time (grouped by minute).
+   *
+   * We deliberately use one-shot `at` schedules instead of repeating `on: {hour, minute}` schedules:
+   * on Android the plugin re-arms repeating alarms with a non-wakeup `setExact(RTC)` after the first
+   * fire, so from day 2 onward reminders were delayed until the phone woke up. One-shot alarms use
+   * `setExactAndAllowWhileIdle(RTC_WAKEUP)` every time. The window is rebuilt on every app open/resume.
+   */
+  scheduleUpcomingDoses(dueTimes: Date[]): Promise<number> {
+    const run = () => this.doScheduleUpcoming(dueTimes);
+    const next = this.syncChain.then(run, run);
+    this.syncChain = next.catch(() => undefined);
+    return next;
+  }
+
+  private async doScheduleUpcoming(dueTimes: Date[]): Promise<number> {
+    const now = Date.now();
+    const byMinute = new Map<number, Date>();
+    for (const t of dueTimes) {
+      const ms = t.getTime();
+      if (!Number.isFinite(ms) || ms <= now + 15000) continue;
+      const minuteKey = Math.floor(ms / 60000) * 60000;
+      if (!byMinute.has(minuteKey)) byMinute.set(minuteKey, new Date(minuteKey));
+    }
+    // Keep one slot free for the "open PillPal" keep-alive reminder (stays under iOS's 64 cap).
+    const upcoming = Array.from(byMinute.values())
+      .sort((a, b) => a.getTime() - b.getTime())
+      .slice(0, this.rollingWindowLimit - 1);
+
     if (!Capacitor.isNativePlatform()) {
-      localStorage.setItem('pillpal_scheduled_slots', JSON.stringify(uniqueSlots));
-      return uniqueSlots.length;
+      this.scheduleWebTimers(upcoming);
+      localStorage.setItem('pillpal_scheduled_slots', JSON.stringify(upcoming.map((d) => d.toISOString())));
+      return upcoming.length;
     }
 
-    const perm = await LocalNotifications.requestPermissions();
+    let perm = await LocalNotifications.checkPermissions();
+    if (perm.display !== 'granted') perm = await LocalNotifications.requestPermissions();
     if (perm.display !== 'granted') return 0;
+    await this.ensureChannel();
 
-    const notifications = uniqueSlots.map((hhmm, idx) => {
-      const [hStr, mStr] = hhmm.split(':');
-      const hour = Number(hStr) || 8;
-      const minute = Number(mStr) || 0;
-      return {
-        id: 2000 + idx,
-        title: 'PillPal Medicine Reminder',
-        body: `Time for your ${hhmm} medicines.`,
-        schedule: { on: { hour, minute }, repeats: true, allowWhileIdle: true },
-      };
-    });
+    // Cancel every PillPal reminder we created before (including old repeating daily slots).
+    const pending = await LocalNotifications.getPending();
+    const stale = pending.notifications.filter((n) => n.id >= this.doseIdBase && n.id <= this.keepAliveId);
+    if (stale.length > 0) {
+      await LocalNotifications.cancel({ notifications: stale.map((n) => ({ id: n.id })) });
+    }
+
+    const notifications = upcoming.map((at, idx) => ({
+      id: this.doseIdBase + idx,
+      title: 'PillPal Medicine Reminder',
+      body: `Time for your ${this.formatClock(at)} medicines.`,
+      channelId: this.channelId,
+      schedule: { at, allowWhileIdle: true },
+    }));
+
+    if (upcoming.length > 0) {
+      const last = upcoming[upcoming.length - 1];
+      notifications.push({
+        id: this.keepAliveId,
+        title: 'PillPal',
+        body: 'Open PillPal to keep your medicine reminders running.',
+        channelId: this.channelId,
+        schedule: { at: new Date(last.getTime() + 2 * 3600 * 1000), allowWhileIdle: true },
+      });
+    }
+
     if (notifications.length > 0) {
       await LocalNotifications.schedule({ notifications });
     }
-    return notifications.length;
+    return upcoming.length;
+  }
+
+  /** While the web app is open, show browser notifications for doses due in the next 24 hours. */
+  private scheduleWebTimers(upcoming: Date[]): void {
+    this.webTimers.forEach((t) => clearTimeout(t));
+    this.webTimers = [];
+    if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const horizon = Date.now() + 24 * 3600 * 1000;
+    for (const at of upcoming) {
+      if (at.getTime() > horizon) break;
+      this.webTimers.push(
+        setTimeout(() => {
+          new Notification('PillPal Medicine Reminder', { body: `Time for your ${this.formatClock(at)} medicines.` });
+        }, at.getTime() - Date.now()),
+      );
+    }
+  }
+
+  /** @deprecated kept for compatibility; daily repeating slots are no longer used. */
+  async scheduleDailySlots(hhmmList: string[]): Promise<number> {
+    const today = new Date();
+    const times: Date[] = [];
+    for (let d = 0; d < 7; d++) {
+      for (const hhmm of hhmmList) {
+        const [h, m] = hhmm.split(':').map(Number);
+        times.push(new Date(today.getFullYear(), today.getMonth(), today.getDate() + d, h || 8, m || 0));
+      }
+    }
+    return this.scheduleUpcomingDoses(times);
   }
 
   async speakSample(personName: string, lang: LanguageCode): Promise<string | null> {

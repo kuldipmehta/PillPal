@@ -5,6 +5,7 @@ import {
   AuditLogDto,
   CareCircleMemberDto,
   DoseEventDto,
+  ManualPrescriptionPayload,
   MedicationDto,
   NotificationDto,
   PersonDto,
@@ -312,10 +313,10 @@ export class StandaloneStoreService {
         }
         med.version += 1;
         med.validation_flags = med.strength ? [] : ['unverified_or_missing_strength'];
+        const now = Date.now();
+        db.doses = db.doses.filter((d) => !(d.medication_id === med.id && d.status === 'pending' && new Date(d.planned_at).getTime() >= now));
         if (med.status === 'active') {
           const person = this.withMealDefaults(db.persons.find((p) => p.id === rx.person_id) || ({} as PersonDto));
-          const now = Date.now();
-          db.doses = db.doses.filter((d) => !(d.medication_id === med.id && d.status === 'pending' && new Date(d.planned_at).getTime() >= now));
           this.generateDosesForMed(db, med, person);
         }
         this.audit(db, rx.person_id, 'medication', med.id, 'edit_medication');
@@ -332,9 +333,12 @@ export class StandaloneStoreService {
     if (!rx) throw { error: { detail: 'Prescription not found' } };
     rx.status = 'confirmed';
     const person = this.withMealDefaults(db.persons.find((p) => p.id === rx.person_id) || ({} as PersonDto));
+    const todayStr = this.localDateStr(new Date());
     for (const med of rx.medications) {
       med.status = 'active';
       med.needs_confirmation = false;
+      med.start_date = todayStr;
+      med.end_date = med.duration_days ? this.localDateStr(new Date(Date.now() + med.duration_days * 86400000)) : null;
       this.generateDosesForMed(db, med, person);
     }
     this.audit(db, rx.person_id, 'prescription', rx.id, 'confirm_and_activate');
@@ -375,12 +379,28 @@ export class StandaloneStoreService {
     return out.length > 0 ? out : [[8, 0]];
   }
 
-  private generateDosesForMed(db: StandaloneDb, med: MedicationDto, person: PersonDto): void {
+  private readonly horizonDays = 14;
+
+  private localDateStr(d: Date): string {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  /** Creates future dose events (next 14 days) for an active medicine; never creates doses in the past. */
+  private generateDosesForMed(db: StandaloneDb, med: MedicationDto, person: PersonDto): number {
+    if (med.status !== 'active') return 0;
+    const now = Date.now();
     const today = new Date();
     const resolved = this.resolveMealScheduleTimes(med, person);
-    for (let d = 0; d < 7; d++) {
+    const start = med.start_date ? new Date(`${med.start_date}T00:00:00`) : today;
+    const endStr = med.end_date || null;
+    let created = 0;
+    for (let d = 0; d < this.horizonDays; d++) {
+      const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + d);
+      if (day < new Date(start.getFullYear(), start.getMonth(), start.getDate())) continue;
+      if (endStr && this.localDateStr(day) > endStr) break;
       for (const [hh, mm] of resolved) {
-        const planned = new Date(today.getFullYear(), today.getMonth(), today.getDate() + d, hh, mm);
+        const planned = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hh, mm);
+        if (planned.getTime() < now) continue;
         const iso = planned.toISOString();
         const exists = db.doses.some((ev) => ev.medication_id === med.id && ev.planned_at === iso);
         if (!exists) {
@@ -394,16 +414,86 @@ export class StandaloneStoreService {
             planned_at: iso,
             status: 'pending',
           });
+          created++;
         }
       }
     }
+    return created;
+  }
+
+  /** Rolls the dose window forward (doses used to be generated only once, so reminders stopped after a week). */
+  private topUpDoses(db: StandaloneDb, personId: string): boolean {
+    const person = this.withMealDefaults(db.persons.find((p) => p.id === personId) || ({} as PersonDto));
+    const activeMeds = db.prescriptions
+      .filter((r) => r.person_id === personId)
+      .flatMap((r) => r.medications)
+      .filter((m) => m.status === 'active');
+    let created = 0;
+    for (const med of activeMeds) created += this.generateDosesForMed(db, med, person);
+    return created > 0;
+  }
+
+  createManualPrescription(personId: string, payload: ManualPrescriptionPayload): PrescriptionDto {
+    const db = this.load();
+    const rxId = this.uid();
+    const activate = !!payload.activate_immediately;
+    const todayStr = this.localDateStr(new Date());
+    const meds: MedicationDto[] = payload.medications.map((m) => {
+      const duration = m.duration_days && m.duration_days > 0 ? m.duration_days : undefined;
+      const endDate = duration ? this.localDateStr(new Date(Date.now() + duration * 86400000)) : null;
+      return {
+        id: this.uid(),
+        person_id: personId,
+        prescription_id: rxId,
+        drug_name_as_written: m.drug_name_as_written.trim(),
+        strength: (m.strength || '').trim(),
+        form: m.form || 'tablet',
+        frequency: m.frequency,
+        schedule_times: m.schedule_times,
+        food_timing: m.food_timing,
+        duration_days: duration,
+        quantity: m.quantity ?? undefined,
+        quantity_remaining: m.quantity ?? undefined,
+        dose_units_per_intake: m.dose_units_per_intake || 1,
+        source_snippets: {},
+        field_origins: { drug_name_as_written: 'user_edit', strength: 'user_edit', frequency: 'user_edit', food_timing: 'user_edit' },
+        validation_flags: [],
+        confidence: 1,
+        needs_confirmation: !activate,
+        status: activate ? 'active' : 'draft',
+        version: 1,
+        start_date: todayStr,
+        end_date: endDate,
+      };
+    });
+    const rx: PrescriptionDto = {
+      id: rxId,
+      person_id: personId,
+      source_type: 'manual',
+      doctor_name: payload.doctor_name || undefined,
+      raw_ocr_text: '',
+      extraction_provider: 'manual',
+      status: activate ? 'confirmed' : 'draft',
+      created_at: new Date().toISOString(),
+      medications: meds,
+    };
+    db.prescriptions.unshift(rx);
+    if (activate) {
+      const person = this.withMealDefaults(db.persons.find((p) => p.id === personId) || ({} as PersonDto));
+      for (const med of meds) this.generateDosesForMed(db, med, person);
+    }
+    this.audit(db, personId, 'prescription', rxId, 'manual_create');
+    this.save(db);
+    return rx;
   }
 
   listDoses(personId: string): DoseEventDto[] {
+    const db = this.load();
+    if (this.topUpDoses(db, personId)) this.save(db);
     const now = Date.now();
     const start = now - 24 * 3600 * 1000;
-    const end = now + 7 * 24 * 3600 * 1000;
-    return this.load()
+    const end = now + (this.horizonDays + 1) * 24 * 3600 * 1000;
+    return db
       .doses.filter((d) => d.person_id === personId)
       .filter((d) => {
         const ts = new Date(d.planned_at).getTime();
@@ -631,7 +721,11 @@ export class StandaloneStoreService {
         form: 'tablet',
         frequency: freq,
         schedule_times: times,
-        food_timing: /after food/i.test(line) ? 'after_food' : /before/i.test(line) ? 'before_food' : 'unspecified',
+        food_timing: /after\s*(food|meals?|breakfast|lunch|dinner)|\bp\.?c\.?\b|khana\s*ke\s*baad|jamya\s*pachhi/i.test(line)
+          ? 'after_food'
+          : /before\s*(food|meals?|breakfast|lunch|dinner)|empty\s*stomach|\ba\.?c\.?\b|khali\s*pet|jamya\s*pehla/i.test(line)
+            ? 'before_food'
+            : 'unspecified',
         quantity: 30,
         quantity_remaining: 30,
         dose_units_per_intake: 1,

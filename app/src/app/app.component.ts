@@ -1,6 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { Component, NgZone, OnInit } from '@angular/core';
+import { Component, NgZone, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { App } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import {
   IonApp,
   IonBadge,
@@ -43,6 +45,7 @@ import { TodayRoutineComponent } from './pages/today/today-routine.component';
   templateUrl: './app.component.html',
 })
 export class AppComponent implements OnInit {
+  @ViewChild(IonContent) content?: IonContent;
   readonly languages = LANGUAGES;
   token: string | null = localStorage.getItem('pillpal_token');
   user: UserDto | null = null;
@@ -51,6 +54,7 @@ export class AppComponent implements OnInit {
   activeTab: 'today' | 'prescriptions' | 'refills' | 'care' | 'history' = 'today';
   showPassword = false;
   showAddProfile = false;
+  showSettings = false;
   authMode: 'login' | 'register' = 'login';
 
   email = '';
@@ -86,6 +90,12 @@ export class AppComponent implements OnInit {
     public readonly oauth: OAuthService,
     private readonly zone: NgZone,
   ) {}
+
+  setTab(tab: AppComponent['activeTab']): void {
+    this.activeTab = tab;
+    this.showSettings = false;
+    void this.content?.scrollToTop(0);
+  }
 
   setLanguage(next: LanguageCode): void {
     this.lang = next;
@@ -123,13 +133,33 @@ export class AppComponent implements OnInit {
       }
     }
 
+    if (Capacitor.isNativePlatform()) {
+      // Every time the app comes back to the foreground, roll the alarm window forward.
+      void App.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) this.zone.run(() => void this.refreshAlarms());
+      });
+    }
+
     if (!this.token) return;
     try {
       this.user = await this.api.me(this.token);
       await this.loadProfiles();
     } catch {
       this.signOut();
+      return;
     }
+    await this.refreshAlarms();
+  }
+
+  /** Rebuilds the phone's exact dose alarms for all family profiles. */
+  async refreshAlarms(): Promise<void> {
+    if (!this.token) return;
+    try {
+      await this.api.syncAllAlarms(this.token);
+    } catch {
+      // Offline / server asleep: existing alarms on the phone stay in place
+    }
+    this.alarmDiagnostics = await this.alarms.getDiagnostics();
   }
 
   get activePerson(): PersonDto | null {
@@ -279,6 +309,7 @@ export class AppComponent implements OnInit {
       this.activePersonId = starter.id;
       await this.loadCareCircle();
     }
+    await this.refreshAlarms();
   }
 
   private async loadProfiles(): Promise<void> {

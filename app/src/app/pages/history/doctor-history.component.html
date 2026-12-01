@@ -1,7 +1,7 @@
 <div *ngIf="history" class="pp-card">
   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
     <div>
-      <h2 style="margin:0;">{{ t('doctorSummary') }} — {{ history.person_name }}</h2>
+      <h2 class="pp-section-title" style="margin:0;">{{ t('doctorSummary') }} — {{ history.person_name }}</h2>
       <small style="color:var(--pp-muted);">{{ history.disclaimer }}</small>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -16,7 +16,7 @@
     </div>
   </div>
 
-  <div class="pp-grid-3" style="margin-bottom:14px;">
+  <div class="pp-stat-grid">
     <div class="pp-card" style="margin:0;">
       <small style="color:var(--pp-muted);">{{ t('adherence30d') }}</small>
       <h2 style="margin:4px 0;color:#0a5c63;">{{ history.summary.adherence_rate_percent }}%</h2>
