@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import { buildDoseSpeech, buildSampleSpeech, LanguageCode, SPEECH_LOCALES } from '../i18n/translations';
@@ -11,7 +11,37 @@ export interface AlarmDiagnostics {
   iosCapLimit: number;
   rollingWindowLimit: number;
   scheduledCount: number;
+  /** Next reminder actually armed on this phone (ms since epoch), 0 if none. */
+  nextAt?: number;
+  /** Android: is PillPal exempt from battery optimisation? */
+  batteryUnrestricted?: boolean;
+  manufacturer?: string;
+  lastError?: string;
 }
+
+interface PillAlarmStatus {
+  count: number;
+  nextAt: number;
+  exactAllowed: boolean;
+  notificationsEnabled: boolean;
+  batteryUnrestricted: boolean;
+  lastFiredAt: number;
+  lastError?: string;
+  manufacturer?: string;
+  scheduled?: number;
+}
+
+/** Native Android exact-alarm plugin (AlarmManager.setAlarmClock) — see android/.../PillAlarmPlugin.java */
+interface PillAlarmPlugin {
+  schedule(opts: { alarms: Array<{ id: number; at: number; title: string; body: string }> }): Promise<PillAlarmStatus>;
+  scheduleTest(opts: { seconds: number }): Promise<PillAlarmStatus>;
+  cancelAll(): Promise<PillAlarmStatus>;
+  getStatus(): Promise<PillAlarmStatus>;
+  openBatterySettings(): Promise<void>;
+  openAppSettings(): Promise<void>;
+}
+
+const PillAlarm = registerPlugin<PillAlarmPlugin>('PillAlarm');
 
 @Injectable({ providedIn: 'root' })
 export class OfflineAlarmService {
@@ -42,15 +72,63 @@ export class OfflineAlarmService {
         exactStatus = 'unknown';
       }
     }
+    if (platform === 'android' && this.nativeAlarmAvailable()) {
+      try {
+        const st = await PillAlarm.getStatus();
+        return {
+          platform,
+          permissionStatus: st.notificationsEnabled ? 'granted' : 'denied',
+          exactAlarmStatus: st.exactAllowed ? 'granted' : 'denied',
+          iosCapLimit: this.iosCapLimit,
+          rollingWindowLimit: this.rollingWindowLimit,
+          scheduledCount: st.count,
+          nextAt: st.nextAt,
+          batteryUnrestricted: st.batteryUnrestricted,
+          manufacturer: st.manufacturer,
+          lastError: st.lastError || this.lastSyncError || undefined,
+        };
+      } catch {
+        // fall through to the plugin-agnostic diagnostics below
+      }
+    }
     const pending = await LocalNotifications.getPending();
+    const doseTimes = pending.notifications
+      .filter((n) => n.id >= 2000 && n.id < 3999)
+      .map((n) => (n.schedule?.at ? new Date(n.schedule.at).getTime() : 0))
+      .filter((t) => t > Date.now())
+      .sort((a, b) => a - b);
     return {
       platform,
       permissionStatus: perm.display,
       exactAlarmStatus: exactStatus,
       iosCapLimit: this.iosCapLimit,
       rollingWindowLimit: this.rollingWindowLimit,
-      scheduledCount: pending.notifications.length,
+      scheduledCount: doseTimes.length,
+      nextAt: doseTimes[0] || 0,
+      lastError: this.lastSyncError || undefined,
     };
+  }
+
+  /** Last error while rebuilding alarms (shown on the Today screen). */
+  lastSyncError: string | null = null;
+
+  private nativeAlarmAvailable(): boolean {
+    return Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('PillAlarm');
+  }
+
+  async openBatterySettings(): Promise<void> {
+    if (this.nativeAlarmAvailable()) await PillAlarm.openBatterySettings();
+  }
+
+  /** Real end-to-end test: arms a native alarm 60 s from now (lock the phone to check it rings). */
+  async scheduleTestInOneMinute(): Promise<string> {
+    if (this.nativeAlarmAvailable()) {
+      const perm = await LocalNotifications.requestPermissions();
+      if (perm.display !== 'granted') return 'Notifications are blocked for PillPal. Turn them on in phone Settings → Apps → PillPal → Notifications.';
+      await PillAlarm.scheduleTest({ seconds: 60 });
+      return 'Test reminder set for 1 minute from now. Lock your phone and wait — it should ring.';
+    }
+    return this.sendPrivacySafeTestAlarm('test');
   }
 
   async openExactAlarmSettings(): Promise<void> {
@@ -159,7 +237,46 @@ export class OfflineAlarmService {
 
     let perm = await LocalNotifications.checkPermissions();
     if (perm.display !== 'granted') perm = await LocalNotifications.requestPermissions();
-    if (perm.display !== 'granted') return 0;
+    if (perm.display !== 'granted') {
+      this.lastSyncError = 'Notifications are blocked for PillPal.';
+      return 0;
+    }
+
+    if (this.nativeAlarmAvailable()) {
+      // Android: exact AlarmManager.setAlarmClock alarms (same API as the Clock app).
+      const alarms = upcoming.map((at, idx) => ({
+        id: this.doseIdBase + idx,
+        at: at.getTime(),
+        title: 'PillPal Medicine Reminder',
+        body: `Time for your ${this.formatClock(at)} medicines.`,
+      }));
+      if (upcoming.length > 0) {
+        const last = upcoming[upcoming.length - 1];
+        alarms.push({
+          id: this.keepAliveId,
+          at: last.getTime() + 2 * 3600 * 1000,
+          title: 'PillPal',
+          body: 'Open PillPal to keep your medicine reminders running.',
+        });
+      }
+      try {
+        // Remove any reminders created by the older notification-based scheduler.
+        const pendingOld = await LocalNotifications.getPending();
+        const staleOld = pendingOld.notifications.filter((n) => n.id >= this.doseIdBase && n.id <= this.keepAliveId);
+        if (staleOld.length > 0) await LocalNotifications.cancel({ notifications: staleOld.map((n) => ({ id: n.id })) });
+      } catch {
+        /* ignore */
+      }
+      try {
+        const res = await PillAlarm.schedule({ alarms });
+        this.lastSyncError = res.lastError || null;
+        return upcoming.length;
+      } catch (err) {
+        this.lastSyncError = `Could not set alarms: ${(err as Error)?.message || err}`;
+        return 0;
+      }
+    }
+
     await this.ensureChannel();
 
     // Cancel every PillPal reminder we created before (including old repeating daily slots).

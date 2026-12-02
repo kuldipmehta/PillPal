@@ -1647,3 +1647,33 @@ textarea.pp-input {
     display: none !important;
   }
 }
+
+/* Reminder status strip (what is armed on this phone) */
+.pp-alarm-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #064e3b;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 0.88em;
+}
+
+.pp-alarm-strip.bad {
+  background: #fff1f2;
+  border-color: #fecdd3;
+  color: #881337;
+}
+
+.pp-alarm-strip > ion-icon {
+  font-size: 22px;
+  flex-shrink: 0;
+}
+
+.pp-alarm-strip-text {
+  flex: 1;
+  min-width: 0;
+}

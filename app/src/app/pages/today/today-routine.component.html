@@ -10,6 +10,30 @@
   <button type="button" class="pp-mini-btn" (click)="openExactAlarmSettings()">{{ t('enableBtn') }}</button>
 </div>
 
+<div *ngIf="!notificationsBlocked && batteryRestricted" class="pp-alert pp-alert-warn pp-alert-action">
+  <ion-icon name="warning-outline"></ion-icon>
+  <span>{{ t('batteryMsg') }}</span>
+  <button type="button" class="pp-mini-btn" (click)="fixBattery()">{{ t('allowBtn') }}</button>
+</div>
+
+<!-- What is actually armed on this phone right now -->
+<div *ngIf="isNative" class="pp-alarm-strip" [class.bad]="alarmsMissing || alarmDiagnostics.lastError">
+  <ion-icon [name]="alarmsMissing || alarmDiagnostics.lastError ? 'alert-circle-outline' : 'alarm-outline'"></ion-icon>
+  <div class="pp-alarm-strip-text">
+    <ng-container *ngIf="alarmDiagnostics.scheduledCount > 0">
+      {{ t('nextReminderPhone') }} <strong>{{ nextAlarmLabel }}</strong>
+      <span class="pp-muted-sm">· {{ alarmDiagnostics.scheduledCount }} {{ t('alarmsScheduled') }}</span>
+    </ng-container>
+    <ng-container *ngIf="alarmDiagnostics.scheduledCount === 0">
+      {{ alarmsMissing ? t('noAlarmsSet') : t('noRemindersYet') }}
+    </ng-container>
+    <div *ngIf="alarmDiagnostics.lastError" class="pp-muted-sm">{{ alarmDiagnostics.lastError }}</div>
+  </div>
+  <button type="button" class="pp-mini-btn" (click)="alarmsMissing ? resyncAlarms() : ringTest()">
+    {{ alarmsMissing ? t('setAlarmsBtn') : t('ringTestBtn') }}
+  </button>
+</div>
+
 <div class="pp-today-layout">
   <div class="pp-today-main">
     <div class="pp-page-head">

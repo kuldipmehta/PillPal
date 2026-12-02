@@ -4,6 +4,13 @@
  */
 export const EXTRA_TRANSLATIONS: Record<string, Record<string, string>> = {
   en: {
+    batteryMsg: 'Battery saver may stop PillPal reminders. Allow PillPal to run without restrictions.',
+    allowBtn: 'Allow',
+    nextReminderPhone: 'Next reminder on this phone:',
+    noAlarmsSet: 'No alarms are set on this phone — reminders will not ring.',
+    noRemindersYet: 'No reminders set yet.',
+    setAlarmsBtn: 'Set alarms',
+    ringTestBtn: 'Ring in 1 min',
     myMedsTitle: 'My medicines',
     addMedsTitle: 'Add medicines',
     addManualBtn: 'Add medicine',
@@ -84,6 +91,13 @@ export const EXTRA_TRANSLATIONS: Record<string, Record<string, string>> = {
     status_skipped: 'Skipped',
   },
   hi: {
+    batteryMsg: 'बैटरी सेवर PillPal रिमाइंडर रोक सकता है। PillPal को बिना रोक-टोक चलने दें।',
+    allowBtn: 'अनुमति दें',
+    nextReminderPhone: 'इस फोन पर अगला रिमाइंडर:',
+    noAlarmsSet: 'इस फोन पर कोई अलार्म सेट नहीं है — रिमाइंडर नहीं बजेंगे।',
+    noRemindersYet: 'अभी कोई रिमाइंडर नहीं।',
+    setAlarmsBtn: 'अलार्म सेट करें',
+    ringTestBtn: '1 मिनट में बजाएँ',
     myMedsTitle: 'मेरी दवाइयाँ',
     addMedsTitle: 'दवाइयाँ जोड़ें',
     addManualBtn: 'दवा जोड़ें',
@@ -156,6 +170,13 @@ export const EXTRA_TRANSLATIONS: Record<string, Record<string, string>> = {
     status_skipped: 'छोड़ी',
   },
   gu: {
+    batteryMsg: 'બેટરી સેવર PillPal રિમાઇન્ડર રોકી શકે છે. PillPal ને પ્રતિબંધ વગર ચાલવા દો.',
+    allowBtn: 'મંજૂરી આપો',
+    nextReminderPhone: 'આ ફોન પર આગળનું રિમાઇન્ડર:',
+    noAlarmsSet: 'આ ફોન પર કોઈ અલાર્મ સેટ નથી — રિમાઇન્ડર વાગશે નહીં.',
+    noRemindersYet: 'હજુ કોઈ રિમાઇન્ડર નથી.',
+    setAlarmsBtn: 'અલાર્મ સેટ કરો',
+    ringTestBtn: '1 મિનિટમાં વગાડો',
     myMedsTitle: 'મારી દવાઓ',
     addMedsTitle: 'દવાઓ ઉમેરો',
     addManualBtn: 'દવા ઉમેરો',

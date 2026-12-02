@@ -156,8 +156,9 @@ export class AppComponent implements OnInit {
     if (!this.token) return;
     try {
       await this.api.syncAllAlarms(this.token);
-    } catch {
+    } catch (err) {
       // Offline / server asleep: existing alarms on the phone stay in place
+      this.alarms.lastSyncError = `Could not refresh reminders (${(err as { status?: number })?.status ?? 'offline'}). Existing alarms stay set.`;
     }
     this.alarmDiagnostics = await this.alarms.getDiagnostics();
   }

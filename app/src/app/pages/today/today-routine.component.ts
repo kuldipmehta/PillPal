@@ -118,6 +118,42 @@ export class TodayRoutineComponent implements OnChanges {
     return this.isNative && this.alarmDiagnostics.permissionStatus !== 'granted';
   }
 
+  get batteryRestricted(): boolean {
+    return this.alarmDiagnostics.platform === 'android' && this.alarmDiagnostics.batteryUnrestricted === false;
+  }
+
+  get nextAlarmLabel(): string {
+    const at = this.alarmDiagnostics.nextAt;
+    if (!at) return '';
+    const d = new Date(at);
+    const today = new Date();
+    const sameDay = d.toDateString() === today.toDateString();
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).toDateString() === d.toDateString();
+    const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return sameDay ? `${this.t('todayLabel')} ${time}` : tomorrow ? `${this.t('tomorrowLabel')} ${time}` : `${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
+  }
+
+  /** Doses exist but nothing is armed on the phone — the reminder would silently not ring. */
+  get alarmsMissing(): boolean {
+    const hasFuture = this.doses.some((d) => (d.status === 'pending' || d.status === 'snoozed') && new Date(d.snoozed_until || d.planned_at).getTime() > Date.now());
+    return this.isNative && hasFuture && this.alarmDiagnostics.scheduledCount === 0;
+  }
+
+  async fixBattery(): Promise<void> {
+    await this.alarms.openBatterySettings();
+  }
+
+  async ringTest(): Promise<void> {
+    this.statusChanged.emit(await this.alarms.scheduleTestInOneMinute());
+  }
+
+  async resyncAlarms(): Promise<void> {
+    await this.api.syncAllAlarms(this.token).catch((err) => {
+      this.alarms.lastSyncError = `Could not refresh reminders: ${(err as Error)?.message || 'offline'}`;
+    });
+    this.alarmDiagnostics = await this.alarms.getDiagnostics();
+  }
+
   get exactAlarmsBlocked(): boolean {
     return this.alarmDiagnostics.platform === 'android' && this.alarmDiagnostics.exactAlarmStatus === 'denied';
   }

@@ -1,0 +1,128 @@
+package com.pillpal.familyapp;
+
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
+import androidx.core.app.NotificationManagerCompat;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONObject;
+
+/** JavaScript bridge: window.Capacitor.Plugins.PillAlarm */
+@CapacitorPlugin(name = "PillAlarm")
+public class PillAlarmPlugin extends Plugin {
+
+    @PluginMethod
+    public void schedule(PluginCall call) {
+        JSArray arr = call.getArray("alarms");
+        List<PillAlarmScheduler.Alarm> list = new ArrayList<>();
+        try {
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    list.add(
+                        new PillAlarmScheduler.Alarm(
+                            o.getInt("id"),
+                            o.getLong("at"),
+                            o.optString("title", "PillPal Medicine Reminder"),
+                            o.optString("body", "Time for your medicines.")
+                        )
+                    );
+                }
+            }
+        } catch (Exception e) {
+            call.reject("Invalid alarms: " + e.getMessage());
+            return;
+        }
+        int armed = PillAlarmScheduler.replaceAll(getContext(), list);
+        JSObject ret = status(getContext());
+        ret.put("scheduled", armed);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void scheduleTest(PluginCall call) {
+        int seconds = call.getInt("seconds", 60);
+        PillAlarmScheduler.armTest(getContext(), System.currentTimeMillis() + seconds * 1000L);
+        call.resolve(status(getContext()));
+    }
+
+    @PluginMethod
+    public void cancelAll(PluginCall call) {
+        PillAlarmScheduler.replaceAll(getContext(), new ArrayList<>());
+        call.resolve(status(getContext()));
+    }
+
+    @PluginMethod
+    public void getStatus(PluginCall call) {
+        call.resolve(status(getContext()));
+    }
+
+    @PluginMethod
+    public void openBatterySettings(PluginCall call) {
+        Context ctx = getContext();
+        Intent i;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.getPackageName()));
+        } else {
+            i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
+        }
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            ctx.startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
+            details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(details);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Context ctx = getContext();
+        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ctx.startActivity(i);
+        call.resolve();
+    }
+
+    static JSObject status(Context ctx) {
+        JSObject ret = new JSObject();
+        List<PillAlarmScheduler.Alarm> alarms = PillAlarmScheduler.load(ctx);
+        long next = 0;
+        long now = System.currentTimeMillis();
+        int count = 0;
+        for (PillAlarmScheduler.Alarm a : alarms) {
+            if (a.at <= now) continue;
+            count++;
+            if (next == 0 || a.at < next) next = a.at;
+        }
+        ret.put("count", count);
+        ret.put("nextAt", next);
+        ret.put("exactAllowed", PillAlarmScheduler.canScheduleExact(ctx));
+        ret.put("notificationsEnabled", NotificationManagerCompat.from(ctx).areNotificationsEnabled());
+        boolean batteryUnrestricted = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            batteryUnrestricted = pm != null && pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
+        }
+        ret.put("batteryUnrestricted", batteryUnrestricted);
+        ret.put("lastFiredAt", PillAlarmScheduler.getLastFired(ctx));
+        String err = PillAlarmScheduler.getLastError(ctx);
+        if (err != null) ret.put("lastError", err);
+        ret.put("manufacturer", Build.MANUFACTURER);
+        ret.put("sdk", Build.VERSION.SDK_INT);
+        return ret;
+    }
+}

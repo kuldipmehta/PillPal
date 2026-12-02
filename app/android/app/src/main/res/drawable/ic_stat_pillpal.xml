@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome status-bar icon for PillPal reminders (capsule). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4.22,19.78a5.5,5.5 0,0 1,0 -7.78l7.78,-7.78a5.5,5.5 0,0 1,7.78 7.78l-7.78,7.78a5.5,5.5 0,0 1,-7.78 0zM8.46,9.76l-2.83,2.83a3.5,3.5 0,0 0,4.95 4.95l2.83,-2.83z" />
+</vector>
