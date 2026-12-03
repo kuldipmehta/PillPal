@@ -254,7 +254,7 @@ public static class PillPalEndpoints
                 return Error("Please enter a valid email address.", 400);
 
             if (!emailSender.IsConfigured)
-                return Error("Email sending is not configured on the server yet. Add PillPal__BrevoApiKey, PillPal__ResendApiKey, or Gmail SMTP credentials in Railway Variables.", 503);
+                return Error("Email sending is not configured on the server yet. Add PillPal__EmailWebhookUrl (free Google Apps Script), PillPal__BrevoApiKey, or Gmail SMTP credentials in Railway Variables.", 503);
 
             var genericMsg = $"If an account exists for {email}, a password reset link has been sent. Please check your inbox (and spam folder).";
             var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);

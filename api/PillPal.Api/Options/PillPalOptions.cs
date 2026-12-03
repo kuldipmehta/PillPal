@@ -20,6 +20,8 @@ public sealed class PillPalOptions
     public string AppleClientSecret { get; set; } = string.Empty;
     public string AllowedOrigins { get; set; } = string.Empty;
     public string FrontendBaseUrl { get; set; } = "https://web-production-5430aa28.up.railway.app";
+    public string EmailWebhookUrl { get; set; } = string.Empty;
+    public string EmailWebhookSecret { get; set; } = string.Empty;
     public string ResendApiKey { get; set; } = string.Empty;
     public string BrevoApiKey { get; set; } = string.Empty;
     public string EmailFromAddress { get; set; } = "PillPal <onboarding@resend.dev>";

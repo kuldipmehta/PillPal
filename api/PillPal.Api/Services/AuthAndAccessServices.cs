@@ -392,7 +392,8 @@ public sealed class PasswordResetEmailSender : IPasswordResetEmailSender
     }
 
     public bool IsConfigured =>
-        !string.IsNullOrWhiteSpace(_options.BrevoApiKey)
+        !string.IsNullOrWhiteSpace(_options.EmailWebhookUrl)
+        || !string.IsNullOrWhiteSpace(_options.BrevoApiKey)
         || !string.IsNullOrWhiteSpace(_options.ResendApiKey)
         || !string.IsNullOrWhiteSpace(_options.SmtpHost);
 
@@ -414,6 +415,34 @@ public sealed class PasswordResetEmailSender : IPasswordResetEmailSender
             $"<p style=\"font-size:13px;color:#586975;\">Or copy and paste this link:<br/><a href=\"{encodedUrl}\">{encodedUrl}</a></p>" +
             $"<p style=\"font-size:12px;color:#586975;\">If you did not request this reset, you can safely ignore this email.</p>" +
             $"</div>";
+
+        if (!string.IsNullOrWhiteSpace(_options.EmailWebhookUrl))
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, _options.EmailWebhookUrl.Trim());
+            var payload = new
+            {
+                secret = _options.EmailWebhookSecret ?? string.Empty,
+                to = toEmail,
+                subject,
+                text = textBody,
+                html = htmlBody,
+            };
+            req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            using var resp = await _http.SendAsync(req, ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                var errBody = await resp.Content.ReadAsStringAsync(ct);
+                _logger.LogWarning("Email webhook failed ({Status}): {Body}", (int)resp.StatusCode, errBody);
+                return false;
+            }
+            var okBody = await resp.Content.ReadAsStringAsync(ct);
+            if (okBody.Contains("\"ok\":false", StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.LogWarning("Email webhook rejected payload: {Body}", okBody);
+                return false;
+            }
+            return true;
+        }
 
         if (!string.IsNullOrWhiteSpace(_options.BrevoApiKey))
         {
