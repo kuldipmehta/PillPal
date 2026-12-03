@@ -19,4 +19,12 @@ public sealed class PillPalOptions
     public string AppleClientId { get; set; } = string.Empty;
     public string AppleClientSecret { get; set; } = string.Empty;
     public string AllowedOrigins { get; set; } = string.Empty;
+    public string FrontendBaseUrl { get; set; } = "https://web-production-5430aa28.up.railway.app";
+    public string ResendApiKey { get; set; } = string.Empty;
+    public string EmailFromAddress { get; set; } = "PillPal <onboarding@resend.dev>";
+    public string SmtpHost { get; set; } = string.Empty;
+    public int SmtpPort { get; set; } = 587;
+    public string SmtpUsername { get; set; } = string.Empty;
+    public string SmtpPassword { get; set; } = string.Empty;
+    public bool SmtpUseSsl { get; set; } = true;
 }

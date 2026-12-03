@@ -27,6 +27,18 @@ public sealed class ExternalLogin
     public User? User { get; set; }
 }
 
+public sealed class PasswordResetToken
+{
+    [Key] public string Id { get; set; } = Guid.NewGuid().ToString();
+    [Required] public string UserId { get; set; } = string.Empty;
+    [Required] public string TokenHash { get; set; } = string.Empty;
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? UsedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public User? User { get; set; }
+}
+
 public sealed class Person
 {
     [Key] public string Id { get; set; } = Guid.NewGuid().ToString();

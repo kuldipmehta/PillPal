@@ -262,11 +262,32 @@ export class PillPalApiService {
     );
   }
 
-  forgotPassword(email: string) {
+  forgotPassword(email: string, appBaseUrl?: string) {
     return this.dispatch(
       null,
       () => ({ message: 'Offline mode active: password reset applies only when connected to a PillPal server.' }),
-      () => firstValueFrom(this.http.post<{ message: string }>(this.cfg.endpoint('/api/v1/auth/forgot-password'), { email })),
+      () =>
+        firstValueFrom(
+          this.http.post<{ message: string }>(this.cfg.endpoint('/api/v1/auth/forgot-password'), {
+            email,
+            app_base_url: appBaseUrl ?? null,
+          }),
+        ),
+    );
+  }
+
+  resetPassword(token: string, newPassword: string, confirmPassword: string) {
+    return this.dispatch(
+      null,
+      () => ({ message: 'Offline mode active: password reset applies only when connected to a PillPal server.' }),
+      () =>
+        firstValueFrom(
+          this.http.post<{ message: string }>(this.cfg.endpoint('/api/v1/auth/reset-password'), {
+            token,
+            new_password: newPassword,
+            confirm_password: confirmPassword,
+          }),
+        ),
     );
   }
 

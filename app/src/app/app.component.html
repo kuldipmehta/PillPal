@@ -76,70 +76,135 @@
           </div>
 
           <div class="pp-auth-card">
-            <h2 class="pp-auth-title">{{ t('welcome') }}</h2>
+            <h2 class="pp-auth-title">
+              {{ authMode === 'forgot' ? t('forgotTitle') : authMode === 'reset' ? t('resetTitle') : t('welcome') }}
+            </h2>
 
             <div *ngIf="errorMsg" class="pp-alert pp-alert-error">{{ errorMsg }}</div>
             <div *ngIf="statusMsg" class="pp-alert pp-alert-ok">{{ statusMsg }}</div>
 
-            <button type="button" class="pp-sso-btn" (click)="loginWithGoogle()">
-              <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-              </svg>
-              <span>{{ t('ssoGoogle') }}</span>
-            </button>
-
-            <div class="pp-divider">{{ t('orEmail') }}</div>
-
-            <form (ngSubmit)="submitEmailAuth()" class="pp-stack-sm">
-              <label *ngIf="authMode === 'register'" class="pp-field">
-                <span class="pp-label">Full name</span>
-                <input class="pp-input" [(ngModel)]="fullName" name="fullName" placeholder="Asha Devi" required />
-              </label>
-
+            <!-- Standard Forgot Password Form -->
+            <form *ngIf="authMode === 'forgot'" (ngSubmit)="submitForgotPassword()" class="pp-stack-sm">
+              <p class="pp-muted-sm" style="margin-bottom:4px;line-height:1.45;">{{ t('forgotSub') }}</p>
               <label class="pp-field">
-                <span class="pp-label">Email</span>
-                <input class="pp-input" [(ngModel)]="email" name="email" type="email" placeholder="you@example.com" required />
+                <span class="pp-label">Email / Gmail</span>
+                <input class="pp-input" [(ngModel)]="email" name="forgotEmail" type="email" placeholder="you@gmail.com" required />
               </label>
+              <button type="submit" class="pp-primary-btn" [disabled]="submittingAuth">
+                {{ submittingAuth ? 'Sending...' : t('sendResetLink') }}
+              </button>
+              <div class="pp-auth-switch">
+                <a href="javascript:void(0)" (click)="backToSignIn()">{{ t('backToSignIn') }}</a>
+              </div>
+            </form>
 
+            <!-- Create New Password + Confirm Password Form (from emailed ?reset_token=... link) -->
+            <form *ngIf="authMode === 'reset'" (ngSubmit)="submitResetPassword()" class="pp-stack-sm">
+              <p class="pp-muted-sm" style="margin-bottom:4px;line-height:1.45;">{{ t('resetSub') }}</p>
               <div class="pp-field">
-                <div class="pp-label-row">
-                  <span class="pp-label">Password</span>
-                  <a href="javascript:void(0)" (click)="forgotPassword()" class="pp-link-inline">{{ t('forgotPwd') }}</a>
-                </div>
+                <span class="pp-label">{{ t('newPassword') }}</span>
                 <div class="pp-pw-wrap">
                   <input
                     class="pp-input"
                     [(ngModel)]="password"
-                    name="password"
+                    name="newPassword"
                     [type]="showPassword ? 'text' : 'password'"
-                    placeholder="••••••••"
+                    placeholder="At least 8 characters"
                     required
                   />
-                  <button
-                    type="button"
-                    class="pp-pw-eye"
-                    (click)="showPassword = !showPassword"
-                    aria-label="Toggle password"
-                  >
+                  <button type="button" class="pp-pw-eye" (click)="showPassword = !showPassword" aria-label="Toggle password">
                     <ion-icon [name]="showPassword ? 'eye-off-outline' : 'eye-outline'"></ion-icon>
                   </button>
                 </div>
               </div>
 
-              <button type="submit" class="pp-primary-btn">
-                {{ authMode === 'register' ? t('createAccount') : t('signIn') }}
+              <div class="pp-field">
+                <span class="pp-label">{{ t('confirmPassword') }}</span>
+                <div class="pp-pw-wrap">
+                  <input
+                    class="pp-input"
+                    [(ngModel)]="confirmPassword"
+                    name="confirmPassword"
+                    [type]="showConfirmPassword ? 'text' : 'password'"
+                    placeholder="Re-enter new password"
+                    required
+                  />
+                  <button type="button" class="pp-pw-eye" (click)="showConfirmPassword = !showConfirmPassword" aria-label="Toggle confirm password">
+                    <ion-icon [name]="showConfirmPassword ? 'eye-off-outline' : 'eye-outline'"></ion-icon>
+                  </button>
+                </div>
+              </div>
+
+              <button type="submit" class="pp-primary-btn" [disabled]="submittingAuth">
+                {{ submittingAuth ? 'Saving...' : t('saveNewPassword') }}
               </button>
+              <div class="pp-auth-switch">
+                <a href="javascript:void(0)" (click)="backToSignIn()">{{ t('backToSignIn') }}</a>
+              </div>
             </form>
 
-            <div class="pp-auth-switch">
-              {{ authMode === 'login' ? 'New family?' : 'Already registered?' }}
-              <a href="javascript:void(0)" (click)="authMode = authMode === 'login' ? 'register' : 'login'">
-                {{ authMode === 'login' ? t('createAccount') : t('signIn') }}
-              </a>
-            </div>
+            <!-- Standard Sign In / Create Account -->
+            <ng-container *ngIf="authMode === 'login' || authMode === 'register'">
+              <button type="button" class="pp-sso-btn" (click)="loginWithGoogle()">
+                <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                  <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                </svg>
+                <span>{{ t('ssoGoogle') }}</span>
+              </button>
+
+              <div class="pp-divider">{{ t('orEmail') }}</div>
+
+              <form (ngSubmit)="submitEmailAuth()" class="pp-stack-sm">
+                <label *ngIf="authMode === 'register'" class="pp-field">
+                  <span class="pp-label">Full name</span>
+                  <input class="pp-input" [(ngModel)]="fullName" name="fullName" placeholder="Asha Devi" required />
+                </label>
+
+                <label class="pp-field">
+                  <span class="pp-label">Email</span>
+                  <input class="pp-input" [(ngModel)]="email" name="email" type="email" placeholder="you@example.com" required />
+                </label>
+
+                <div class="pp-field">
+                  <div class="pp-label-row">
+                    <span class="pp-label">Password</span>
+                    <a href="javascript:void(0)" (click)="openForgotPassword()" class="pp-link-inline">{{ t('forgotPwd') }}</a>
+                  </div>
+                  <div class="pp-pw-wrap">
+                    <input
+                      class="pp-input"
+                      [(ngModel)]="password"
+                      name="password"
+                      [type]="showPassword ? 'text' : 'password'"
+                      placeholder="••••••••"
+                      required
+                    />
+                    <button
+                      type="button"
+                      class="pp-pw-eye"
+                      (click)="showPassword = !showPassword"
+                      aria-label="Toggle password"
+                    >
+                      <ion-icon [name]="showPassword ? 'eye-off-outline' : 'eye-outline'"></ion-icon>
+                    </button>
+                  </div>
+                </div>
+
+                <button type="submit" class="pp-primary-btn">
+                  {{ authMode === 'register' ? t('createAccount') : t('signIn') }}
+                </button>
+              </form>
+
+              <div class="pp-auth-switch">
+                {{ authMode === 'login' ? 'New family?' : 'Already registered?' }}
+                <a href="javascript:void(0)" (click)="authMode = authMode === 'login' ? 'register' : 'login'">
+                  {{ authMode === 'login' ? t('createAccount') : t('signIn') }}
+                </a>
+              </div>
+            </ng-container>
           </div>
 
           <div class="pp-login-footer">

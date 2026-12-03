@@ -68,6 +68,7 @@ builder.Services.AddSingleton<AuthTokenService>();
 builder.Services.AddSingleton<PrivateBlobStorageService>();
 builder.Services.AddHttpClient<ExternalSsoService>();
 builder.Services.AddHttpClient<ExtractionClient>();
+builder.Services.AddHttpClient<IPasswordResetEmailSender, PasswordResetEmailSender>();
 builder.Services.AddScoped<CareAccessService>();
 builder.Services.AddScoped<DoseSchedulerService>();
 builder.Services.AddHostedService<DoseSchedulerHostedService>();
@@ -142,7 +143,17 @@ static void EnsurePersonMealColumns(PillPalDbContext db)
             "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"LunchTime\" text NOT NULL DEFAULT '13:00';",
             "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"DinnerTime\" text NOT NULL DEFAULT '20:00';",
             "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"BeforeFoodOffsetMinutes\" integer NOT NULL DEFAULT 30;",
-            "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"AfterFoodOffsetMinutes\" integer NOT NULL DEFAULT 30;"
+            "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"AfterFoodOffsetMinutes\" integer NOT NULL DEFAULT 30;",
+            """
+            CREATE TABLE IF NOT EXISTS "PasswordResetTokens" (
+                "Id" text PRIMARY KEY,
+                "UserId" text NOT NULL REFERENCES "Users"("Id") ON DELETE CASCADE,
+                "TokenHash" text NOT NULL UNIQUE,
+                "ExpiresAt" timestamp with time zone NOT NULL,
+                "UsedAt" timestamp with time zone NULL,
+                "CreatedAt" timestamp with time zone NOT NULL
+            );
+            """
         };
         foreach (var sql in pgStatements)
             db.Database.ExecuteSqlRaw(sql);
@@ -172,6 +183,20 @@ static void EnsurePersonMealColumns(PillPalDbContext db)
         using var alterCmd = conn.CreateCommand();
         alterCmd.CommandText = sql;
         alterCmd.ExecuteNonQuery();
+    }
+    using (var resetTableCmd = conn.CreateCommand())
+    {
+        resetTableCmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS "PasswordResetTokens" (
+                "Id" TEXT PRIMARY KEY,
+                "UserId" TEXT NOT NULL REFERENCES "Users"("Id") ON DELETE CASCADE,
+                "TokenHash" TEXT NOT NULL UNIQUE,
+                "ExpiresAt" TEXT NOT NULL,
+                "UsedAt" TEXT NULL,
+                "CreatedAt" TEXT NOT NULL
+            );
+            """;
+        resetTableCmd.ExecuteNonQuery();
     }
 }
 

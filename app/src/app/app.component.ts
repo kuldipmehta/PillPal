@@ -56,13 +56,17 @@ export class AppComponent implements OnInit {
   seniorMode = false;
   activeTab: 'today' | 'prescriptions' | 'refills' | 'care' | 'history' = 'today';
   showPassword = false;
+  showConfirmPassword = false;
   showAddProfile = false;
   showSettings = false;
   showInviteForm = false;
-  authMode: 'login' | 'register' = 'login';
+  submittingAuth = false;
+  authMode: 'login' | 'register' | 'forgot' | 'reset' = 'login';
 
   email = '';
   password = '';
+  confirmPassword = '';
+  resetToken = '';
   fullName = '';
 
   persons: PersonDto[] = [];
@@ -130,6 +134,18 @@ export class AppComponent implements OnInit {
     }
 
     if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const resetParam = (urlParams.get('reset_token') || '').trim();
+      if (resetParam) {
+        this.signOut();
+        this.resetToken = resetParam;
+        this.authMode = 'reset';
+        this.errorMsg = null;
+        this.statusMsg = null;
+        window.history.replaceState({}, document.title, window.location.pathname);
+        return;
+      }
+
       const combined = `${window.location.search}${window.location.hash}`;
       if (combined.includes('code=') || combined.includes('id_token=') || combined.includes('error=')) {
         await this.handleGoogleCallbackUrl(window.location.href);
@@ -317,11 +333,64 @@ export class AppComponent implements OnInit {
     }
   }
 
-  async forgotPassword(): Promise<void> {
-    const target = this.email.trim() || window.prompt('Enter your account email for password reset:') || '';
-    if (!target) return;
-    const res = await this.api.forgotPassword(target);
-    this.statusMsg = res.message;
+  openForgotPassword(): void {
+    this.errorMsg = null;
+    this.statusMsg = null;
+    this.authMode = 'forgot';
+  }
+
+  backToSignIn(): void {
+    this.errorMsg = null;
+    this.password = '';
+    this.confirmPassword = '';
+    this.resetToken = '';
+    this.authMode = 'login';
+  }
+
+  async submitForgotPassword(): Promise<void> {
+    const target = this.email.trim();
+    if (!target || !target.includes('@')) {
+      this.errorMsg = 'Please enter a valid email address.';
+      return;
+    }
+    this.errorMsg = null;
+    this.statusMsg = null;
+    this.submittingAuth = true;
+    try {
+      const origin = typeof window !== 'undefined' && window.location.protocol.startsWith('http') ? window.location.origin : undefined;
+      const res = await this.api.forgotPassword(target, origin);
+      this.statusMsg = res.message;
+    } catch (err: unknown) {
+      this.errorMsg = (err as { error?: { detail?: string } })?.error?.detail || 'Could not send reset link.';
+    } finally {
+      this.submittingAuth = false;
+    }
+  }
+
+  async submitResetPassword(): Promise<void> {
+    this.errorMsg = null;
+    this.statusMsg = null;
+    if (!this.password || this.password.length < 8) {
+      this.errorMsg = this.t('errPasswordShort');
+      return;
+    }
+    if (this.password !== this.confirmPassword) {
+      this.errorMsg = this.t('errPasswordMatch');
+      return;
+    }
+    this.submittingAuth = true;
+    try {
+      const res = await this.api.resetPassword(this.resetToken, this.password, this.confirmPassword);
+      this.password = '';
+      this.confirmPassword = '';
+      this.resetToken = '';
+      this.authMode = 'login';
+      this.statusMsg = res.message;
+    } catch (err: unknown) {
+      this.errorMsg = (err as { error?: { detail?: string } })?.error?.detail || 'Could not reset password.';
+    } finally {
+      this.submittingAuth = false;
+    }
   }
 
   private async finishAuth(token: string, user: UserDto): Promise<void> {

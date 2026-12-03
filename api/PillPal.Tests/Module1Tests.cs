@@ -3,6 +3,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using PillPal.Api.Services;
 using Xunit;
 
 namespace PillPal.Tests;
@@ -112,5 +115,82 @@ public sealed class Module1Tests : IClassFixture<WebApplicationFactory<Program>>
         // Audit logs recorded
         var logs = await pClient.GetFromJsonAsync<JsonElement[]>($"/api/v1/persons/{personId}/audit-logs");
         Assert.NotEmpty(logs!);
+    }
+
+    [Fact]
+    public async Task PasswordReset_EmailLinkCreatesSingleUseTokenAndUpdatesPassword()
+    {
+        var capture = new CapturingResetEmailSender();
+        var customFactory = _factory.WithWebHostBuilder(b => b.ConfigureServices(services =>
+        {
+            services.RemoveAll<IPasswordResetEmailSender>();
+            services.AddSingleton<IPasswordResetEmailSender>(capture);
+        }));
+        var client = customFactory.CreateClient();
+
+        var email = $"reset_{Guid.NewGuid():N}@gmail.com";
+        var registerResp = await client.PostAsJsonAsync("/api/v1/auth/register", new
+        {
+            email,
+            full_name = "Ramesh Patel",
+            password = "OldPassword123"
+        });
+        registerResp.EnsureSuccessStatusCode();
+
+        // Request reset link -> email sender captures reset URL with single-use token
+        var forgotResp = await client.PostAsJsonAsync("/api/v1/auth/forgot-password", new
+        {
+            email,
+            app_base_url = "https://web-production-5430aa28.up.railway.app"
+        });
+        forgotResp.EnsureSuccessStatusCode();
+        Assert.NotNull(capture.LastResetUrl);
+        Assert.Contains("reset_token=", capture.LastResetUrl);
+        var token = Uri.UnescapeDataString(capture.LastResetUrl!.Split("reset_token=", 2)[1]);
+
+        // Mismatched confirm_password is rejected cleanly
+        var mismatchResp = await client.PostAsJsonAsync("/api/v1/auth/reset-password", new
+        {
+            token,
+            new_password = "NewPassword999",
+            confirm_password = "DifferentPassword"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, mismatchResp.StatusCode);
+
+        // Matching password resets cleanly
+        var resetResp = await client.PostAsJsonAsync("/api/v1/auth/reset-password", new
+        {
+            token,
+            new_password = "NewPassword999",
+            confirm_password = "NewPassword999"
+        });
+        resetResp.EnsureSuccessStatusCode();
+
+        // Reusing the same reset link token is blocked
+        var reuseResp = await client.PostAsJsonAsync("/api/v1/auth/reset-password", new
+        {
+            token,
+            new_password = "AnotherPassword1",
+            confirm_password = "AnotherPassword1"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, reuseResp.StatusCode);
+
+        // Old password rejected, new password succeeds
+        var oldLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "OldPassword123" });
+        Assert.Equal(HttpStatusCode.Unauthorized, oldLogin.StatusCode);
+
+        var newLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "NewPassword999" });
+        newLogin.EnsureSuccessStatusCode();
+    }
+
+    private sealed class CapturingResetEmailSender : IPasswordResetEmailSender
+    {
+        public string? LastResetUrl { get; private set; }
+
+        public Task<bool> SendResetLinkAsync(string toEmail, string fullName, string resetUrl, CancellationToken ct = default)
+        {
+            LastResetUrl = resetUrl;
+            return Task.FromResult(true);
+        }
     }
 }

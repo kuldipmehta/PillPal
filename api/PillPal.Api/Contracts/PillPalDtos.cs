@@ -26,7 +26,9 @@ public sealed record SsoLoginRequest(
     string? RedirectUri = null,
     string? ClientId = null);
 
-public sealed record ForgotPasswordRequest(string Email);
+public sealed record ForgotPasswordRequest(string Email, string? AppBaseUrl = null);
+
+public sealed record ResetPasswordRequest(string Token, string NewPassword, string ConfirmPassword);
 
 public sealed record UserDto(
     string Id,

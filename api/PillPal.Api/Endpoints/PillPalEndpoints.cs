@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.StaticFiles;
@@ -26,6 +27,36 @@ public static class PillPalEndpoints
 
     private static string CsvCell(string? value) =>
         $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";
+
+    private static string HashResetToken(string rawToken) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken))).ToLowerInvariant();
+
+    private static string ResolveSafeFrontendBaseUrl(string? requested, PillPalOptions opts)
+    {
+        var fallback = string.IsNullOrWhiteSpace(opts.FrontendBaseUrl)
+            ? "https://web-production-5430aa28.up.railway.app"
+            : opts.FrontendBaseUrl.Trim().TrimEnd('/');
+
+        if (string.IsNullOrWhiteSpace(requested) || !Uri.TryCreate(requested.Trim(), UriKind.Absolute, out var uri))
+            return fallback;
+
+        if (uri.Scheme is not ("http" or "https"))
+            return fallback;
+
+        var origin = $"{uri.Scheme}://{uri.Authority}";
+        if (uri.IsLoopback)
+            return origin;
+
+        if (Uri.TryCreate(fallback, UriKind.Absolute, out var fbUri) && string.Equals(uri.Authority, fbUri.Authority, StringComparison.OrdinalIgnoreCase))
+            return origin;
+
+        var allowed = (opts.AllowedOrigins ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (allowed.Any(a => a != "*" && string.Equals(a.TrimEnd('/'), origin, StringComparison.OrdinalIgnoreCase)))
+            return origin;
+
+        return fallback;
+    }
 
     private static UserDto ToUserDto(User u) =>
         new(u.Id, u.Email, u.FullName, u.AuthProvider, u.PreferredLanguage, u.Timezone);
@@ -211,8 +242,74 @@ public static class PillPalEndpoints
             return Results.Ok(new TokenResponse(tokens.CreateAccessToken(user.Id), "bearer", ToUserDto(user)));
         });
 
-        api.MapPost("/auth/forgot-password", (ForgotPasswordRequest req) =>
-            Results.Ok(new { message = $"If {req.Email.Trim()} is registered, password reset instructions have been queued." }));
+        api.MapPost("/auth/forgot-password", async (
+            ForgotPasswordRequest req,
+            PillPalDbContext db,
+            IOptions<PillPalOptions> opts,
+            IPasswordResetEmailSender emailSender,
+            CancellationToken ct) =>
+        {
+            var email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
+                return Error("Please enter a valid email address.", 400);
+
+            var genericMsg = $"If an account exists for {email}, a password reset link has been sent. Please check your inbox (and spam folder).";
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+            if (user is null)
+                return Results.Ok(new { message = genericMsg });
+
+            var existingUnused = await db.PasswordResetTokens
+                .Where(t => t.UserId == user.Id && t.UsedAt == null)
+                .ToListAsync(ct);
+            var now = DateTimeOffset.UtcNow;
+            foreach (var old in existingUnused)
+                old.UsedAt = now;
+
+            var rawToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+                .Replace('+', '-').Replace('/', '_').TrimEnd('=');
+            var tokenHash = HashResetToken(rawToken);
+            db.PasswordResetTokens.Add(new PasswordResetToken
+            {
+                UserId = user.Id,
+                TokenHash = tokenHash,
+                ExpiresAt = now.AddMinutes(30),
+                CreatedAt = now,
+            });
+            CareAccessService.RecordAudit(db, null, user.Id, "user", user.Id, "request_password_reset", new { email });
+            await db.SaveChangesAsync(ct);
+
+            var baseUrl = ResolveSafeFrontendBaseUrl(req.AppBaseUrl, opts.Value);
+            var resetUrl = $"{baseUrl}/?reset_token={Uri.EscapeDataString(rawToken)}";
+            await emailSender.SendResetLinkAsync(user.Email, user.FullName, resetUrl, ct);
+
+            return Results.Ok(new { message = genericMsg });
+        });
+
+        api.MapPost("/auth/reset-password", async (ResetPasswordRequest req, PillPalDbContext db, CancellationToken ct) =>
+        {
+            var rawToken = (req.Token ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(rawToken))
+                return Error("Reset link token is missing or invalid.", 400);
+            if (string.IsNullOrEmpty(req.NewPassword) || req.NewPassword.Length < 8)
+                return Error("New password must be at least 8 characters.", 400);
+            if (!string.Equals(req.NewPassword, req.ConfirmPassword, StringComparison.Ordinal))
+                return Error("New password and confirm password do not match.", 400);
+
+            var tokenHash = HashResetToken(rawToken);
+            var now = DateTimeOffset.UtcNow;
+            var record = await db.PasswordResetTokens
+                .Include(t => t.User)
+                .FirstOrDefaultAsync(t => t.TokenHash == tokenHash, ct);
+            if (record?.User is null || record.UsedAt is not null || record.ExpiresAt <= now)
+                return Error("This password reset link has expired or already been used. Please request a new one.", 400);
+
+            record.User.HashedPassword = AuthTokenService.HashPassword(req.NewPassword);
+            record.UsedAt = now;
+            CareAccessService.RecordAudit(db, null, record.User.Id, "user", record.User.Id, "reset_password");
+            await db.SaveChangesAsync(ct);
+
+            return Results.Ok(new { message = "Password updated successfully. You can now sign in with your new password." });
+        });
 
         api.MapGet("/auth/me", async (ClaimsPrincipal principal, PillPalDbContext db, CancellationToken ct) =>
         {

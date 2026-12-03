@@ -1,9 +1,13 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Mail;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using PillPal.Api.Data;
@@ -362,5 +366,102 @@ public sealed class CareAccessService
             Action = action,
             ChangesJson = JsonSerializer.Serialize(changes ?? new { })
         });
+    }
+}
+
+public interface IPasswordResetEmailSender
+{
+    Task<bool> SendResetLinkAsync(string toEmail, string fullName, string resetUrl, CancellationToken ct = default);
+}
+
+public sealed class PasswordResetEmailSender : IPasswordResetEmailSender
+{
+    private readonly PillPalOptions _options;
+    private readonly HttpClient _http;
+    private readonly ILogger<PasswordResetEmailSender> _logger;
+
+    public PasswordResetEmailSender(
+        IOptions<PillPalOptions> options,
+        HttpClient http,
+        ILogger<PasswordResetEmailSender> logger)
+    {
+        _options = options.Value;
+        _http = http;
+        _logger = logger;
+    }
+
+    public async Task<bool> SendResetLinkAsync(string toEmail, string fullName, string resetUrl, CancellationToken ct = default)
+    {
+        var recipientName = string.IsNullOrWhiteSpace(fullName) ? "there" : WebUtility.HtmlEncode(fullName.Trim());
+        var encodedUrl = WebUtility.HtmlEncode(resetUrl);
+        var subject = "Reset your PillPal password";
+        var textBody =
+            $"Hi {fullName},\n\nWe received a request to reset your PillPal password.\n" +
+            $"Open this link within 30 minutes to set a new password:\n{resetUrl}\n\n" +
+            "If you did not request this, you can safely ignore this email.";
+        var htmlBody =
+            $"<div style=\"font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#0f1f24;\">" +
+            $"<h2 style=\"color:#0c625b;margin-top:0;\">Reset your PillPal password</h2>" +
+            $"<p>Hi {recipientName},</p>" +
+            $"<p>We received a request to reset your PillPal password. Click the button below within <strong>30 minutes</strong> to create a new password:</p>" +
+            $"<p style=\"margin:24px 0;\"><a href=\"{encodedUrl}\" style=\"background:#0c625b;color:#ffffff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:700;display:inline-block;\">Create New Password</a></p>" +
+            $"<p style=\"font-size:13px;color:#586975;\">Or copy and paste this link:<br/><a href=\"{encodedUrl}\">{encodedUrl}</a></p>" +
+            $"<p style=\"font-size:12px;color:#586975;\">If you did not request this reset, you can safely ignore this email.</p>" +
+            $"</div>";
+
+        if (!string.IsNullOrWhiteSpace(_options.ResendApiKey))
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.resend.com/emails");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ResendApiKey.Trim());
+            var payload = new
+            {
+                from = string.IsNullOrWhiteSpace(_options.EmailFromAddress) ? "PillPal <onboarding@resend.dev>" : _options.EmailFromAddress.Trim(),
+                to = new[] { toEmail },
+                subject,
+                html = htmlBody,
+                text = textBody,
+            };
+            req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            using var resp = await _http.SendAsync(req, ct);
+            if (resp.IsSuccessStatusCode) return true;
+            var errBody = await resp.Content.ReadAsStringAsync(ct);
+            _logger.LogWarning("Resend password reset email failed ({Status}): {Body}", (int)resp.StatusCode, errBody);
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_options.SmtpHost))
+        {
+            var fromAddr = ExtractEmailAddress(_options.EmailFromAddress, _options.SmtpUsername);
+            using var message = new MailMessage(fromAddr, toEmail, subject, htmlBody) { IsBodyHtml = true };
+            using var smtp = new SmtpClient(_options.SmtpHost.Trim(), _options.SmtpPort)
+            {
+                EnableSsl = _options.SmtpUseSsl,
+                DeliveryMethod = SmtpDeliveryMethod.Network,
+            };
+            if (!string.IsNullOrWhiteSpace(_options.SmtpUsername))
+            {
+                smtp.UseDefaultCredentials = false;
+                smtp.Credentials = new NetworkCredential(_options.SmtpUsername.Trim(), _options.SmtpPassword);
+            }
+            await smtp.SendMailAsync(message, ct);
+            return true;
+        }
+
+        _logger.LogInformation("No ResendApiKey or SmtpHost configured. Password reset link for {Email}: {Url}", toEmail, resetUrl);
+        return false;
+    }
+
+    private static string ExtractEmailAddress(string? configuredFrom, string? fallback)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredFrom))
+        {
+            var start = configuredFrom.IndexOf('<');
+            var end = configuredFrom.IndexOf('>');
+            if (start >= 0 && end > start)
+                return configuredFrom[(start + 1)..end].Trim();
+            if (configuredFrom.Contains('@'))
+                return configuredFrom.Trim();
+        }
+        return string.IsNullOrWhiteSpace(fallback) ? "noreply@pillpal.app" : fallback.Trim();
     }
 }
