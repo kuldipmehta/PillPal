@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonBadge, IonIcon } from '@ionic/angular/standalone';
+import { PillPalSelectComponent, SelectOption } from '../../core/components/pillpal-select.component';
 import { LanguageCode, tr } from '../../core/i18n/translations';
 import {
   ManualMedicationInput,
@@ -29,7 +30,7 @@ interface MedDraft {
 @Component({
   selector: 'app-prescription-verify',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonIcon, IonBadge],
+  imports: [CommonModule, FormsModule, IonIcon, IonBadge, PillPalSelectComponent],
   templateUrl: './prescription-verify.component.html',
 })
 export class PrescriptionVerifyComponent implements OnChanges {
@@ -343,5 +344,75 @@ export class PrescriptionVerifyComponent implements OnChanges {
       default:
         return this.t('anyTimeOpt');
     }
+  }
+
+  private _cachedFormLang: LanguageCode | null = null;
+  private _cachedFoodLang: LanguageCode | null = null;
+  private _cachedRxLang: LanguageCode | null = null;
+  private _cachedRx: PrescriptionDto[] | null = null;
+  private _cachedFormOpts: SelectOption[] = [];
+  private _cachedFoodOpts: SelectOption[] = [];
+  private _cachedRxOpts: SelectOption[] = [];
+
+  get formOptions(): SelectOption[] {
+    if (this._cachedFormLang !== this.lang) {
+      this._cachedFormLang = this.lang;
+      this._cachedFormOpts = this.forms.map((f) => ({
+        value: f,
+        label: this.t('form_' + f),
+        icon: 'medkit-outline',
+      }));
+    }
+    return this._cachedFormOpts;
+  }
+
+  get foodOptions(): SelectOption[] {
+    if (this._cachedFoodLang !== this.lang) {
+      this._cachedFoodLang = this.lang;
+      this._cachedFoodOpts = [
+        { value: 'before_food', label: this.t('beforeFoodOpt'), icon: 'restaurant-outline' },
+        { value: 'after_food', label: this.t('afterFoodOpt'), icon: 'restaurant-outline' },
+        { value: 'with_food', label: this.t('withFoodOpt'), icon: 'restaurant-outline' },
+        { value: 'unspecified', label: this.t('anyTimeOpt'), icon: 'time-outline' },
+      ];
+    }
+    return this._cachedFoodOpts;
+  }
+
+  get rxOptions(): SelectOption[] {
+    if (this._cachedRx !== this.prescriptions || this._cachedRxLang !== this.lang) {
+      this._cachedRx = this.prescriptions;
+      this._cachedRxLang = this.lang;
+      this._cachedRxOpts = this.prescriptions.map((r) => {
+        const title = r.doctor_name || (r.source_type === 'manual' ? this.t('addedByYou') : 'Prescription');
+        const st = r.status ? r.status.charAt(0).toUpperCase() + r.status.slice(1) : 'Draft';
+        const dt = r.created_at ? new Date(r.created_at).toLocaleDateString([], { day: 'numeric', month: 'short' }) : '';
+        return {
+          value: r.id,
+          label: `${title} · ${st}${dt ? ' · ' + dt : ''}`,
+          icon: r.status === 'active' ? 'checkmark-circle-outline' : 'document-text-outline',
+        };
+      });
+    }
+    return this._cachedRxOpts;
+  }
+
+  providerMeta(provider: string | undefined): { icon: string; label: string } {
+    switch ((provider || '').toLowerCase()) {
+      case 'fastapi_extractor':
+        return { icon: 'sparkles-outline', label: 'Auto-Extracted' };
+      case 'rule_fallback':
+        return { icon: 'document-text-outline', label: 'Quick Draft' };
+      default: {
+        const clean = (provider || 'Extracted').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        return { icon: 'document-text-outline', label: clean };
+      }
+    }
+  }
+
+  formatFlags(flags: string[]): string {
+    return (flags || [])
+      .map((f) => f.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()))
+      .join(', ');
   }
 }

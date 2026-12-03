@@ -70,25 +70,29 @@
           <span class="pp-label">{{ t('strengthLabel') }}</span>
           <input class="pp-input" [(ngModel)]="d.strength" [name]="'strength' + i" placeholder="500 mg" autocomplete="off" />
         </label>
-        <label class="pp-field">
+        <div class="pp-field">
           <span class="pp-label">{{ t('typeLabel') }}</span>
-          <select class="pp-input" [(ngModel)]="d.form" [name]="'form' + i">
-            <option *ngFor="let f of forms" [value]="f">{{ t('form_' + f) }}</option>
-          </select>
-        </label>
+          <app-select
+            variant="field"
+            [ariaLabel]="t('typeLabel')"
+            [options]="formOptions"
+            [(ngModel)]="d.form"
+            [name]="'form' + i"
+          ></app-select>
+        </div>
       </div>
 
       <div class="pp-field">
         <span class="pp-label">{{ t('whenToTake') }} *</span>
         <div class="pp-chip-row">
           <button type="button" class="pp-chip" [class.on]="d.morning" (click)="d.morning = !d.morning" [attr.aria-pressed]="d.morning">
-            <span class="pp-chip-ico">🌅</span>{{ t('morning') }}
+            <ion-icon name="partly-sunny-outline" class="pp-chip-ico"></ion-icon>{{ t('morning') }}
           </button>
           <button type="button" class="pp-chip" [class.on]="d.noon" (click)="d.noon = !d.noon" [attr.aria-pressed]="d.noon">
-            <span class="pp-chip-ico">☀️</span>{{ t('noon') }}
+            <ion-icon name="sunny-outline" class="pp-chip-ico"></ion-icon>{{ t('noon') }}
           </button>
           <button type="button" class="pp-chip" [class.on]="d.night" (click)="d.night = !d.night" [attr.aria-pressed]="d.night">
-            <span class="pp-chip-ico">🌙</span>{{ t('night') }}
+            <ion-icon name="moon-outline" class="pp-chip-ico"></ion-icon>{{ t('night') }}
           </button>
         </div>
       </div>
@@ -150,11 +154,13 @@
       <ion-icon name="document-text-outline"></ion-icon>
       {{ t('myMedsTitle') }}
     </h2>
-    <select class="pp-input pp-rx-select" [(ngModel)]="selectedRxId" aria-label="Prescription">
-      <option *ngFor="let r of prescriptions" [value]="r.id">
-        {{ r.doctor_name || (r.source_type === 'manual' ? t('addedByYou') : 'Prescription') }} · {{ r.status }} · {{ r.created_at | date:'d MMM' }}
-      </option>
-    </select>
+    <app-select
+      class="pp-rx-select-wrap"
+      variant="field"
+      ariaLabel="Prescription"
+      [options]="rxOptions"
+      [(ngModel)]="selectedRxId"
+    ></app-select>
   </div>
 
   <div *ngIf="selectedRx as rx" class="pp-rx-layout" [class.single]="rx.source_type === 'manual'">
@@ -162,7 +168,10 @@
     <div *ngIf="rx.source_type !== 'manual'" class="pp-rx-preview">
       <div class="pp-rx-preview-head">
         <strong>{{ t('originalRx') }}</strong>
-        <ion-badge color="medium">{{ rx.extraction_provider }}</ion-badge>
+        <span class="pp-provider-pill">
+          <ion-icon [name]="providerMeta(rx.extraction_provider).icon"></ion-icon>
+          <span>{{ providerMeta(rx.extraction_provider).label }}</span>
+        </span>
       </div>
       <img *ngIf="rx.signed_image_url && rx.source_type === 'photo'" [src]="rx.signed_image_url" alt="Original prescription" />
       <pre *ngIf="rx.raw_ocr_text">{{ rx.raw_ocr_text }}</pre>
@@ -192,15 +201,21 @@
             <ion-badge *ngIf="rx.source_type !== 'manual'" [color]="m.validation_flags.length === 0 ? 'success' : 'warning'">
               {{ m.validation_flags.length === 0 ? t('groundedOk') : t('needsCheck') }}
             </ion-badge>
-            <ion-badge [color]="m.status === 'active' ? 'success' : 'medium'">{{ m.status }}</ion-badge>
+            <ion-badge [color]="m.status === 'active' ? 'success' : 'medium'">{{ m.status | titlecase }}</ion-badge>
           </div>
         </div>
 
         <!-- Morning / Noon / Night -->
         <div class="pp-chip-row compact">
-          <button type="button" class="pp-chip" [class.on]="hasSlot(m, 0)" [disabled]="isReadOnly || m.status === 'stopped'" (click)="toggleSlot(m, 0)">🌅 {{ t('morning') }}</button>
-          <button type="button" class="pp-chip" [class.on]="hasSlot(m, 1)" [disabled]="isReadOnly || m.status === 'stopped'" (click)="toggleSlot(m, 1)">☀️ {{ t('noon') }}</button>
-          <button type="button" class="pp-chip" [class.on]="hasSlot(m, 2)" [disabled]="isReadOnly || m.status === 'stopped'" (click)="toggleSlot(m, 2)">🌙 {{ t('night') }}</button>
+          <button type="button" class="pp-chip" [class.on]="hasSlot(m, 0)" [disabled]="isReadOnly || m.status === 'stopped'" (click)="toggleSlot(m, 0)">
+            <ion-icon name="partly-sunny-outline" class="pp-chip-ico"></ion-icon>{{ t('morning') }}
+          </button>
+          <button type="button" class="pp-chip" [class.on]="hasSlot(m, 1)" [disabled]="isReadOnly || m.status === 'stopped'" (click)="toggleSlot(m, 1)">
+            <ion-icon name="sunny-outline" class="pp-chip-ico"></ion-icon>{{ t('noon') }}
+          </button>
+          <button type="button" class="pp-chip" [class.on]="hasSlot(m, 2)" [disabled]="isReadOnly || m.status === 'stopped'" (click)="toggleSlot(m, 2)">
+            <ion-icon name="moon-outline" class="pp-chip-ico"></ion-icon>{{ t('night') }}
+          </button>
         </div>
 
         <div class="pp-field-row">
@@ -214,20 +229,17 @@
               (blur)="editField(m, 'strength', $any($event.target).value)"
             />
           </label>
-          <label class="pp-field">
+          <div class="pp-field">
             <span class="pp-label">{{ t('foodLabel') }}</span>
-            <select
-              class="pp-input"
-              [value]="m.food_timing || 'unspecified'"
+            <app-select
+              variant="field"
+              [ariaLabel]="t('foodLabel')"
+              [options]="foodOptions"
               [disabled]="isReadOnly"
-              (change)="editField(m, 'food_timing', $any($event.target).value)"
-            >
-              <option value="before_food">{{ t('beforeFoodOpt') }}</option>
-              <option value="after_food">{{ t('afterFoodOpt') }}</option>
-              <option value="with_food">{{ t('withFoodOpt') }}</option>
-              <option value="unspecified">{{ t('anyTimeOpt') }}</option>
-            </select>
-          </label>
+              [ngModel]="m.food_timing || 'unspecified'"
+              (ngModelChange)="editField(m, 'food_timing', $event)"
+            ></app-select>
+          </div>
           <label class="pp-field">
             <span class="pp-label">{{ t('totalQty') }}</span>
             <input
@@ -247,7 +259,7 @@
           <span *ngIf="snippetEntries(m).length === 0"> {{ t('enteredByUser') }}</span>
         </div>
         <div *ngIf="rx.source_type !== 'manual' && m.validation_flags.length > 0" class="pp-flag-text">
-          {{ t('needsCheck') }}: {{ m.validation_flags.join(', ') }}
+          {{ t('needsCheck') }}: {{ formatFlags(m.validation_flags) }}
         </div>
 
         <div *ngIf="!isReadOnly && m.status === 'active'" class="pp-med-card-foot">
@@ -258,7 +270,8 @@
       </div>
 
       <button *ngIf="!isReadOnly && rx.status === 'draft' && rx.medications.length > 0" type="button" class="pp-primary-btn" (click)="confirmSchedule(rx.id)">
-        ✓ {{ t('confirmActivate') }}
+        <ion-icon name="checkmark-outline"></ion-icon>
+        <span>{{ t('confirmActivate') }}</span>
       </button>
     </div>
   </div>

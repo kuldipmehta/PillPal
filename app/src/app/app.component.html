@@ -31,14 +31,14 @@
                     {{ ql.short }}
                   </button>
                 </div>
-                <select
-                  class="pp-lang-select pp-lang-select-dark"
-                  aria-label="All Languages"
+                <app-select
+                  variant="dark-pill"
+                  icon="globe-outline"
+                  ariaLabel="All Languages"
+                  [options]="languageOptions"
                   [ngModel]="lang"
                   (ngModelChange)="setLanguage($event)"
-                >
-                  <option *ngFor="let l of languages" [value]="l.code">{{ l.label }}</option>
-                </select>
+                ></app-select>
               </div>
             </div>
 
@@ -65,14 +65,14 @@
                 {{ ql.short }}
               </button>
             </div>
-            <select
-              class="pp-lang-select"
-              aria-label="More languages"
+            <app-select
+              variant="pill"
+              icon="globe-outline"
+              ariaLabel="More languages"
+              [options]="languageOptions"
               [ngModel]="lang"
               (ngModelChange)="setLanguage($event)"
-            >
-              <option *ngFor="let l of languages" [value]="l.code">{{ l.label }}</option>
-            </select>
+            ></app-select>
           </div>
 
           <div class="pp-auth-card">
@@ -273,11 +273,14 @@
               <h1 class="pp-desktop-page-title">{{ currentPageTitle }}</h1>
 
               <div class="pp-profile-wrap">
-                <ion-icon name="person-circle-outline" class="pp-profile-ico"></ion-icon>
-                <select class="pp-profile-select" [(ngModel)]="activePersonId" (change)="loadCareCircle()" aria-label="Profile">
-                  <option *ngIf="persons.length === 0" value="">{{ t('addBtn') }}</option>
-                  <option *ngFor="let p of persons" [value]="p.id">{{ p.display_name }}</option>
-                </select>
+                <app-select
+                  variant="pill"
+                  icon="person-circle-outline"
+                  ariaLabel="Profile"
+                  [options]="personOptions"
+                  [(ngModel)]="activePersonId"
+                  (ngModelChange)="loadCareCircle()"
+                ></app-select>
               </div>
 
               <div class="pp-header-controls">
@@ -317,15 +320,22 @@
                   <strong>{{ user?.full_name || 'PillPal Account' }}</strong>
                   <div class="pp-muted-sm">{{ user?.email }}</div>
                 </div>
-                <button type="button" class="pp-close-btn" (click)="showSettings = false" aria-label="Close">✕</button>
+                <button type="button" class="pp-close-btn" (click)="showSettings = false" aria-label="Close">
+                  <ion-icon name="close-outline"></ion-icon>
+                </button>
               </div>
 
-              <label class="pp-field">
+              <div class="pp-field">
                 <span class="pp-label">Language</span>
-                <select class="pp-input" aria-label="Language" [ngModel]="lang" (ngModelChange)="setLanguage($event)">
-                  <option *ngFor="let l of languages" [value]="l.code">{{ l.label }}</option>
-                </select>
-              </label>
+                <app-select
+                  variant="field"
+                  icon="globe-outline"
+                  ariaLabel="Language"
+                  [options]="languageOptions"
+                  [ngModel]="lang"
+                  (ngModelChange)="setLanguage($event)"
+                ></app-select>
+              </div>
 
               <label class="pp-toggle-row">
                 <span>{{ t('seniorMode') }}</span>
@@ -351,12 +361,16 @@
             <div *ngIf="errorMsg" class="pp-alert pp-alert-error pp-alert-action">
               <ion-icon name="alert-circle-outline"></ion-icon>
               <span>{{ errorMsg }}</span>
-              <button type="button" class="pp-close-btn" (click)="errorMsg = null" aria-label="Dismiss">✕</button>
+              <button type="button" class="pp-close-btn" (click)="errorMsg = null" aria-label="Dismiss">
+                <ion-icon name="close-outline"></ion-icon>
+              </button>
             </div>
             <div *ngIf="statusMsg" class="pp-alert pp-alert-ok pp-alert-action">
               <ion-icon name="checkmark-circle-outline"></ion-icon>
               <span>{{ statusMsg }}</span>
-              <button type="button" class="pp-close-btn" (click)="statusMsg = null" aria-label="Dismiss">✕</button>
+              <button type="button" class="pp-close-btn" (click)="statusMsg = null" aria-label="Dismiss">
+                <ion-icon name="close-outline"></ion-icon>
+              </button>
             </div>
 
             <!-- Inline Add Profile drawer -->
@@ -431,13 +445,14 @@
                       <div class="pp-member-info">
                         <div class="pp-member-name-row">
                           <strong>{{ m.full_name }}</strong>
-                          <span class="pp-role-pill">{{ m.relationship_label }} · {{ m.role }}</span>
+                          <span class="pp-role-pill">{{ m.relationship_label | titlecase }} · {{ m.role | titlecase }}</span>
                         </div>
                         <div class="pp-muted-sm">
                           {{ m.role === 'viewer' ? 'Read-only summary' : 'Receives missed-dose & refill alerts' }}
                         </div>
                         <div class="pp-consent-line" [class.active]="m.consent_active">
-                          {{ m.consent_active ? 'Consent Active ✓' : 'Consent Off' }}
+                          <ion-icon [name]="m.consent_active ? 'checkmark-circle-outline' : 'close-circle-outline'"></ion-icon>
+                          <span>{{ m.consent_active ? 'Consent Active' : 'Consent Off' }}</span>
                         </div>
                       </div>
                       <ng-container *ngIf="m.role !== 'patient' && activePerson.your_role === 'patient'">
@@ -465,10 +480,13 @@
                   <form *ngIf="showInviteForm && activePerson.your_role === 'patient'" (ngSubmit)="inviteMember()" class="pp-invite-box">
                     <input class="pp-input" [(ngModel)]="inviteEmail" name="inviteEmail" type="email" placeholder="Family member email" required />
                     <div class="pp-field-row">
-                      <select class="pp-input" [(ngModel)]="inviteRole" name="inviteRole">
-                        <option value="caregiver">Caregiver (alerts + edits)</option>
-                        <option value="viewer">Viewer (read-only)</option>
-                      </select>
+                      <app-select
+                        variant="field"
+                        ariaLabel="Family role"
+                        [options]="inviteRoleOptions"
+                        [(ngModel)]="inviteRole"
+                        name="inviteRole"
+                      ></app-select>
                       <input class="pp-input" [(ngModel)]="inviteRelation" name="inviteRelation" placeholder="daughter / spouse" />
                     </div>
                     <button type="submit" class="pp-primary-btn">Send Invite</button>
@@ -482,9 +500,12 @@
                   </h3>
                   <div *ngIf="auditLogs.length === 0" class="pp-muted-sm">No recent activity recorded yet.</div>
                   <div *ngFor="let log of auditLogs.slice(0, 8)" class="pp-audit-item">
-                    <ion-icon name="time-outline"></ion-icon>
-                    <div>
-                      <strong>{{ log.action }}</strong> ({{ log.entity_type }}) · {{ log.created_at | date:'short' }}
+                    <span class="pp-alert-ico" [ngClass]="'tone-' + auditMeta(log.action, log.entity_type).tone">
+                      <ion-icon [name]="auditMeta(log.action, log.entity_type).icon"></ion-icon>
+                    </span>
+                    <div class="pp-audit-copy">
+                      <strong>{{ auditMeta(log.action, log.entity_type).label }}</strong>
+                      <span class="pp-audit-meta">{{ auditMeta(log.action, log.entity_type).entity }} · {{ log.created_at | date:'short' }}</span>
                     </div>
                   </div>
                   <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--pp-border);">

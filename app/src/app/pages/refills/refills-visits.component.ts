@@ -2,13 +2,14 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonIcon } from '@ionic/angular/standalone';
+import { PillPalSelectComponent, SelectOption } from '../../core/components/pillpal-select.component';
 import { LanguageCode, tr } from '../../core/i18n/translations';
 import { AppointmentDto, MedicationDto, PillPalApiService } from '../../core/services/pillpal-api.service';
 
 @Component({
   selector: 'app-refills-visits',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonIcon],
+  imports: [CommonModule, FormsModule, IonIcon, PillPalSelectComponent],
   templateUrl: './refills-visits.component.html',
 })
 export class RefillsVisitsComponent implements OnChanges {
@@ -21,6 +22,10 @@ export class RefillsVisitsComponent implements OnChanges {
 
   medications: MedicationDto[] = [];
   appointments: AppointmentDto[] = [];
+  readonly visitKindOptions: SelectOption[] = [
+    { value: 'doctor_visit', label: 'Doctor Visit', icon: 'calendar-outline' },
+    { value: 'lab_test', label: 'Lab Test', icon: 'flask-outline' },
+  ];
   apptKind: 'doctor_visit' | 'lab_test' = 'doctor_visit';
   apptTitle = '';
   apptDate = '';

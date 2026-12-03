@@ -54,10 +54,13 @@
     <div *ngIf="!isReadOnly" class="pp-card">
       <form (ngSubmit)="addAppointment()" class="pp-stack">
         <div class="pp-field-row">
-          <select class="pp-input" [(ngModel)]="apptKind" name="apptKind">
-            <option value="doctor_visit">Doctor Visit</option>
-            <option value="lab_test">Lab Test</option>
-          </select>
+          <app-select
+            variant="field"
+            ariaLabel="Visit type"
+            [options]="visitKindOptions"
+            [(ngModel)]="apptKind"
+            name="apptKind"
+          ></app-select>
           <input class="pp-input" type="datetime-local" [(ngModel)]="apptDate" name="apptDate" required />
         </div>
         <div class="pp-inline-form">
@@ -80,7 +83,7 @@
         <strong>{{ a.title }}</strong>
         <div class="pp-muted-sm">{{ a.scheduled_at | date:'MMM d · h:mm a' }}</div>
       </div>
-      <span class="pp-pill-status st-taken">{{ a.status }}</span>
+      <span class="pp-pill-status st-taken">{{ a.status | titlecase }}</span>
     </div>
   </div>
 </div>

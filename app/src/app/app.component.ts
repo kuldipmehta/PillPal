@@ -10,6 +10,7 @@ import {
   IonIcon,
 } from '@ionic/angular/standalone';
 import { LANGUAGES, LanguageCode, tr } from './core/i18n/translations';
+import { PillPalSelectComponent, SelectOption } from './core/components/pillpal-select.component';
 import { AppConfigService } from './core/services/app-config.service';
 import {
   AuditLogDto,
@@ -35,6 +36,7 @@ import { TodayRoutineComponent } from './pages/today/today-routine.component';
     IonContent,
     IonButton,
     IonIcon,
+    PillPalSelectComponent,
     TodayRoutineComponent,
     PrescriptionVerifyComponent,
     RefillsVisitsComponent,
@@ -45,6 +47,15 @@ import { TodayRoutineComponent } from './pages/today/today-routine.component';
 export class AppComponent implements OnInit {
   @ViewChild(IonContent) content?: IonContent;
   readonly languages = LANGUAGES;
+  readonly languageOptions: SelectOption[] = LANGUAGES.map((l) => ({
+    value: l.code,
+    label: l.label,
+    icon: 'globe-outline',
+  }));
+  readonly inviteRoleOptions: SelectOption[] = [
+    { value: 'caregiver', label: 'Caregiver (alerts + edits)', icon: 'people-outline' },
+    { value: 'viewer', label: 'Viewer (read-only)', icon: 'eye-outline' },
+  ];
   readonly quickLanguages: Array<{ code: LanguageCode; short: string }> = [
     { code: 'en', short: 'EN' },
     { code: 'gu', short: 'ગુજ' },
@@ -419,6 +430,87 @@ export class AppComponent implements OnInit {
     if (this.persons.length > 0) {
       if (!this.activePersonId) this.activePersonId = this.persons[0].id;
       await this.loadCareCircle();
+    }
+  }
+
+  private _cachedPersons: PersonDto[] | null = null;
+  private _cachedLang: LanguageCode | null = null;
+  private _cachedPersonOptions: SelectOption[] = [];
+
+  get personOptions(): SelectOption[] {
+    if (this._cachedPersons !== this.persons || this._cachedLang !== this.lang) {
+      this._cachedPersons = this.persons;
+      this._cachedLang = this.lang;
+      this._cachedPersonOptions =
+        this.persons.length === 0
+          ? [{ value: '', label: this.t('addBtn'), icon: 'person-add-outline' }]
+          : this.persons.map((p) => ({
+              value: p.id,
+              label: p.display_name,
+              icon: 'person-circle-outline',
+            }));
+    }
+    return this._cachedPersonOptions;
+  }
+
+  auditMeta(action: string, entityType: string): { icon: string; label: string; entity: string; tone: 'teal' | 'green' | 'warn' | 'bad' } {
+    const a = (action || '').toLowerCase();
+    const e = (entityType || '').toLowerCase();
+    const entityMap: Record<string, string> = {
+      person: 'Profile',
+      dose_event: 'Dose log',
+      prescription: 'Prescription',
+      medication: 'Medicine',
+      care_circle: 'Care circle',
+      consent: 'Consent',
+      appointment: 'Follow-up',
+      refill: 'Refill',
+    };
+    const entity = entityMap[e] || (e ? e.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Record');
+
+    switch (a) {
+      case 'dose_taken':
+      case 'take_dose':
+        return { icon: 'checkmark-circle-outline', label: 'Dose taken', entity, tone: 'green' };
+      case 'dose_snoozed':
+      case 'snooze_dose':
+        return { icon: 'alarm-outline', label: 'Dose snoozed', entity, tone: 'warn' };
+      case 'dose_skipped':
+      case 'skip_dose':
+        return { icon: 'close-circle-outline', label: 'Dose skipped', entity, tone: 'warn' };
+      case 'dose_missed':
+        return { icon: 'alert-circle-outline', label: 'Dose missed', entity, tone: 'bad' };
+      case 'confirm_and_activate':
+        return { icon: 'shield-checkmark-outline', label: 'Prescription activated', entity, tone: 'green' };
+      case 'upload_and_extract_draft':
+        return { icon: 'document-text-outline', label: 'Prescription scanned', entity, tone: 'teal' };
+      case 'create_manual_prescription':
+      case 'add_manual':
+        return { icon: 'medkit-outline', label: 'Medicine added', entity, tone: 'teal' };
+      case 'stop_medication':
+        return { icon: 'stop-circle-outline', label: 'Medicine stopped', entity, tone: 'bad' };
+      case 'update_medication':
+      case 'edit_medication':
+        return { icon: 'create-outline', label: 'Medicine updated', entity, tone: 'teal' };
+      case 'update_person':
+        return { icon: 'person-circle-outline', label: 'Profile updated', entity, tone: 'teal' };
+      case 'create_person':
+        return { icon: 'person-add-outline', label: 'Profile created', entity, tone: 'green' };
+      case 'invite_member':
+      case 'add_member':
+        return { icon: 'people-outline', label: 'Family member invited', entity, tone: 'teal' };
+      case 'grant_consent':
+        return { icon: 'lock-open-outline', label: 'Consent granted', entity, tone: 'green' };
+      case 'revoke_consent':
+        return { icon: 'lock-closed-outline', label: 'Consent revoked', entity, tone: 'bad' };
+      case 'add_refill':
+        return { icon: 'medkit-outline', label: 'Refill logged', entity, tone: 'green' };
+      case 'create_appointment':
+        return { icon: 'calendar-outline', label: 'Visit scheduled', entity, tone: 'teal' };
+      default: {
+        const pretty = a.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) || 'Activity';
+        return { icon: 'time-outline', label: pretty, entity, tone: 'teal' };
+      }
     }
   }
 

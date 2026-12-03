@@ -222,6 +222,10 @@ export class TodayRoutineComponent implements OnChanges {
     }
   }
 
+  safetyCategoryLabel(category: string): string {
+    return (category || 'Notice').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
   get isNative(): boolean {
     return this.alarmDiagnostics.platform === 'android' || this.alarmDiagnostics.platform === 'ios';
   }

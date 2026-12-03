@@ -105,20 +105,22 @@
     <div *ngIf="showMealSettings && !isReadOnly" class="pp-card pp-card-accent">
       <div class="pp-card-head">
         <strong class="pp-accent-text">{{ t('mealScheduleTitle') }}</strong>
-        <button type="button" class="pp-close-btn" (click)="showMealSettings = false" aria-label="Close">✕</button>
+        <button type="button" class="pp-close-btn" (click)="showMealSettings = false" aria-label="Close">
+          <ion-icon name="close-outline"></ion-icon>
+        </button>
       </div>
       <form (ngSubmit)="saveMealTimes()" class="pp-stack">
         <div class="pp-field-row pp-field-row-3">
           <label class="pp-field">
-            <span class="pp-label">🌅 {{ t('breakfastLabel') }}</span>
+            <span class="pp-label pp-label-with-ico"><ion-icon name="partly-sunny-outline"></ion-icon> {{ t('breakfastLabel') }}</span>
             <input class="pp-input" type="time" [(ngModel)]="breakfastTime" name="breakfastTime" required />
           </label>
           <label class="pp-field">
-            <span class="pp-label">☀️ {{ t('lunchLabel') }}</span>
+            <span class="pp-label pp-label-with-ico"><ion-icon name="sunny-outline"></ion-icon> {{ t('lunchLabel') }}</span>
             <input class="pp-input" type="time" [(ngModel)]="lunchTime" name="lunchTime" required />
           </label>
           <label class="pp-field">
-            <span class="pp-label">🌙 {{ t('dinnerLabel') }}</span>
+            <span class="pp-label pp-label-with-ico"><ion-icon name="moon-outline"></ion-icon> {{ t('dinnerLabel') }}</span>
             <input class="pp-input" type="time" [(ngModel)]="dinnerTime" name="dinnerTime" required />
           </label>
         </div>
@@ -289,8 +291,11 @@
         <input class="pp-input" [(ngModel)]="safetyInput" name="safetyInput" placeholder="'Should I double my dose?'" />
         <button type="submit" class="pp-primary-btn pp-btn-auto">{{ t('checkBtn') }}</button>
       </form>
-      <div *ngIf="safetyResult" class="pp-snippet" [style.borderLeftColor]="safetyResult.blocked ? '#e11d48' : '#15803d'">
-        <strong>{{ safetyResult.category.toUpperCase() }}:</strong> {{ safetyResult.message }}
+      <div *ngIf="safetyResult" class="pp-snippet pp-safety-line" [style.borderLeftColor]="safetyResult.blocked ? '#e11d48' : '#15803d'">
+        <ion-icon [name]="safetyResult.blocked ? 'alert-circle-outline' : 'shield-checkmark-outline'"></ion-icon>
+        <div>
+          <strong>{{ safetyCategoryLabel(safetyResult.category) }}:</strong> {{ safetyResult.message }}
+        </div>
       </div>
     </div>
   </aside>
