@@ -47,8 +47,8 @@ export class AppComponent implements OnInit {
   readonly languages = LANGUAGES;
   readonly quickLanguages: Array<{ code: LanguageCode; short: string }> = [
     { code: 'en', short: 'EN' },
+    { code: 'gu', short: 'ગુજ' },
     { code: 'hi', short: 'हिन्दी' },
-    { code: 'es', short: 'ES' },
   ];
   token: string | null = localStorage.getItem('pillpal_token');
   user: UserDto | null = null;

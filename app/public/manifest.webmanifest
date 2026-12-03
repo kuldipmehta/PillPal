@@ -2,7 +2,23 @@
   "name": "PillPal — Family Medicine Routine",
   "short_name": "PillPal",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#FAF9F6",
-  "theme_color": "#0A5C63"
+  "orientation": "portrait-primary",
+  "background_color": "#F4F7F7",
+  "theme_color": "#0C625B",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }

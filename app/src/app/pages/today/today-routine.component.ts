@@ -193,10 +193,11 @@ export class TodayRoutineComponent implements OnChanges {
       }
       return { label: this.t('taken'), cls: 'taken' };
     }
-    if (d.status === 'missed') return { label: 'Missed', cls: 'missed' };
-    if (d.status === 'skipped') return { label: 'Skipped', cls: 'later' };
-    if (this.isDueNow(d)) return { label: 'Due now', cls: 'due' };
-    return { label: 'Later', cls: 'later' };
+    if (d.status === 'missed') return { label: this.t('status_missed'), cls: 'missed' };
+    if (d.status === 'skipped') return { label: this.t('status_skipped'), cls: 'later' };
+    if (d.status === 'snoozed') return { label: this.t('status_snoozed'), cls: 'due' };
+    if (this.isDueNow(d)) return { label: this.t('status_pending'), cls: 'due' };
+    return { label: this.t('status_pending'), cls: 'later' };
   }
 
   async sendCareReminder(): Promise<void> {

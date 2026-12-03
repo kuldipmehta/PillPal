@@ -72,10 +72,10 @@ jobs:
           test -f "$APP_PATH/Info.plist" || { echo "App.app not found"; exit 1; }
           rm -rf Payload PillPal-unsigned.ipa
           mkdir -p Payload
-          # ditto keeps symlinks, permissions and the executable bit (plain zip -r can break embedded frameworks)
+          # ditto preserves symlinks & permissions; clean zip avoids __MACOSX resource forks inside the IPA
           ditto "$APP_PATH" Payload/App.app
-          ditto -c -k --sequesterRsrc --keepParent Payload PillPal-unsigned.ipa
-          unzip -l PillPal-unsigned.ipa | head -5
+          zip -qry PillPal-unsigned.ipa Payload
+          unzip -l PillPal-unsigned.ipa | head -8
       - uses: actions/upload-artifact@v4
         with:
           name: pillpal-ios-ipa
