@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonBadge, IonIcon } from '@ionic/angular/standalone';
+import { IonIcon } from '@ionic/angular/standalone';
 import { LANGUAGES, LanguageCode, tr } from '../../core/i18n/translations';
 import { DoseEventDto, NotificationDto, PersonDto, PillPalApiService, SafetyCheckResponse } from '../../core/services/pillpal-api.service';
 import { AlarmDiagnostics, OfflineAlarmService } from '../../core/services/offline-alarm.service';
@@ -9,7 +9,7 @@ import { AlarmDiagnostics, OfflineAlarmService } from '../../core/services/offli
 @Component({
   selector: 'app-today-routine',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonIcon, IonBadge],
+  imports: [CommonModule, FormsModule, IonIcon],
   templateUrl: './today-routine.component.html',
 })
 export class TodayRoutineComponent implements OnChanges {
@@ -207,6 +207,19 @@ export class TodayRoutineComponent implements OnChanges {
 
   callCarePatient(): void {
     this.statusChanged.emit(`Please call ${this.firstName} to check on today's scheduled dose.`);
+  }
+
+  alertMeta(category: string): { icon: string; label: string; tone: 'teal' | 'warn' | 'bad' } {
+    switch ((category || '').toLowerCase()) {
+      case 'refill_low':
+        return { icon: 'medkit-outline', label: 'Refill', tone: 'warn' };
+      case 'missed_dose':
+        return { icon: 'alert-circle-outline', label: 'Missed', tone: 'bad' };
+      case 'dose_reminder':
+        return { icon: 'alarm-outline', label: 'Reminder', tone: 'teal' };
+      default:
+        return { icon: 'notifications-outline', label: 'Alert', tone: 'teal' };
+    }
   }
 
   get isNative(): boolean {

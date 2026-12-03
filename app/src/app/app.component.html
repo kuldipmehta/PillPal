@@ -309,29 +309,41 @@
               </div>
             </header>
 
-            <div *ngIf="showSettings" class="pp-settings-panel">
+            <div *ngIf="showSettings" class="pp-popover-backdrop" (click)="showSettings = false"></div>
+            <div *ngIf="showSettings" class="pp-settings-panel" role="dialog" aria-label="Settings">
+              <div class="pp-settings-user-row">
+                <span class="pp-circle-avatar sm" [style.background]="avatarTone(0)">{{ initials(user?.full_name || user?.email) }}</span>
+                <div class="pp-settings-user-info">
+                  <strong>{{ user?.full_name || 'PillPal Account' }}</strong>
+                  <div class="pp-muted-sm">{{ user?.email }}</div>
+                </div>
+                <button type="button" class="pp-close-btn" (click)="showSettings = false" aria-label="Close">✕</button>
+              </div>
+
               <label class="pp-field">
                 <span class="pp-label">Language</span>
                 <select class="pp-input" aria-label="Language" [ngModel]="lang" (ngModelChange)="setLanguage($event)">
                   <option *ngFor="let l of languages" [value]="l.code">{{ l.label }}</option>
                 </select>
               </label>
+
               <label class="pp-toggle-row">
                 <span>{{ t('seniorMode') }}</span>
                 <input type="checkbox" class="pp-switch" [checked]="seniorMode" (change)="toggleSeniorMode()" />
               </label>
+
               <div class="pp-settings-actions">
-                <button type="button" class="pp-pill-btn" (click)="speakSample()">
+                <button type="button" class="pp-pill-btn" (click)="speakSample(); showSettings = false">
                   <ion-icon name="volume-high-outline"></ion-icon><span>{{ t('speakSample') }}</span>
                 </button>
-                <button type="button" class="pp-pill-btn" (click)="testOfflineAlarm()">
+                <button type="button" class="pp-pill-btn" (click)="testOfflineAlarm(); showSettings = false">
                   <ion-icon name="alarm-outline"></ion-icon><span>{{ t('testAlarm') }}</span>
                 </button>
-                <button type="button" class="pp-pill-btn danger" (click)="signOut()">
-                  <ion-icon name="log-out-outline"></ion-icon><span>{{ t('signOut') }}</span>
-                </button>
               </div>
-              <div class="pp-muted-sm">{{ user?.email }}</div>
+
+              <button type="button" class="pp-pill-btn danger full" (click)="signOut()">
+                <ion-icon name="log-out-outline"></ion-icon><span>{{ t('signOut') }}</span>
+              </button>
             </div>
           </div>
 

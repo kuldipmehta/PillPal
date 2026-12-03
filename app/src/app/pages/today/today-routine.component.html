@@ -263,15 +263,23 @@
 
     <div class="pp-card">
       <div class="pp-card-head">
-        <strong>{{ t('alertsTitle') }}</strong>
+        <div class="pp-inline" style="gap:8px;">
+          <span class="pp-logo-badge teal sm"><ion-icon name="notifications-outline"></ion-icon></span>
+          <strong>{{ t('alertsTitle') }}</strong>
+        </div>
         <button type="button" class="pp-pill-btn" (click)="syncAlerts()">
           <ion-icon name="refresh-outline"></ion-icon><span>{{ t('checkBtn') }}</span>
         </button>
       </div>
       <p *ngIf="notifications.length === 0" class="pp-muted-sm">{{ t('noAlerts') }}</p>
       <div *ngFor="let n of notifications.slice(0, 4)" class="pp-alert-line">
-        <ion-badge color="medium">{{ n.category }}</ion-badge>
-        <span>{{ n.message }}</span>
+        <span class="pp-alert-ico" [ngClass]="'tone-' + alertMeta(n.category).tone">
+          <ion-icon [name]="alertMeta(n.category).icon"></ion-icon>
+        </span>
+        <div class="pp-alert-body">
+          <span class="pp-alert-cat" [ngClass]="'tone-' + alertMeta(n.category).tone">{{ alertMeta(n.category).label }}</span>
+          <span class="pp-alert-msg">{{ n.message }}</span>
+        </div>
       </div>
     </div>
 
