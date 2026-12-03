@@ -31,10 +31,31 @@ interface PillAlarmStatus {
   scheduled?: number;
 }
 
+export interface DoseSpeechSlot {
+  at: Date;
+  title: string;
+  body: string;
+  speechText: string;
+  speechLocale: string;
+  fallbackSpeech: string;
+  speakEnabled: boolean;
+}
+
 /** Native Android exact-alarm plugin (AlarmManager.setAlarmClock) — see android/.../PillAlarmPlugin.java */
 interface PillAlarmPlugin {
-  schedule(opts: { alarms: Array<{ id: number; at: number; title: string; body: string }> }): Promise<PillAlarmStatus>;
-  scheduleTest(opts: { seconds: number }): Promise<PillAlarmStatus>;
+  schedule(opts: {
+    alarms: Array<{
+      id: number;
+      at: number;
+      title: string;
+      body: string;
+      speechText: string;
+      speechLocale: string;
+      fallbackSpeech: string;
+      speakEnabled: boolean;
+    }>;
+  }): Promise<PillAlarmStatus>;
+  scheduleTest(opts: { seconds: number; speechText?: string; speechLocale?: string; fallbackSpeech?: string }): Promise<PillAlarmStatus>;
   cancelAll(): Promise<PillAlarmStatus>;
   getStatus(): Promise<PillAlarmStatus>;
   openBatterySettings(): Promise<void>;
@@ -120,13 +141,16 @@ export class OfflineAlarmService {
     if (this.nativeAlarmAvailable()) await PillAlarm.openBatterySettings();
   }
 
-  /** Real end-to-end test: arms a native alarm 60 s from now (lock the phone to check it rings). */
-  async scheduleTestInOneMinute(): Promise<string> {
+  /** Real end-to-end test: arms a native spoken alarm 60 s from now (lock the phone to check it speaks). */
+  async scheduleTestInOneMinute(personName = 'Family', lang: LanguageCode = 'en', medLabel = 'Metformin 500 mg'): Promise<string> {
+    const speechText = buildDoseSpeech(lang, personName, medLabel);
+    const fallbackSpeech = buildDoseSpeech('en', personName, medLabel);
+    const speechLocale = SPEECH_LOCALES[lang] || 'en-US';
     if (this.nativeAlarmAvailable()) {
       const perm = await LocalNotifications.requestPermissions();
       if (perm.display !== 'granted') return 'Notifications are blocked for PillPal. Turn them on in phone Settings → Apps → PillPal → Notifications.';
-      await PillAlarm.scheduleTest({ seconds: 60 });
-      return 'Test reminder set for 1 minute from now. Lock your phone and wait — it should ring.';
+      await PillAlarm.scheduleTest({ seconds: 60, speechText, speechLocale, fallbackSpeech });
+      return `Spoken test reminder set for 1 minute from now (${medLabel}). Lock your phone and wait — it will speak.`;
     }
     return this.sendPrivacySafeTestAlarm('test');
   }
@@ -137,14 +161,31 @@ export class OfflineAlarmService {
     }
   }
 
-  /** Android notification channel used for all dose reminders (high importance = heads-up + sound). */
-  readonly channelId = 'pillpal_doses';
+  /** Android notification channel used for all dose reminders (high importance = heads-up + spoken voice). */
+  readonly channelId = 'pillpal_dose_voice_v2';
   /** Notification id ranges owned by PillPal reminders (cancelled and rebuilt on every sync). */
   private readonly doseIdBase = 2000;
   private readonly keepAliveId = 3999;
   private channelReady = false;
   private syncChain: Promise<unknown> = Promise.resolve();
   private webTimers: ReturnType<typeof setTimeout>[] = [];
+
+  constructor() {
+    if (Capacitor.isNativePlatform() && !this.nativeAlarmAvailable()) {
+      void LocalNotifications.addListener('localNotificationReceived', (n) => {
+        const extra = (n.extra || {}) as Partial<DoseSpeechSlot>;
+        if (extra.speakEnabled !== false && extra.speechText) {
+          void this.speakText(extra.speechText, (localStorage.getItem('pillpal_lang') as LanguageCode) || 'en', extra.fallbackSpeech || extra.speechText);
+        }
+      });
+      void LocalNotifications.addListener('localNotificationActionPerformed', (act) => {
+        const extra = (act.notification.extra || {}) as Partial<DoseSpeechSlot>;
+        if (extra.speakEnabled !== false && extra.speechText) {
+          void this.speakText(extra.speechText, (localStorage.getItem('pillpal_lang') as LanguageCode) || 'en', extra.fallbackSpeech || extra.speechText);
+        }
+      });
+    }
+  }
 
   private async ensureChannel(): Promise<void> {
     if (this.channelReady || Capacitor.getPlatform() !== 'android') return;
@@ -208,30 +249,43 @@ export class OfflineAlarmService {
    * fire, so from day 2 onward reminders were delayed until the phone woke up. One-shot alarms use
    * `setExactAndAllowWhileIdle(RTC_WAKEUP)` every time. The window is rebuilt on every app open/resume.
    */
-  scheduleUpcomingDoses(dueTimes: Date[]): Promise<number> {
-    const run = () => this.doScheduleUpcoming(dueTimes);
+  scheduleUpcomingDoses(dueTimesOrSlots: Date[] | DoseSpeechSlot[]): Promise<number> {
+    const run = () => this.doScheduleUpcoming(dueTimesOrSlots);
     const next = this.syncChain.then(run, run);
     this.syncChain = next.catch(() => undefined);
     return next;
   }
 
-  private async doScheduleUpcoming(dueTimes: Date[]): Promise<number> {
+  private async doScheduleUpcoming(dueTimesOrSlots: Date[] | DoseSpeechSlot[]): Promise<number> {
     const now = Date.now();
-    const byMinute = new Map<number, Date>();
-    for (const t of dueTimes) {
-      const ms = t.getTime();
+    const byMinute = new Map<number, DoseSpeechSlot>();
+    for (const item of dueTimesOrSlots) {
+      const slot: DoseSpeechSlot = item instanceof Date
+        ? {
+            at: item,
+            title: 'PillPal Medicine Reminder',
+            body: `Time for your ${this.formatClock(item)} medicines.`,
+            speechText: `Reminder. Time for your ${this.formatClock(item)} medicines.`,
+            speechLocale: 'en-US',
+            fallbackSpeech: `Reminder. Time for your ${this.formatClock(item)} medicines.`,
+            speakEnabled: true,
+          }
+        : item;
+      const ms = slot.at.getTime();
       if (!Number.isFinite(ms) || ms <= now + 15000) continue;
       const minuteKey = Math.floor(ms / 60000) * 60000;
-      if (!byMinute.has(minuteKey)) byMinute.set(minuteKey, new Date(minuteKey));
+      if (!byMinute.has(minuteKey)) {
+        byMinute.set(minuteKey, { ...slot, at: new Date(minuteKey) });
+      }
     }
     // Keep one slot free for the "open PillPal" keep-alive reminder (stays under iOS's 64 cap).
     const upcoming = Array.from(byMinute.values())
-      .sort((a, b) => a.getTime() - b.getTime())
+      .sort((a, b) => a.at.getTime() - b.at.getTime())
       .slice(0, this.rollingWindowLimit - 1);
 
     if (!Capacitor.isNativePlatform()) {
       this.scheduleWebTimers(upcoming);
-      localStorage.setItem('pillpal_scheduled_slots', JSON.stringify(upcoming.map((d) => d.toISOString())));
+      localStorage.setItem('pillpal_scheduled_slots', JSON.stringify(upcoming.map((s) => s.at.toISOString())));
       return upcoming.length;
     }
 
@@ -243,20 +297,28 @@ export class OfflineAlarmService {
     }
 
     if (this.nativeAlarmAvailable()) {
-      // Android: exact AlarmManager.setAlarmClock alarms (same API as the Clock app).
-      const alarms = upcoming.map((at, idx) => ({
+      // Android: exact AlarmManager.setAlarmClock alarms speaking the tablet name & meal instructions.
+      const alarms = upcoming.map((s, idx) => ({
         id: this.doseIdBase + idx,
-        at: at.getTime(),
-        title: 'PillPal Medicine Reminder',
-        body: `Time for your ${this.formatClock(at)} medicines.`,
+        at: s.at.getTime(),
+        title: s.title,
+        body: s.body,
+        speechText: s.speechText,
+        speechLocale: s.speechLocale,
+        fallbackSpeech: s.fallbackSpeech,
+        speakEnabled: s.speakEnabled,
       }));
       if (upcoming.length > 0) {
         const last = upcoming[upcoming.length - 1];
         alarms.push({
           id: this.keepAliveId,
-          at: last.getTime() + 2 * 3600 * 1000,
+          at: last.at.getTime() + 2 * 3600 * 1000,
           title: 'PillPal',
           body: 'Open PillPal to keep your medicine reminders running.',
+          speechText: '',
+          speechLocale: 'en-US',
+          fallbackSpeech: '',
+          speakEnabled: false,
         });
       }
       try {
@@ -286,12 +348,18 @@ export class OfflineAlarmService {
       await LocalNotifications.cancel({ notifications: stale.map((n) => ({ id: n.id })) });
     }
 
-    const notifications = upcoming.map((at, idx) => ({
+    const notifications = upcoming.map((s, idx) => ({
       id: this.doseIdBase + idx,
-      title: 'PillPal Medicine Reminder',
-      body: `Time for your ${this.formatClock(at)} medicines.`,
+      title: s.title,
+      body: s.body,
       channelId: this.channelId,
-      schedule: { at, allowWhileIdle: true },
+      extra: {
+        speechText: s.speechText,
+        speechLocale: s.speechLocale,
+        fallbackSpeech: s.fallbackSpeech,
+        speakEnabled: s.speakEnabled,
+      },
+      schedule: { at: s.at, allowWhileIdle: true },
     }));
 
     if (upcoming.length > 0) {
@@ -301,7 +369,8 @@ export class OfflineAlarmService {
         title: 'PillPal',
         body: 'Open PillPal to keep your medicine reminders running.',
         channelId: this.channelId,
-        schedule: { at: new Date(last.getTime() + 2 * 3600 * 1000), allowWhileIdle: true },
+        extra: { speechText: '', speechLocale: 'en-US', fallbackSpeech: '', speakEnabled: false },
+        schedule: { at: new Date(last.at.getTime() + 2 * 3600 * 1000), allowWhileIdle: true },
       });
     }
 
@@ -312,17 +381,17 @@ export class OfflineAlarmService {
   }
 
   /** While the web app is open, show browser notifications for doses due in the next 24 hours. */
-  private scheduleWebTimers(upcoming: Date[]): void {
+  private scheduleWebTimers(upcoming: DoseSpeechSlot[]): void {
     this.webTimers.forEach((t) => clearTimeout(t));
     this.webTimers = [];
     if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
     const horizon = Date.now() + 24 * 3600 * 1000;
-    for (const at of upcoming) {
-      if (at.getTime() > horizon) break;
+    for (const s of upcoming) {
+      if (s.at.getTime() > horizon) break;
       this.webTimers.push(
         setTimeout(() => {
-          new Notification('PillPal Medicine Reminder', { body: `Time for your ${this.formatClock(at)} medicines.` });
-        }, at.getTime() - Date.now()),
+          new Notification(s.title, { body: s.body });
+        }, s.at.getTime() - Date.now()),
       );
     }
   }

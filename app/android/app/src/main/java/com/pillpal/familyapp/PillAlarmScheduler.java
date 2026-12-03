@@ -7,9 +7,6 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.media.AudioAttributes;
-import android.media.RingtoneManager;
-import android.net.Uri;
 import android.os.Build;
 import android.util.Log;
 import java.util.ArrayList;
@@ -19,19 +16,20 @@ import org.json.JSONObject;
 
 /**
  * Schedules PillPal dose reminders with AlarmManager.setAlarmClock().
- *
- * setAlarmClock is the API used by the system Clock app: it fires at the exact minute even in
- * Doze / battery-saver and is far more reliable on Xiaomi, Oppo, Vivo, Realme, Samsung etc. than
- * ordinary notification alarms. Alarms are persisted so they survive reboot and app updates.
+ * Speaks scheduled tablet name(s) and meal instructions cleanly via PillVoiceService.
  */
 public final class PillAlarmScheduler {
 
     static final String TAG = "PillAlarm";
     static final String ACTION_DOSE = "com.pillpal.familyapp.DOSE_ALARM";
-    static final String CHANNEL_ID = "pillpal_dose_alarm_v1";
+    static final String CHANNEL_ID = "pillpal_dose_voice_v2";
     static final String EXTRA_ID = "pillpal_alarm_id";
     static final String EXTRA_TITLE = "pillpal_alarm_title";
     static final String EXTRA_BODY = "pillpal_alarm_body";
+    static final String EXTRA_SPEECH_TEXT = "pillpal_speech_text";
+    static final String EXTRA_SPEECH_LOCALE = "pillpal_speech_locale";
+    static final String EXTRA_FALLBACK_SPEECH = "pillpal_fallback_speech";
+    static final String EXTRA_SPEAK_ENABLED = "pillpal_speak_enabled";
 
     private static final String PREFS = "pillpal_alarms";
     private static final String KEY_ALARMS = "alarms";
@@ -45,12 +43,20 @@ public final class PillAlarmScheduler {
         final long at;
         final String title;
         final String body;
+        final String speechText;
+        final String speechLocale;
+        final String fallbackSpeech;
+        final boolean speakEnabled;
 
-        Alarm(int id, long at, String title, String body) {
+        Alarm(int id, long at, String title, String body, String speechText, String speechLocale, String fallbackSpeech, boolean speakEnabled) {
             this.id = id;
             this.at = at;
             this.title = title;
             this.body = body;
+            this.speechText = speechText != null ? speechText : body;
+            this.speechLocale = speechLocale != null && !speechLocale.isEmpty() ? speechLocale : "en-US";
+            this.fallbackSpeech = fallbackSpeech != null && !fallbackSpeech.isEmpty() ? fallbackSpeech : body;
+            this.speakEnabled = speakEnabled;
         }
 
         JSONObject toJson() throws Exception {
@@ -59,11 +65,25 @@ public final class PillAlarmScheduler {
             o.put("at", at);
             o.put("title", title);
             o.put("body", body);
+            o.put("speechText", speechText);
+            o.put("speechLocale", speechLocale);
+            o.put("fallbackSpeech", fallbackSpeech);
+            o.put("speakEnabled", speakEnabled);
             return o;
         }
 
         static Alarm fromJson(JSONObject o) {
-            return new Alarm(o.optInt("id"), o.optLong("at"), o.optString("title", "PillPal"), o.optString("body", ""));
+            String body = o.optString("body", "");
+            return new Alarm(
+                o.optInt("id"),
+                o.optLong("at"),
+                o.optString("title", "PillPal"),
+                body,
+                o.optString("speechText", body),
+                o.optString("speechLocale", "en-US"),
+                o.optString("fallbackSpeech", body),
+                o.optBoolean("speakEnabled", true)
+            );
         }
     }
 
@@ -120,6 +140,10 @@ public final class PillAlarmScheduler {
         i.putExtra(EXTRA_ID, a.id);
         i.putExtra(EXTRA_TITLE, a.title);
         i.putExtra(EXTRA_BODY, a.body);
+        i.putExtra(EXTRA_SPEECH_TEXT, a.speechText);
+        i.putExtra(EXTRA_SPEECH_LOCALE, a.speechLocale);
+        i.putExtra(EXTRA_FALLBACK_SPEECH, a.fallbackSpeech);
+        i.putExtra(EXTRA_SPEAK_ENABLED, a.speakEnabled);
         return PendingIntent.getBroadcast(ctx, a.id, i, PendingIntent.FLAG_UPDATE_CURRENT | immutableFlag());
     }
 
@@ -146,17 +170,23 @@ public final class PillAlarmScheduler {
                 am.set(AlarmManager.RTC_WAKEUP, a.at, pi);
             }
         } catch (Exception e) {
-            Log.e(TAG, "Could not schedule alarm", e);
+            Log.e(PillAlarmScheduler.TAG, "Could not schedule alarm", e);
             setLastError(ctx, "Could not schedule alarm: " + e.getMessage());
         }
     }
 
-    /** One-off alarm for the "ring in 1 minute" test; not stored, does not touch dose alarms. */
-    static void armTest(Context ctx, long at) {
+    /** One-off spoken alarm for the "ring in 1 minute" test. */
+    static void armTest(Context ctx, long at, String speechText, String speechLocale, String fallbackSpeech) {
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
         ensureChannel(ctx);
-        arm(ctx, am, new Alarm(1001, at, "PillPal test reminder", "This is how your medicine reminders will ring."));
+        String msg = (speechText != null && !speechText.isEmpty())
+            ? speechText
+            : "PillPal test reminder. Time for your scheduled medicine.";
+        String fb = (fallbackSpeech != null && !fallbackSpeech.isEmpty())
+            ? fallbackSpeech
+            : "PillPal test reminder. Time for your scheduled medicine.";
+        arm(ctx, am, new Alarm(1001, at, "PillPal spoken test reminder", msg, msg, speechLocale, fb, true));
     }
 
     private static void disarm(Context ctx, AlarmManager am, Alarm a) {
@@ -208,20 +238,14 @@ public final class PillAlarmScheduler {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null || nm.getNotificationChannel(CHANNEL_ID) != null) return;
-        NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Medicine reminders", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("Rings at each medicine time (no medicine names on the lock screen).");
+        NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Spoken medicine reminders", NotificationManager.IMPORTANCE_HIGH);
+        ch.setDescription("Speaks scheduled medicine names loudly when dose reminders trigger.");
         ch.enableVibration(true);
-        ch.setVibrationPattern(new long[] { 0, 600, 300, 600, 300, 600 });
+        ch.setVibrationPattern(new long[] { 0, 450, 220, 450 });
         ch.enableLights(true);
         ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
         ch.setBypassDnd(true);
-        Uri sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-        if (sound == null) sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-        AudioAttributes attrs = new AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build();
-        ch.setSound(sound, attrs);
+        ch.setSound(null, null);
         nm.createNotificationChannel(ch);
     }
 }

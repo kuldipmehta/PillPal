@@ -2,8 +2,9 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AppConfigService } from './app-config.service';
-import { OfflineAlarmService } from './offline-alarm.service';
+import { DoseSpeechSlot, OfflineAlarmService } from './offline-alarm.service';
 import { StandaloneStoreService } from './standalone-store.service';
+import { buildDoseSpeech, LanguageCode, SPEECH_LOCALES, tr } from '../i18n/translations';
 
 export interface UserDto {
   id: string;
@@ -452,13 +453,61 @@ export class PillPalApiService {
    */
   async syncAllAlarms(token: string): Promise<number> {
     if (!token) return 0;
+    const storedLang = (typeof localStorage !== 'undefined' ? localStorage.getItem('pillpal_lang') : null) as LanguageCode | null;
     const persons = (await this.listPersons(token)).filter((p) => p.your_role !== 'viewer');
-    const lists = await Promise.all(persons.map((p) => this.listDoses(token, p.id).catch(() => [] as DoseEventDto[])));
-    const dueTimes = lists
-      .flat()
-      .filter((d) => d.status === 'pending' || d.status === 'snoozed')
-      .map((d) => new Date(d.status === 'snoozed' && d.snoozed_until ? d.snoozed_until : d.planned_at));
-    return this.alarms.scheduleUpcomingDoses(dueTimes);
+    const lists = await Promise.all(
+      persons.map(async (p) => ({
+        person: p,
+        doses: await this.listDoses(token, p.id).catch(() => [] as DoseEventDto[]),
+      })),
+    );
+
+    const grouped = new Map<string, { at: Date; person: PersonDto; items: DoseEventDto[] }>();
+    for (const entry of lists) {
+      for (const d of entry.doses) {
+        if (d.status !== 'pending' && d.status !== 'snoozed') continue;
+        const dt = new Date(d.status === 'snoozed' && d.snoozed_until ? d.snoozed_until : d.planned_at);
+        const ms = dt.getTime();
+        if (!Number.isFinite(ms)) continue;
+        const minKey = Math.floor(ms / 60000) * 60000;
+        const mapKey = `${entry.person.id}:${minKey}`;
+        if (!grouped.has(mapKey)) {
+          grouped.set(mapKey, { at: new Date(minKey), person: entry.person, items: [] });
+        }
+        grouped.get(mapKey)!.items.push(d);
+      }
+    }
+
+    const slots: DoseSpeechSlot[] = Array.from(grouped.values()).map(({ at, person, items }) => {
+      const lang: LanguageCode = storedLang || (person.preferred_language as LanguageCode) || 'en';
+      const medDesc = (d: DoseEventDto, useLang: LanguageCode) => {
+        const base = `${d.drug_name_as_written || 'Medicine'} ${d.strength || ''}`.trim();
+        const foodKey =
+          d.food_timing === 'before_food' || d.food_timing === 'empty_stomach'
+            ? 'beforeFoodOpt'
+            : d.food_timing === 'after_food'
+              ? 'afterFoodOpt'
+              : d.food_timing === 'with_food'
+                ? 'withFoodOpt'
+                : '';
+        return foodKey ? `${base} (${tr(useLang, foodKey)})` : base;
+      };
+      const localizedMeds = items.map((d) => medDesc(d, lang)).join(', ');
+      const englishMeds = items.map((d) => medDesc(d, 'en')).join(', ');
+      const clock = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      const title = `PillPal · ${items.map((d) => `${d.drug_name_as_written || 'Medicine'} ${d.strength || ''}`.trim()).join(', ')}`;
+      return {
+        at,
+        title,
+        body: `${clock} · ${localizedMeds}`,
+        speechText: buildDoseSpeech(lang, person.display_name, localizedMeds),
+        speechLocale: SPEECH_LOCALES[lang] || 'en-US',
+        fallbackSpeech: buildDoseSpeech('en', person.display_name, englishMeds),
+        speakEnabled: person.voice_reminders_enabled !== false,
+      };
+    });
+
+    return this.alarms.scheduleUpcomingDoses(slots);
   }
 
   /** Medicines typed in by the user (name + morning/noon/night + before/after food) — active immediately. */

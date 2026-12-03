@@ -256,7 +256,10 @@ export class TodayRoutineComponent implements OnChanges {
   }
 
   async ringTest(): Promise<void> {
-    this.statusChanged.emit(await this.alarms.scheduleTestInOneMinute());
+    const sampleMed = this.nextDose
+      ? `${this.nextDose.drug_name_as_written || 'Medicine'} ${this.nextDose.strength || ''}`.trim()
+      : 'Metformin 500 mg';
+    this.statusChanged.emit(await this.alarms.scheduleTestInOneMinute(this.personName, this.lang, sampleMed));
   }
 
   async resyncAlarms(): Promise<void> {

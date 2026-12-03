@@ -30,12 +30,17 @@ public class PillAlarmPlugin extends Plugin {
             if (arr != null) {
                 for (int i = 0; i < arr.length(); i++) {
                     JSONObject o = arr.getJSONObject(i);
+                    String body = o.optString("body", "Time for your medicines.");
                     list.add(
                         new PillAlarmScheduler.Alarm(
                             o.getInt("id"),
                             o.getLong("at"),
                             o.optString("title", "PillPal Medicine Reminder"),
-                            o.optString("body", "Time for your medicines.")
+                            body,
+                            o.optString("speechText", body),
+                            o.optString("speechLocale", "en-US"),
+                            o.optString("fallbackSpeech", body),
+                            o.optBoolean("speakEnabled", true)
                         )
                     );
                 }
@@ -53,7 +58,10 @@ public class PillAlarmPlugin extends Plugin {
     @PluginMethod
     public void scheduleTest(PluginCall call) {
         int seconds = call.getInt("seconds", 60);
-        PillAlarmScheduler.armTest(getContext(), System.currentTimeMillis() + seconds * 1000L);
+        String speechText = call.getString("speechText", "PillPal test reminder. Please take your scheduled medicine.");
+        String speechLocale = call.getString("speechLocale", "en-US");
+        String fallbackSpeech = call.getString("fallbackSpeech", "PillPal test reminder. Please take your scheduled medicine.");
+        PillAlarmScheduler.armTest(getContext(), System.currentTimeMillis() + seconds * 1000L, speechText, speechLocale, fallbackSpeech);
         call.resolve(status(getContext()));
     }
 
