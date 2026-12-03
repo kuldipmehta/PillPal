@@ -5,6 +5,7 @@ import {
   EventEmitter,
   HostListener,
   Input,
+  OnDestroy,
   Output,
   ViewChild,
   forwardRef,
@@ -31,7 +32,7 @@ export interface SelectOption {
     },
   ],
   template: `
-    <div class="pp-custom-select" [class.open]="isOpen" [class.disabled]="isDisabled">
+    <div #container class="pp-custom-select" [class.open]="isOpen" [class.disabled]="isDisabled">
       <button
         #triggerBtn
         type="button"
@@ -50,41 +51,45 @@ export interface SelectOption {
         <ion-icon name="chevron-down-outline" class="pp-select-chevron" [class.open]="isOpen"></ion-icon>
       </button>
 
-      <div *ngIf="isOpen" class="pp-select-backdrop" (click)="close()"></div>
+      <div #portalRoot class="pp-select-portal-root" [hidden]="!isOpen">
+        <div *ngIf="isOpen" class="pp-select-backdrop" (click)="close()"></div>
 
-      <div
-        *ngIf="isOpen"
-        class="pp-select-menu"
-        role="listbox"
-        [ngStyle]="menuStyle"
-        (click)="$event.stopPropagation()"
-      >
-        <button
-          *ngFor="let opt of options"
-          type="button"
-          role="option"
-          class="pp-select-opt"
-          [class.selected]="opt.value === currentValue"
-          [attr.aria-selected]="opt.value === currentValue"
-          (click)="choose(opt, $event)"
+        <div
+          *ngIf="isOpen"
+          class="pp-select-menu"
+          role="listbox"
+          [ngStyle]="menuStyle"
+          (click)="$event.stopPropagation()"
         >
-          <span class="pp-select-opt-main">
-            <ion-icon *ngIf="opt.icon" [name]="opt.icon" class="pp-select-opt-ico"></ion-icon>
-            <span class="pp-select-opt-copy">
-              <span class="pp-select-opt-lbl">{{ opt.label }}</span>
-              <span *ngIf="opt.meta" class="pp-select-opt-meta">{{ opt.meta }}</span>
+          <button
+            *ngFor="let opt of options"
+            type="button"
+            role="option"
+            class="pp-select-opt"
+            [class.selected]="opt.value === currentValue"
+            [attr.aria-selected]="opt.value === currentValue"
+            (click)="choose(opt, $event)"
+          >
+            <span class="pp-select-opt-main">
+              <ion-icon *ngIf="opt.icon" [name]="opt.icon" class="pp-select-opt-ico"></ion-icon>
+              <span class="pp-select-opt-copy">
+                <span class="pp-select-opt-lbl">{{ opt.label }}</span>
+                <span *ngIf="opt.meta" class="pp-select-opt-meta">{{ opt.meta }}</span>
+              </span>
             </span>
-          </span>
-          <ion-icon *ngIf="opt.value === currentValue" name="checkmark-outline" class="pp-select-check"></ion-icon>
-        </button>
+            <ion-icon *ngIf="opt.value === currentValue" name="checkmark-outline" class="pp-select-check"></ion-icon>
+          </button>
+        </div>
       </div>
     </div>
   `,
 })
-export class PillPalSelectComponent implements ControlValueAccessor {
+export class PillPalSelectComponent implements ControlValueAccessor, OnDestroy {
   private static activeDropdown: PillPalSelectComponent | null = null;
 
+  @ViewChild('container') container?: ElementRef<HTMLDivElement>;
   @ViewChild('triggerBtn') triggerBtn?: ElementRef<HTMLButtonElement>;
+  @ViewChild('portalRoot') portalRoot?: ElementRef<HTMLDivElement>;
 
   @Input() options: SelectOption[] = [];
   @Input() variant: 'field' | 'pill' | 'dark-pill' = 'field';
@@ -148,6 +153,7 @@ export class PillPalSelectComponent implements ControlValueAccessor {
       PillPalSelectComponent.activeDropdown.close();
     }
     PillPalSelectComponent.activeDropdown = this;
+    this.mountPortalToBody();
     this.updatePosition();
     this.isOpen = true;
   }
@@ -166,8 +172,19 @@ export class PillPalSelectComponent implements ControlValueAccessor {
     if (!this.isOpen) return;
     this.isOpen = false;
     this.onTouched();
+    this.restorePortal();
     if (PillPalSelectComponent.activeDropdown === this) {
       PillPalSelectComponent.activeDropdown = null;
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (PillPalSelectComponent.activeDropdown === this) {
+      PillPalSelectComponent.activeDropdown = null;
+    }
+    const portal = this.portalRoot?.nativeElement;
+    if (portal && portal.parentNode === document.body) {
+      document.body.removeChild(portal);
     }
   }
 
@@ -183,13 +200,28 @@ export class PillPalSelectComponent implements ControlValueAccessor {
     }
   }
 
+  private mountPortalToBody(): void {
+    const portal = this.portalRoot?.nativeElement;
+    if (portal && portal.parentNode !== document.body) {
+      document.body.appendChild(portal);
+    }
+  }
+
+  private restorePortal(): void {
+    const portal = this.portalRoot?.nativeElement;
+    const host = this.container?.nativeElement;
+    if (portal && host && portal.parentNode !== host) {
+      host.appendChild(portal);
+    }
+  }
+
   private updatePosition(): void {
     const el = this.triggerBtn?.nativeElement;
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const minW = this.variant === 'field' ? rect.width : Math.max(rect.width, 185);
+    const minW = this.variant === 'field' ? rect.width : Math.max(rect.width, 195);
     const width = Math.min(Math.max(minW, rect.width), Math.min(340, vw - 24));
     let left = rect.left;
     if (left + width > vw - 12) {
