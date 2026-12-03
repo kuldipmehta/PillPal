@@ -185,6 +185,7 @@ public sealed class Module1Tests : IClassFixture<WebApplicationFactory<Program>>
 
     private sealed class CapturingResetEmailSender : IPasswordResetEmailSender
     {
+        public bool IsConfigured => true;
         public string? LastResetUrl { get; private set; }
 
         public Task<bool> SendResetLinkAsync(string toEmail, string fullName, string resetUrl, CancellationToken ct = default)

@@ -253,6 +253,9 @@ public static class PillPalEndpoints
             if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
                 return Error("Please enter a valid email address.", 400);
 
+            if (!emailSender.IsConfigured)
+                return Error("Email sending is not configured on the server yet. Add PillPal__BrevoApiKey, PillPal__ResendApiKey, or Gmail SMTP credentials in Railway Variables.", 503);
+
             var genericMsg = $"If an account exists for {email}, a password reset link has been sent. Please check your inbox (and spam folder).";
             var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
             if (user is null)
@@ -280,7 +283,9 @@ public static class PillPalEndpoints
 
             var baseUrl = ResolveSafeFrontendBaseUrl(req.AppBaseUrl, opts.Value);
             var resetUrl = $"{baseUrl}/?reset_token={Uri.EscapeDataString(rawToken)}";
-            await emailSender.SendResetLinkAsync(user.Email, user.FullName, resetUrl, ct);
+            var sent = await emailSender.SendResetLinkAsync(user.Email, user.FullName, resetUrl, ct);
+            if (!sent)
+                return Error("Could not deliver the reset email. Please check the configured Brevo/Resend/SMTP credentials or Railway API logs.", 502);
 
             return Results.Ok(new { message = genericMsg });
         });

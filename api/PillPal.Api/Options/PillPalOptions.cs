@@ -21,6 +21,7 @@ public sealed class PillPalOptions
     public string AllowedOrigins { get; set; } = string.Empty;
     public string FrontendBaseUrl { get; set; } = "https://web-production-5430aa28.up.railway.app";
     public string ResendApiKey { get; set; } = string.Empty;
+    public string BrevoApiKey { get; set; } = string.Empty;
     public string EmailFromAddress { get; set; } = "PillPal <onboarding@resend.dev>";
     public string SmtpHost { get; set; } = string.Empty;
     public int SmtpPort { get; set; } = 587;

@@ -371,6 +371,7 @@ public sealed class CareAccessService
 
 public interface IPasswordResetEmailSender
 {
+    bool IsConfigured { get; }
     Task<bool> SendResetLinkAsync(string toEmail, string fullName, string resetUrl, CancellationToken ct = default);
 }
 
@@ -390,6 +391,11 @@ public sealed class PasswordResetEmailSender : IPasswordResetEmailSender
         _logger = logger;
     }
 
+    public bool IsConfigured =>
+        !string.IsNullOrWhiteSpace(_options.BrevoApiKey)
+        || !string.IsNullOrWhiteSpace(_options.ResendApiKey)
+        || !string.IsNullOrWhiteSpace(_options.SmtpHost);
+
     public async Task<bool> SendResetLinkAsync(string toEmail, string fullName, string resetUrl, CancellationToken ct = default)
     {
         var recipientName = string.IsNullOrWhiteSpace(fullName) ? "there" : WebUtility.HtmlEncode(fullName.Trim());
@@ -408,6 +414,27 @@ public sealed class PasswordResetEmailSender : IPasswordResetEmailSender
             $"<p style=\"font-size:13px;color:#586975;\">Or copy and paste this link:<br/><a href=\"{encodedUrl}\">{encodedUrl}</a></p>" +
             $"<p style=\"font-size:12px;color:#586975;\">If you did not request this reset, you can safely ignore this email.</p>" +
             $"</div>";
+
+        if (!string.IsNullOrWhiteSpace(_options.BrevoApiKey))
+        {
+            var senderEmail = ExtractEmailAddress(_options.EmailFromAddress, _options.SmtpUsername);
+            using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.brevo.com/v3/smtp/email");
+            req.Headers.TryAddWithoutValidation("api-key", _options.BrevoApiKey.Trim());
+            var payload = new
+            {
+                sender = new { name = "PillPal", email = senderEmail },
+                to = new[] { new { email = toEmail, name = string.IsNullOrWhiteSpace(fullName) ? toEmail : fullName.Trim() } },
+                subject,
+                htmlContent = htmlBody,
+                textContent = textBody,
+            };
+            req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            using var resp = await _http.SendAsync(req, ct);
+            if (resp.IsSuccessStatusCode) return true;
+            var errBody = await resp.Content.ReadAsStringAsync(ct);
+            _logger.LogWarning("Brevo password reset email failed ({Status}): {Body}", (int)resp.StatusCode, errBody);
+            return false;
+        }
 
         if (!string.IsNullOrWhiteSpace(_options.ResendApiKey))
         {
@@ -431,23 +458,32 @@ public sealed class PasswordResetEmailSender : IPasswordResetEmailSender
 
         if (!string.IsNullOrWhiteSpace(_options.SmtpHost))
         {
-            var fromAddr = ExtractEmailAddress(_options.EmailFromAddress, _options.SmtpUsername);
-            using var message = new MailMessage(fromAddr, toEmail, subject, htmlBody) { IsBodyHtml = true };
-            using var smtp = new SmtpClient(_options.SmtpHost.Trim(), _options.SmtpPort)
+            try
             {
-                EnableSsl = _options.SmtpUseSsl,
-                DeliveryMethod = SmtpDeliveryMethod.Network,
-            };
-            if (!string.IsNullOrWhiteSpace(_options.SmtpUsername))
-            {
-                smtp.UseDefaultCredentials = false;
-                smtp.Credentials = new NetworkCredential(_options.SmtpUsername.Trim(), _options.SmtpPassword);
+                var fromAddr = ExtractEmailAddress(_options.EmailFromAddress, _options.SmtpUsername);
+                using var message = new MailMessage(fromAddr, toEmail, subject, htmlBody) { IsBodyHtml = true };
+                using var smtp = new SmtpClient(_options.SmtpHost.Trim(), _options.SmtpPort)
+                {
+                    EnableSsl = _options.SmtpUseSsl,
+                    DeliveryMethod = SmtpDeliveryMethod.Network,
+                    Timeout = 12000,
+                };
+                if (!string.IsNullOrWhiteSpace(_options.SmtpUsername))
+                {
+                    smtp.UseDefaultCredentials = false;
+                    smtp.Credentials = new NetworkCredential(_options.SmtpUsername.Trim(), _options.SmtpPassword);
+                }
+                await smtp.SendMailAsync(message, ct);
+                return true;
             }
-            await smtp.SendMailAsync(message, ct);
-            return true;
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "SMTP password reset email failed for {Email}", toEmail);
+                return false;
+            }
         }
 
-        _logger.LogInformation("No ResendApiKey or SmtpHost configured. Password reset link for {Email}: {Url}", toEmail, resetUrl);
+        _logger.LogInformation("No email provider configured. Password reset link for {Email}: {Url}", toEmail, resetUrl);
         return false;
     }
 
