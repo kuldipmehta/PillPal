@@ -1,47 +1,63 @@
-<div *ngIf="history" class="pp-card">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+<!-- Matches Screenshot 3 Left: Doctor Visit Summary & 30-Day Adherence Report -->
+<div *ngIf="history" class="pp-card pp-report-card">
+  <div class="pp-report-head">
     <div>
-      <h2 class="pp-section-title" style="margin:0;">{{ t('doctorSummary') }} — {{ history.person_name }}</h2>
-      <small style="color:var(--pp-muted);">{{ history.disclaimer }}</small>
+      <div class="pp-report-brand">
+        <span class="pp-logo-badge teal sm"><ion-icon name="shield-checkmark-outline"></ion-icon></span>
+        <span>PillPal</span>
+      </div>
+      <h2 class="pp-report-title">{{ t('doctorSummary') }} — {{ history.person_name }}</h2>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <ion-button size="small" fill="outline" (click)="exportCsv()">
-        <ion-icon name="download-outline" slot="start"></ion-icon>
-        {{ t('exportCsv') }}
-      </ion-button>
-      <ion-button size="small" (click)="printReport()">
-        <ion-icon name="print-outline" slot="start"></ion-icon>
-        {{ t('printBtn') }}
-      </ion-button>
+
+    <div class="pp-report-actions no-print">
+      <button type="button" class="pp-pill-btn" (click)="exportCsv()">
+        <ion-icon name="download-outline"></ion-icon>
+        <span>{{ t('exportCsv') }}</span>
+      </button>
+      <button type="button" class="pp-pill-btn" (click)="printReport()">
+        <ion-icon name="print-outline"></ion-icon>
+        <span>{{ t('printBtn') }}</span>
+      </button>
     </div>
   </div>
 
   <div class="pp-stat-grid">
-    <div class="pp-card" style="margin:0;">
-      <small style="color:var(--pp-muted);">{{ t('adherence30d') }}</small>
-      <h2 style="margin:4px 0;color:#0a5c63;">{{ history.summary.adherence_rate_percent }}%</h2>
+    <div class="pp-stat-accent-card accent-teal">
+      <div class="pp-stat-val teal">{{ history.summary.adherence_rate_percent }}%</div>
+      <div class="pp-stat-lbl">{{ t('adherence30d') }}</div>
     </div>
-    <div class="pp-card" style="margin:0;">
-      <small style="color:var(--pp-muted);">{{ t('takenSkipped') }}</small>
-      <h2 style="margin:4px 0;color:#10b981;">{{ history.summary.taken }} / {{ history.summary.skipped }}</h2>
+    <div class="pp-stat-accent-card accent-green">
+      <div class="pp-stat-val green">{{ history.summary.taken }}</div>
+      <div class="pp-stat-lbl">{{ t('taken') }} / {{ history.summary.skipped }} {{ t('skip') }}</div>
     </div>
-    <div class="pp-card" style="margin:0;">
-      <small style="color:var(--pp-muted);">{{ t('missedLabel') }}</small>
-      <h2 style="margin:4px 0;color:#f43f5e;">{{ history.summary.missed }}</h2>
+    <div class="pp-stat-accent-card accent-coral">
+      <div class="pp-stat-val coral">{{ history.summary.missed }}</div>
+      <div class="pp-stat-lbl">{{ t('missedLabel') }}</div>
     </div>
   </div>
 
-  <div class="pp-row" *ngFor="let ev of history.events.slice(0, 25)">
-    <div>
-      <strong>{{ ev.drug_name_as_written }}</strong> {{ ev.strength }}
-      <div style="font-size:0.85em;color:var(--pp-muted);">{{ ev.planned_at | date:'medium' }}</div>
+  <div class="pp-report-table">
+    <div *ngFor="let ev of history.events.slice(0, 25)" class="pp-report-row">
+      <span class="pp-report-date">{{ ev.planned_at | date:'MMM d, h:mm a' }}</span>
+      <strong class="pp-report-med">{{ ev.drug_name_as_written }} {{ ev.strength }}</strong>
+      <span
+        class="pp-pill-status"
+        [ngClass]="ev.status === 'taken' ? 'st-taken' : ev.status === 'missed' ? 'st-missed' : 'st-due'"
+      >
+        {{ ev.status | titlecase }}
+      </span>
+      <span
+        class="pp-report-ico"
+        [ngClass]="ev.status === 'taken' ? 'ok' : ev.status === 'missed' ? 'bad' : 'warn'"
+      >
+        <ion-icon [name]="ev.status === 'taken' ? 'checkmark-outline' : ev.status === 'missed' ? 'close-circle-outline' : 'time-outline'"></ion-icon>
+      </span>
     </div>
-    <ion-badge [color]="ev.status === 'taken' ? 'success' : ev.status === 'missed' ? 'danger' : 'medium'">
-      {{ ev.status }}
-    </ion-badge>
   </div>
 
-  <div style="margin-top:20px;padding-top:14px;border-top:1px solid var(--pp-border);">
+  <div class="pp-report-disclaimer">{{ history.disclaimer }}</div>
+
+  <div class="no-print" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--pp-border);">
     <ion-button color="danger" fill="outline" size="small" (click)="deleteRequested.emit()">
       <ion-icon name="trash-outline" slot="start"></ion-icon>
       Delete My Account &amp; Data

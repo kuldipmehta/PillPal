@@ -1,13 +1,13 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
-import { IonBadge, IonButton, IonIcon } from '@ionic/angular/standalone';
+import { IonButton, IonIcon } from '@ionic/angular/standalone';
 import { LanguageCode, tr } from '../../core/i18n/translations';
 import { AdherenceHistoryDto, PillPalApiService } from '../../core/services/pillpal-api.service';
 
 @Component({
   selector: 'app-doctor-history',
   standalone: true,
-  imports: [CommonModule, IonButton, IonIcon, IonBadge],
+  imports: [CommonModule, IonButton, IonIcon],
   templateUrl: './doctor-history.component.html',
 })
 export class DoctorHistoryComponent implements OnChanges {

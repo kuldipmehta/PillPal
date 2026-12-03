@@ -1,14 +1,14 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonBadge, IonButton, IonIcon } from '@ionic/angular/standalone';
+import { IonIcon } from '@ionic/angular/standalone';
 import { LanguageCode, tr } from '../../core/i18n/translations';
 import { AppointmentDto, MedicationDto, PillPalApiService } from '../../core/services/pillpal-api.service';
 
 @Component({
   selector: 'app-refills-visits',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonButton, IonIcon, IonBadge],
+  imports: [CommonModule, FormsModule, IonIcon],
   templateUrl: './refills-visits.component.html',
 })
 export class RefillsVisitsComponent implements OnChanges {
@@ -35,6 +35,11 @@ export class RefillsVisitsComponent implements OnChanges {
 
   t(key: string): string {
     return tr(this.lang, key);
+  }
+
+  stockPercent(m: MedicationDto): number {
+    const days = m.days_until_refill ?? 18;
+    return Math.max(8, Math.min(100, Math.round((days / 30) * 100)));
   }
 
   async refresh(): Promise<void> {

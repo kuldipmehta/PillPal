@@ -1,15 +1,15 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonBadge, IonButton, IonIcon } from '@ionic/angular/standalone';
-import { LanguageCode, tr } from '../../core/i18n/translations';
+import { IonBadge, IonIcon } from '@ionic/angular/standalone';
+import { LANGUAGES, LanguageCode, tr } from '../../core/i18n/translations';
 import { DoseEventDto, NotificationDto, PersonDto, PillPalApiService, SafetyCheckResponse } from '../../core/services/pillpal-api.service';
 import { AlarmDiagnostics, OfflineAlarmService } from '../../core/services/offline-alarm.service';
 
 @Component({
   selector: 'app-today-routine',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonButton, IonIcon, IonBadge],
+  imports: [CommonModule, FormsModule, IonIcon, IonBadge],
   templateUrl: './today-routine.component.html',
 })
 export class TodayRoutineComponent implements OnChanges {
@@ -108,6 +108,104 @@ export class TodayRoutineComponent implements OnChanges {
         (d) => (d.status === 'pending' || d.status === 'snoozed') && new Date(d.snoozed_until || d.planned_at).getTime() >= now - 45 * 60000,
       ) ?? null
     );
+  }
+
+  get firstName(): string {
+    return (this.personName || 'Family').trim().split(/\s+/)[0];
+  }
+
+  get greetingTitle(): string {
+    if (this.isReadOnly) return `${this.firstName}'s day`;
+    const hr = new Date().getHours();
+    const period = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+    return `${period}, ${this.firstName}`;
+  }
+
+  get todayFormatted(): string {
+    return new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+
+  get todayOnlyDoses(): DoseEventDto[] {
+    const now = new Date();
+    const k = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+    const today = this.doses.filter((d) => {
+      const dt = new Date(d.planned_at);
+      return `${dt.getFullYear()}-${dt.getMonth()}-${dt.getDate()}` === k;
+    });
+    return today.length > 0 ? today : this.doseGroups[0]?.items || [];
+  }
+
+  get totalTodayCount(): number {
+    return this.todayOnlyDoses.length;
+  }
+
+  get takenTodayCount(): number {
+    return this.todayOnlyDoses.filter((d) => d.status === 'taken').length;
+  }
+
+  get missedTodayCount(): number {
+    return this.todayOnlyDoses.filter((d) => d.status === 'missed').length;
+  }
+
+  get progressPercent(): number {
+    if (this.totalTodayCount === 0) return 0;
+    return Math.round((this.takenTodayCount / this.totalTodayCount) * 100);
+  }
+
+  get nextDueTimeLabel(): string {
+    const nd = this.nextDose;
+    if (!nd) return '';
+    return new Date(nd.snoozed_until || nd.planned_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+
+  get latestMissedDose(): DoseEventDto | null {
+    return this.todayOnlyDoses.find((d) => d.status === 'missed') ?? this.doses.find((d) => d.status === 'missed') ?? null;
+  }
+
+  get seniorTargetDose(): DoseEventDto | null {
+    return this.nextDose ?? this.latestMissedDose ?? this.todayOnlyDoses.find((d) => this.isActionable(d)) ?? null;
+  }
+
+  get seniorVoiceLabel(): string {
+    const langOpt = LANGUAGES.find((l) => l.code === this.lang);
+    return `Play Voice Reminder (${langOpt?.label.split(' ')[0] || 'English'})`;
+  }
+
+  isDueNow(d: DoseEventDto): boolean {
+    if (d.status === 'snoozed') return true;
+    if (d.status !== 'pending') return false;
+    const due = new Date(d.planned_at).getTime();
+    return due <= Date.now() + 45 * 60000;
+  }
+
+  slotLabel(d: DoseEventDto): string {
+    const h = new Date(d.planned_at).getHours();
+    if (h < 12) return this.t('morning');
+    if (h < 17) return this.t('noon');
+    return this.t('night');
+  }
+
+  doseRowStatus(d: DoseEventDto): { label: string; cls: string } {
+    if (d.status === 'taken') {
+      if (this.isReadOnly && d.acted_at) {
+        const tm = new Date(d.acted_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        return { label: `${this.t('taken')} ${tm}`, cls: 'taken' };
+      }
+      return { label: this.t('taken'), cls: 'taken' };
+    }
+    if (d.status === 'missed') return { label: 'Missed', cls: 'missed' };
+    if (d.status === 'skipped') return { label: 'Skipped', cls: 'later' };
+    if (this.isDueNow(d)) return { label: 'Due now', cls: 'due' };
+    return { label: 'Later', cls: 'later' };
+  }
+
+  async sendCareReminder(): Promise<void> {
+    await this.syncAlerts();
+    this.statusChanged.emit(`Reminder nudge queued for ${this.firstName}.`);
+  }
+
+  callCarePatient(): void {
+    this.statusChanged.emit(`Please call ${this.firstName} to check on today's scheduled dose.`);
   }
 
   get isNative(): boolean {

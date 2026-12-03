@@ -5,7 +5,6 @@ import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import {
   IonApp,
-  IonBadge,
   IonButton,
   IonContent,
   IonIcon,
@@ -36,7 +35,6 @@ import { TodayRoutineComponent } from './pages/today/today-routine.component';
     IonContent,
     IonButton,
     IonIcon,
-    IonBadge,
     TodayRoutineComponent,
     PrescriptionVerifyComponent,
     RefillsVisitsComponent,
@@ -47,6 +45,11 @@ import { TodayRoutineComponent } from './pages/today/today-routine.component';
 export class AppComponent implements OnInit {
   @ViewChild(IonContent) content?: IonContent;
   readonly languages = LANGUAGES;
+  readonly quickLanguages: Array<{ code: LanguageCode; short: string }> = [
+    { code: 'en', short: 'EN' },
+    { code: 'hi', short: 'हिन्दी' },
+    { code: 'es', short: 'ES' },
+  ];
   token: string | null = localStorage.getItem('pillpal_token');
   user: UserDto | null = null;
   lang: LanguageCode = (localStorage.getItem('pillpal_lang') as LanguageCode) || 'en';
@@ -55,6 +58,7 @@ export class AppComponent implements OnInit {
   showPassword = false;
   showAddProfile = false;
   showSettings = false;
+  showInviteForm = false;
   authMode: 'login' | 'register' = 'login';
 
   email = '';
@@ -165,6 +169,33 @@ export class AppComponent implements OnInit {
 
   get activePerson(): PersonDto | null {
     return this.persons.find((p) => p.id === this.activePersonId) ?? null;
+  }
+
+  get currentPageTitle(): string {
+    switch (this.activeTab) {
+      case 'today':
+        return this.t('todayTitle');
+      case 'prescriptions':
+        return this.t('tabPrescriptions');
+      case 'refills':
+        return this.t('tabRefills');
+      case 'care':
+        return this.t('careCircleTitle');
+      case 'history':
+        return this.t('tabHistory');
+    }
+  }
+
+  initials(name: string | undefined): string {
+    const clean = (name || 'U').trim();
+    const parts = clean.split(/\s+/);
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    return clean.slice(0, 2).toUpperCase();
+  }
+
+  avatarTone(index: number): string {
+    const tones = ['#0c625b', '#0d9488', '#2563eb', '#7c3aed', '#d97706'];
+    return tones[index % tones.length];
   }
 
   t(key: string): string {
@@ -364,6 +395,7 @@ export class AppComponent implements OnInit {
     try {
       await this.api.inviteMember(this.token, this.activePersonId, this.inviteEmail.trim(), this.inviteRole, this.inviteRelation);
       this.inviteEmail = '';
+      this.showInviteForm = false;
       this.statusMsg = 'Family member added. Grant explicit consent below before they can view records.';
       await this.loadCareCircle();
     } catch (err: unknown) {

@@ -1,30 +1,49 @@
 <ion-app>
   <ion-content>
     <!-- ===================================================
-         LOGIN & WELCOME
+         LOGIN & WELCOME (Matches Screenshot 6 Mobile + Desktop)
          =================================================== -->
     <div *ngIf="!token" class="pp-login-wrap">
       <div class="pp-login-grid">
         <div class="pp-login-hero">
+          <svg class="pp-hero-watermark" viewBox="0 0 180 180" aria-hidden="true">
+            <path d="M90 14L154 40V92C154 134 126 164 90 174C54 164 26 134 26 92V40L90 14Z" fill="none" stroke="white" stroke-width="5"/>
+            <rect x="64" y="68" width="52" height="24" rx="12" transform="rotate(-35 90 80)" fill="none" stroke="white" stroke-width="5"/>
+          </svg>
+
           <div>
             <div class="pp-login-hero-top">
               <div class="pp-brand-row">
-                <ion-icon name="shield-checkmark-outline" style="font-size:24px;color:#34d399;"></ion-icon>
+                <span class="pp-logo-badge">
+                  <ion-icon name="shield-checkmark-outline"></ion-icon>
+                </span>
                 <span>PillPal</span>
               </div>
-              <select
-                class="pp-lang-select pp-lang-select-dark"
-                aria-label="Language"
-                [ngModel]="lang"
-                (ngModelChange)="setLanguage($event)"
-              >
-                <option *ngFor="let l of languages" [value]="l.code">{{ l.label }}</option>
-              </select>
+
+              <div class="pp-lang-switch-group">
+                <div class="pp-lang-pill" role="group" aria-label="Quick language">
+                  <button
+                    *ngFor="let ql of quickLanguages"
+                    type="button"
+                    [class.active]="lang === ql.code"
+                    (click)="setLanguage(ql.code)"
+                  >
+                    {{ ql.short }}
+                  </button>
+                </div>
+                <select
+                  class="pp-lang-select pp-lang-select-dark"
+                  aria-label="All Languages"
+                  [ngModel]="lang"
+                  (ngModelChange)="setLanguage($event)"
+                >
+                  <option *ngFor="let l of languages" [value]="l.code">{{ l.label }}</option>
+                </select>
+              </div>
             </div>
+
             <h1>{{ t('heroTitle') }}</h1>
-            <p class="pp-hero-desc" style="color:#cbd5e1;font-size:0.95em;line-height:1.5;margin:0;">
-              {{ t('heroSub') }}
-            </p>
+            <p class="pp-hero-desc">{{ t('heroSub') }}</p>
           </div>
 
           <div class="pp-trust-row">
@@ -35,72 +54,101 @@
         </div>
 
         <div class="pp-login-form-pane">
-          <div class="pp-auth-card">
-            <h2 style="margin:0 0 14px;font-size:1.22em;text-align:center;">{{ t('welcome') }}</h2>
-
-            <div *ngIf="errorMsg" style="margin-bottom:10px;padding:8px 10px;border-radius:10px;background:#fff1f2;color:#881337;font-size:0.86em;">
-              {{ errorMsg }}
-            </div>
-            <div *ngIf="statusMsg" style="margin-bottom:10px;padding:8px 10px;border-radius:10px;background:#ecfdf5;color:#064e3b;font-size:0.86em;">
-              {{ statusMsg }}
-            </div>
-
-            <div style="display:grid;gap:8px;">
-              <button type="button" class="pp-sso-btn" (click)="loginWithGoogle()">
-                <svg width="17" height="17" viewBox="0 0 48 48" aria-hidden="true">
-                  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-                  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-                  <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-                  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-                </svg>
-                <span>{{ t('ssoGoogle') }}</span>
+          <div class="pp-login-top-lang-desktop">
+            <div class="pp-lang-pill light" role="group" aria-label="Language">
+              <button
+                *ngFor="let ql of quickLanguages"
+                type="button"
+                [class.active]="lang === ql.code"
+                (click)="setLanguage(ql.code)"
+              >
+                {{ ql.short }}
               </button>
             </div>
+            <select
+              class="pp-lang-select"
+              aria-label="More languages"
+              [ngModel]="lang"
+              (ngModelChange)="setLanguage($event)"
+            >
+              <option *ngFor="let l of languages" [value]="l.code">{{ l.label }}</option>
+            </select>
+          </div>
+
+          <div class="pp-auth-card">
+            <h2 class="pp-auth-title">{{ t('welcome') }}</h2>
+
+            <div *ngIf="errorMsg" class="pp-alert pp-alert-error">{{ errorMsg }}</div>
+            <div *ngIf="statusMsg" class="pp-alert pp-alert-ok">{{ statusMsg }}</div>
+
+            <button type="button" class="pp-sso-btn" (click)="loginWithGoogle()">
+              <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+              </svg>
+              <span>{{ t('ssoGoogle') }}</span>
+            </button>
 
             <div class="pp-divider">{{ t('orEmail') }}</div>
 
-            <form (ngSubmit)="submitEmailAuth()" style="display:grid;gap:9px;">
-              <input *ngIf="authMode === 'register'" class="pp-input" [(ngModel)]="fullName" name="fullName" placeholder="Full name" required />
-              <input class="pp-input" [(ngModel)]="email" name="email" type="email" placeholder="you@example.com" required />
-              <div style="position:relative;">
-                <input
-                  class="pp-input"
-                  [(ngModel)]="password"
-                  name="password"
-                  [type]="showPassword ? 'text' : 'password'"
-                  placeholder="Password"
-                  required
-                  style="padding-right:38px;"
-                />
-                <button
-                  type="button"
-                  (click)="showPassword = !showPassword"
-                  style="position:absolute;right:10px;top:50%;transform:translateY(-50%);border:none;background:transparent;cursor:pointer;color:#475569;"
-                  aria-label="Toggle password"
-                >
-                  <ion-icon [name]="showPassword ? 'eye-off-outline' : 'eye-outline'" style="font-size:18px;"></ion-icon>
-                </button>
+            <form (ngSubmit)="submitEmailAuth()" class="pp-stack-sm">
+              <label *ngIf="authMode === 'register'" class="pp-field">
+                <span class="pp-label">Full name</span>
+                <input class="pp-input" [(ngModel)]="fullName" name="fullName" placeholder="Asha Devi" required />
+              </label>
+
+              <label class="pp-field">
+                <span class="pp-label">Email</span>
+                <input class="pp-input" [(ngModel)]="email" name="email" type="email" placeholder="you@example.com" required />
+              </label>
+
+              <div class="pp-field">
+                <div class="pp-label-row">
+                  <span class="pp-label">Password</span>
+                  <a href="javascript:void(0)" (click)="forgotPassword()" class="pp-link-inline">{{ t('forgotPwd') }}</a>
+                </div>
+                <div class="pp-pw-wrap">
+                  <input
+                    class="pp-input"
+                    [(ngModel)]="password"
+                    name="password"
+                    [type]="showPassword ? 'text' : 'password'"
+                    placeholder="••••••••"
+                    required
+                  />
+                  <button
+                    type="button"
+                    class="pp-pw-eye"
+                    (click)="showPassword = !showPassword"
+                    aria-label="Toggle password"
+                  >
+                    <ion-icon [name]="showPassword ? 'eye-off-outline' : 'eye-outline'"></ion-icon>
+                  </button>
+                </div>
               </div>
-              <div style="text-align:right;font-size:0.8em;">
-                <a href="javascript:void(0)" (click)="forgotPassword()" style="color:#0a5c63;font-weight:600;text-decoration:none;">{{ t('forgotPwd') }}</a>
-              </div>
-              <button type="submit" class="pp-primary-btn">{{ authMode === 'register' ? t('createAccount') : t('signIn') }}</button>
+
+              <button type="submit" class="pp-primary-btn">
+                {{ authMode === 'register' ? t('createAccount') : t('signIn') }}
+              </button>
             </form>
 
-            <div style="text-align:center;margin-top:10px;font-size:0.84em;color:var(--pp-muted);">
+            <div class="pp-auth-switch">
               {{ authMode === 'login' ? 'New family?' : 'Already registered?' }}
-              <a href="javascript:void(0)" (click)="authMode = authMode === 'login' ? 'register' : 'login'" style="color:#0a5c63;font-weight:700;text-decoration:none;">
+              <a href="javascript:void(0)" (click)="authMode = authMode === 'login' ? 'register' : 'login'">
                 {{ authMode === 'login' ? t('createAccount') : t('signIn') }}
               </a>
             </div>
           </div>
+
           <div class="pp-login-footer">Reminder &amp; record tool only · Never gives medical advice</div>
         </div>
       </div>
     </div>
 
     <!-- ===================================================
-         SIGNED-IN APP SHELL
+         SIGNED-IN APP SHELL (Matches Screens 1–5 across Mobile & Desktop)
          =================================================== -->
     <ng-container *ngIf="token">
       <div class="pp-top-safety no-print">
@@ -108,200 +156,284 @@
         <span>{{ t('safetyBanner') }}</span>
       </div>
 
-      <div class="pp-sticky-top no-print">
-      <header class="pp-app-header">
-        <div class="pp-header-brand">
-          <ion-icon name="medkit-outline"></ion-icon>
-          <span>PillPal</span>
-        </div>
-
-        <div class="pp-profile-wrap">
-          <ion-icon name="person-circle-outline" class="pp-profile-ico"></ion-icon>
-          <select class="pp-profile-select" [(ngModel)]="activePersonId" (change)="loadCareCircle()" aria-label="Profile">
-            <option *ngIf="persons.length === 0" value="">{{ t('addBtn') }}</option>
-            <option *ngFor="let p of persons" [value]="p.id">{{ p.display_name }}</option>
-          </select>
-        </div>
-
-        <div class="pp-header-actions">
-          <button type="button" class="pp-icon-circle-btn" (click)="showAddProfile = !showAddProfile" [title]="t('addProfilePlaceholder')" [attr.aria-label]="t('addProfilePlaceholder')">
-            <ion-icon name="person-add-outline"></ion-icon>
-          </button>
-          <button type="button" class="pp-icon-circle-btn" [class.on]="showSettings" (click)="showSettings = !showSettings" aria-label="Settings">
-            <ion-icon name="settings-outline"></ion-icon>
-          </button>
-        </div>
-      </header>
-
-      <div *ngIf="showSettings" class="pp-settings-panel">
-        <label class="pp-field">
-          <span class="pp-label">Language</span>
-          <select class="pp-input" aria-label="Language" [ngModel]="lang" (ngModelChange)="setLanguage($event)">
-            <option *ngFor="let l of languages" [value]="l.code">{{ l.label }}</option>
-          </select>
-        </label>
-        <label class="pp-toggle-row">
-          <span>{{ t('seniorMode') }}</span>
-          <input type="checkbox" class="pp-switch" [checked]="seniorMode" (change)="toggleSeniorMode()" />
-        </label>
-        <div class="pp-settings-actions">
-          <button type="button" class="pp-pill-btn" (click)="speakSample()">
-            <ion-icon name="volume-high-outline"></ion-icon><span>{{ t('speakSample') }}</span>
-          </button>
-          <button type="button" class="pp-pill-btn" (click)="testOfflineAlarm()">
-            <ion-icon name="alarm-outline"></ion-icon><span>{{ t('testAlarm') }}</span>
-          </button>
-          <button type="button" class="pp-pill-btn danger" (click)="signOut()">
-            <ion-icon name="log-out-outline"></ion-icon><span>{{ t('signOut') }}</span>
-          </button>
-        </div>
-        <div class="pp-muted-sm">{{ user?.email }}</div>
-      </div>
-      </div>
-
       <div class="pp-desktop-layout">
-        <!-- Desktop Sidebar (hidden on mobile) -->
+        <!-- Desktop Sidebar (Matches Screenshot 4) -->
         <aside *ngIf="activePerson" class="pp-sidebar no-print">
-          <button type="button" class="pp-side-btn" [class.active]="activeTab === 'today'" (click)="setTab('today')">
-            <ion-icon name="time-outline"></ion-icon><span>{{ t('tabToday') }}</span>
-          </button>
-          <button type="button" class="pp-side-btn" [class.active]="activeTab === 'prescriptions'" (click)="setTab('prescriptions')">
-            <ion-icon name="document-text-outline"></ion-icon><span>{{ t('tabPrescriptions') }}</span>
-          </button>
-          <button type="button" class="pp-side-btn" [class.active]="activeTab === 'refills'" (click)="setTab('refills')">
-            <ion-icon name="calendar-outline"></ion-icon><span>{{ t('tabRefills') }}</span>
-          </button>
-          <button type="button" class="pp-side-btn" [class.active]="activeTab === 'care'" (click)="setTab('care')">
-            <ion-icon name="people-outline"></ion-icon><span>{{ t('tabCareAlarms') }}</span>
-          </button>
-          <button type="button" class="pp-side-btn" [class.active]="activeTab === 'history'" (click)="setTab('history')">
-            <ion-icon name="checkmark-circle-outline"></ion-icon><span>{{ t('tabHistory') }}</span>
-          </button>
+          <div class="pp-side-brand">
+            <span class="pp-logo-badge teal"><ion-icon name="shield-checkmark-outline"></ion-icon></span>
+            <div>
+              <div class="pp-side-brand-title">PillPal</div>
+              <div class="pp-side-brand-sub">Family Medicine Routine</div>
+            </div>
+          </div>
+
+          <nav class="pp-side-nav">
+            <button type="button" class="pp-side-btn" [class.active]="activeTab === 'today'" (click)="setTab('today')">
+              <ion-icon name="time-outline"></ion-icon><span>{{ t('tabToday') }}</span>
+            </button>
+            <button type="button" class="pp-side-btn" [class.active]="activeTab === 'prescriptions'" (click)="setTab('prescriptions')">
+              <ion-icon name="document-text-outline"></ion-icon><span>{{ t('tabPrescriptions') }}</span>
+            </button>
+            <button type="button" class="pp-side-btn" [class.active]="activeTab === 'refills'" (click)="setTab('refills')">
+              <ion-icon name="calendar-outline"></ion-icon><span>{{ t('tabRefills') }}</span>
+            </button>
+            <button type="button" class="pp-side-btn" [class.active]="activeTab === 'care'" (click)="setTab('care')">
+              <ion-icon name="people-outline"></ion-icon><span>{{ t('tabFamilyShort') }}</span>
+            </button>
+            <button type="button" class="pp-side-btn" [class.active]="activeTab === 'history'" (click)="setTab('history')">
+              <ion-icon name="checkmark-circle-outline"></ion-icon><span>{{ t('tabDoctorShort') }}</span>
+            </button>
+          </nav>
+
+          <div class="pp-side-foot">
+            <div class="pp-muted-sm">{{ user?.email }}</div>
+            <button type="button" class="pp-pill-btn danger full" (click)="signOut()">
+              <ion-icon name="log-out-outline"></ion-icon><span>{{ t('signOut') }}</span>
+            </button>
+          </div>
         </aside>
 
-        <main class="pp-main-pane">
-          <div *ngIf="errorMsg" class="pp-alert pp-alert-error pp-alert-action">
-            <ion-icon name="alert-circle-outline"></ion-icon>
-            <span>{{ errorMsg }}</span>
-            <button type="button" class="pp-close-btn" (click)="errorMsg = null" aria-label="Dismiss">✕</button>
-          </div>
-          <div *ngIf="statusMsg" class="pp-alert pp-alert-ok pp-alert-action">
-            <ion-icon name="checkmark-circle-outline"></ion-icon>
-            <span>{{ statusMsg }}</span>
-            <button type="button" class="pp-close-btn" (click)="statusMsg = null" aria-label="Dismiss">✕</button>
-          </div>
+        <div class="pp-content-column">
+          <div class="pp-sticky-top no-print">
+            <header class="pp-app-header">
+              <div class="pp-header-brand">
+                <span class="pp-logo-badge teal sm"><ion-icon name="shield-checkmark-outline"></ion-icon></span>
+                <span>PillPal</span>
+              </div>
 
-          <!-- Inline Add Profile drawer (shown on first use or when + tapped) -->
-          <div *ngIf="persons.length === 0 || showAddProfile" class="pp-card">
-            <form (ngSubmit)="createPerson()" class="pp-inline-form">
-              <input class="pp-input" [(ngModel)]="newPersonName" name="newPersonName" [placeholder]="t('addProfilePlaceholder')" required />
-              <button type="submit" class="pp-primary-btn pp-btn-auto">{{ t('addBtn') }}</button>
-            </form>
-          </div>
+              <h1 class="pp-desktop-page-title">{{ currentPageTitle }}</h1>
 
-          <div *ngIf="seniorMode" class="pp-senior-banner">
-            <strong>{{ t('seniorActiveMsg') }}</strong>
-            <ion-button color="light" fill="outline" size="small" (click)="speakSample()">
-              <ion-icon name="volume-high-outline" slot="start"></ion-icon>
-              {{ t('speakSample') }}
-            </ion-button>
-          </div>
+              <div class="pp-profile-wrap">
+                <ion-icon name="person-circle-outline" class="pp-profile-ico"></ion-icon>
+                <select class="pp-profile-select" [(ngModel)]="activePersonId" (change)="loadCareCircle()" aria-label="Profile">
+                  <option *ngIf="persons.length === 0" value="">{{ t('addBtn') }}</option>
+                  <option *ngFor="let p of persons" [value]="p.id">{{ p.display_name }}</option>
+                </select>
+              </div>
 
-          <app-today-routine
-            *ngIf="activePerson && activeTab === 'today' && token"
-            [token]="token"
-            [personId]="activePerson.id"
-            [personName]="activePerson.display_name"
-            [person]="activePerson"
-            [isReadOnly]="activePerson.your_role === 'viewer'"
-            [seniorMode]="seniorMode"
-            [lang]="lang"
-            (personUpdated)="onPersonUpdated($event)"
-            (statusChanged)="statusMsg = $event"
-            (errorOccurred)="errorMsg = $event"
-          ></app-today-routine>
-
-          <app-prescription-verify
-            *ngIf="activePerson && activeTab === 'prescriptions' && token"
-            [token]="token"
-            [personId]="activePerson.id"
-            [person]="activePerson"
-            [isReadOnly]="activePerson.your_role === 'viewer'"
-            [lang]="lang"
-            (statusChanged)="statusMsg = $event; loadCareCircle()"
-            (errorOccurred)="errorMsg = $event"
-          ></app-prescription-verify>
-
-          <app-refills-visits
-            *ngIf="activePerson && activeTab === 'refills' && token"
-            [token]="token"
-            [personId]="activePerson.id"
-            [isReadOnly]="activePerson.your_role === 'viewer'"
-            [lang]="lang"
-            (statusChanged)="statusMsg = $event"
-            (errorOccurred)="errorMsg = $event"
-          ></app-refills-visits>
-
-          <div *ngIf="activePerson && activeTab === 'care'" class="pp-grid-2">
-            <div class="pp-card">
-              <h2 style="margin-top:0;display:flex;align-items:center;gap:8px;font-size:1.1em;">
-                <ion-icon name="people-outline" color="primary"></ion-icon>
-                {{ t('careCircleTitle') }}
-              </h2>
-              <form *ngIf="activePerson.your_role === 'patient'" (ngSubmit)="inviteMember()" style="display:grid;gap:8px;margin-bottom:14px;">
-                <input class="pp-input" [(ngModel)]="inviteEmail" name="inviteEmail" type="email" placeholder="Family member email" required />
-                <div class="pp-grid-2">
-                  <select class="pp-input" [(ngModel)]="inviteRole" name="inviteRole">
-                    <option value="caregiver">Caregiver (alerts + edits)</option>
-                    <option value="viewer">Viewer (read-only)</option>
-                  </select>
-                  <input class="pp-input" [(ngModel)]="inviteRelation" name="inviteRelation" placeholder="daughter / spouse" />
+              <div class="pp-header-controls">
+                <div class="pp-lang-pill light pp-desktop-only" role="group" aria-label="Language">
+                  <button
+                    *ngFor="let ql of quickLanguages"
+                    type="button"
+                    [class.active]="lang === ql.code"
+                    (click)="setLanguage(ql.code)"
+                  >
+                    {{ ql.short }}
+                  </button>
                 </div>
-                <button type="submit" class="pp-primary-btn">Invite to Care Circle</button>
+
+                <label class="pp-senior-switch pp-desktop-only">
+                  <span>{{ t('seniorMode') }}</span>
+                  <input type="checkbox" class="pp-switch sm" [checked]="seniorMode" (change)="toggleSeniorMode()" />
+                </label>
+
+                <button type="button" class="pp-icon-circle-btn" (click)="speakSample()" [title]="t('speakSample')" [attr.aria-label]="t('speakSample')">
+                  <ion-icon name="volume-high-outline"></ion-icon>
+                </button>
+                <button type="button" class="pp-icon-circle-btn" (click)="showAddProfile = !showAddProfile" [title]="t('addProfilePlaceholder')" [attr.aria-label]="t('addProfilePlaceholder')">
+                  <ion-icon name="person-add-outline"></ion-icon>
+                </button>
+                <button type="button" class="pp-icon-circle-btn" [class.on]="showSettings" (click)="showSettings = !showSettings" aria-label="Settings">
+                  <ion-icon name="settings-outline"></ion-icon>
+                </button>
+              </div>
+            </header>
+
+            <div *ngIf="showSettings" class="pp-settings-panel">
+              <label class="pp-field">
+                <span class="pp-label">Language</span>
+                <select class="pp-input" aria-label="Language" [ngModel]="lang" (ngModelChange)="setLanguage($event)">
+                  <option *ngFor="let l of languages" [value]="l.code">{{ l.label }}</option>
+                </select>
+              </label>
+              <label class="pp-toggle-row">
+                <span>{{ t('seniorMode') }}</span>
+                <input type="checkbox" class="pp-switch" [checked]="seniorMode" (change)="toggleSeniorMode()" />
+              </label>
+              <div class="pp-settings-actions">
+                <button type="button" class="pp-pill-btn" (click)="speakSample()">
+                  <ion-icon name="volume-high-outline"></ion-icon><span>{{ t('speakSample') }}</span>
+                </button>
+                <button type="button" class="pp-pill-btn" (click)="testOfflineAlarm()">
+                  <ion-icon name="alarm-outline"></ion-icon><span>{{ t('testAlarm') }}</span>
+                </button>
+                <button type="button" class="pp-pill-btn danger" (click)="signOut()">
+                  <ion-icon name="log-out-outline"></ion-icon><span>{{ t('signOut') }}</span>
+                </button>
+              </div>
+              <div class="pp-muted-sm">{{ user?.email }}</div>
+            </div>
+          </div>
+
+          <main class="pp-main-pane">
+            <div *ngIf="errorMsg" class="pp-alert pp-alert-error pp-alert-action">
+              <ion-icon name="alert-circle-outline"></ion-icon>
+              <span>{{ errorMsg }}</span>
+              <button type="button" class="pp-close-btn" (click)="errorMsg = null" aria-label="Dismiss">✕</button>
+            </div>
+            <div *ngIf="statusMsg" class="pp-alert pp-alert-ok pp-alert-action">
+              <ion-icon name="checkmark-circle-outline"></ion-icon>
+              <span>{{ statusMsg }}</span>
+              <button type="button" class="pp-close-btn" (click)="statusMsg = null" aria-label="Dismiss">✕</button>
+            </div>
+
+            <!-- Inline Add Profile drawer -->
+            <div *ngIf="persons.length === 0 || showAddProfile" class="pp-card">
+              <form (ngSubmit)="createPerson()" class="pp-inline-form">
+                <input class="pp-input" [(ngModel)]="newPersonName" name="newPersonName" [placeholder]="t('addProfilePlaceholder')" required />
+                <button type="submit" class="pp-primary-btn pp-btn-auto">{{ t('addBtn') }}</button>
               </form>
-              <div class="pp-row" *ngFor="let m of members">
+            </div>
+
+            <div *ngIf="seniorMode" class="pp-senior-banner">
+              <strong>{{ t('seniorActiveMsg') }}</strong>
+              <ion-button color="light" fill="outline" size="small" (click)="speakSample()">
+                <ion-icon name="volume-high-outline" slot="start"></ion-icon>
+                {{ t('speakSample') }}
+              </ion-button>
+            </div>
+
+            <app-today-routine
+              *ngIf="activePerson && activeTab === 'today' && token"
+              [token]="token"
+              [personId]="activePerson.id"
+              [personName]="activePerson.display_name"
+              [person]="activePerson"
+              [isReadOnly]="activePerson.your_role === 'viewer'"
+              [seniorMode]="seniorMode"
+              [lang]="lang"
+              (personUpdated)="onPersonUpdated($event)"
+              (statusChanged)="statusMsg = $event"
+              (errorOccurred)="errorMsg = $event"
+            ></app-today-routine>
+
+            <app-prescription-verify
+              *ngIf="activePerson && activeTab === 'prescriptions' && token"
+              [token]="token"
+              [personId]="activePerson.id"
+              [person]="activePerson"
+              [isReadOnly]="activePerson.your_role === 'viewer'"
+              [lang]="lang"
+              (statusChanged)="statusMsg = $event; loadCareCircle()"
+              (errorOccurred)="errorMsg = $event"
+            ></app-prescription-verify>
+
+            <app-refills-visits
+              *ngIf="activePerson && activeTab === 'refills' && token"
+              [token]="token"
+              [personId]="activePerson.id"
+              [isReadOnly]="activePerson.your_role === 'viewer'"
+              [lang]="lang"
+              (statusChanged)="statusMsg = $event"
+              (errorOccurred)="errorMsg = $event"
+            ></app-refills-visits>
+
+            <!-- FAMILY CARE CIRCLE & CONSENT (Matches Screenshot 5 Right) -->
+            <div *ngIf="activePerson && activeTab === 'care'" class="pp-care-wrap">
+              <div class="pp-page-head">
                 <div>
-                  <strong>{{ m.full_name }}</strong> ({{ m.relationship_label }})
-                  <div style="font-size:0.84em;color:var(--pp-muted);">{{ m.email }} · {{ m.role }}</div>
+                  <h2>{{ t('careCircleTitle') }}</h2>
                 </div>
-                <ion-button *ngIf="m.role !== 'patient' && activePerson.your_role === 'patient'" size="small" [color]="m.consent_active ? 'danger' : 'success'" (click)="toggleConsent(m)">
-                  {{ m.consent_active ? 'Revoke Consent' : 'Grant Consent' }}
-                </ion-button>
-                <ion-badge *ngIf="m.role === 'patient'" color="success">Owner</ion-badge>
+              </div>
+
+              <div class="pp-grid-2">
+                <div class="pp-card pp-care-panel">
+                  <div class="pp-care-owner-banner">
+                    <span class="pp-circle-avatar" [style.background]="avatarTone(0)">{{ initials(activePerson.display_name) }}</span>
+                    <strong>{{ activePerson.display_name }}'s Care Circle</strong>
+                  </div>
+
+                  <div *ngFor="let m of members; let idx = index" class="pp-member-card">
+                    <div class="pp-member-top">
+                      <span class="pp-circle-avatar" [style.background]="avatarTone(idx + 1)">{{ initials(m.full_name) }}</span>
+                      <div class="pp-member-info">
+                        <div class="pp-member-name-row">
+                          <strong>{{ m.full_name }}</strong>
+                          <span class="pp-role-pill">{{ m.relationship_label }} · {{ m.role }}</span>
+                        </div>
+                        <div class="pp-muted-sm">
+                          {{ m.role === 'viewer' ? 'Read-only summary' : 'Receives missed-dose & refill alerts' }}
+                        </div>
+                        <div class="pp-consent-line" [class.active]="m.consent_active">
+                          {{ m.consent_active ? 'Consent Active ✓' : 'Consent Off' }}
+                        </div>
+                      </div>
+                      <ng-container *ngIf="m.role !== 'patient' && activePerson.your_role === 'patient'">
+                        <input
+                          type="checkbox"
+                          class="pp-switch"
+                          [checked]="m.consent_active"
+                          (change)="toggleConsent(m)"
+                          [attr.aria-label]="'Toggle consent for ' + m.full_name"
+                        />
+                      </ng-container>
+                      <span *ngIf="m.role === 'patient'" class="pp-status s-taken">Owner</span>
+                    </div>
+                  </div>
+
+                  <button
+                    *ngIf="activePerson.your_role === 'patient'"
+                    type="button"
+                    class="pp-primary-btn pp-rect-btn"
+                    (click)="showInviteForm = !showInviteForm"
+                  >
+                    Invite Family Member
+                  </button>
+
+                  <form *ngIf="showInviteForm && activePerson.your_role === 'patient'" (ngSubmit)="inviteMember()" class="pp-invite-box">
+                    <input class="pp-input" [(ngModel)]="inviteEmail" name="inviteEmail" type="email" placeholder="Family member email" required />
+                    <div class="pp-field-row">
+                      <select class="pp-input" [(ngModel)]="inviteRole" name="inviteRole">
+                        <option value="caregiver">Caregiver (alerts + edits)</option>
+                        <option value="viewer">Viewer (read-only)</option>
+                      </select>
+                      <input class="pp-input" [(ngModel)]="inviteRelation" name="inviteRelation" placeholder="daughter / spouse" />
+                    </div>
+                    <button type="submit" class="pp-primary-btn">Send Invite</button>
+                  </form>
+                </div>
+
+                <div class="pp-card" *ngIf="!seniorMode">
+                  <h3 class="pp-section-title" style="margin-bottom:10px;">
+                    <ion-icon name="shield-checkmark-outline"></ion-icon>
+                    Recent Audit Trail
+                  </h3>
+                  <div *ngIf="auditLogs.length === 0" class="pp-muted-sm">No recent activity recorded yet.</div>
+                  <div *ngFor="let log of auditLogs.slice(0, 8)" class="pp-audit-item">
+                    <ion-icon name="time-outline"></ion-icon>
+                    <div>
+                      <strong>{{ log.action }}</strong> ({{ log.entity_type }}) · {{ log.created_at | date:'short' }}
+                    </div>
+                  </div>
+                  <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--pp-border);">
+                    <ion-button color="danger" fill="outline" size="small" (click)="deleteAccount()">
+                      <ion-icon name="trash-outline" slot="start"></ion-icon>
+                      Delete My Account &amp; Data
+                    </ion-button>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div class="pp-card" *ngIf="!seniorMode">
-              <h3 style="margin-top:0;">Recent Audit Trail</h3>
-              <div *ngFor="let log of auditLogs.slice(0, 8)" style="padding:6px 0;border-bottom:1px solid var(--pp-border);font-size:0.86em;">
-                <strong>{{ log.action }}</strong> ({{ log.entity_type }}) · {{ log.created_at | date:'short' }}
-              </div>
-              <div style="margin-top:14px;">
-                <ion-button color="danger" fill="outline" size="small" (click)="deleteAccount()">
-                  <ion-icon name="trash-outline" slot="start"></ion-icon>
-                  Delete My Account &amp; Data
-                </ion-button>
-              </div>
-            </div>
-          </div>
-
-          <app-doctor-history
-            *ngIf="activePerson && activeTab === 'history' && token"
-            [token]="token"
-            [personId]="activePerson.id"
-            [lang]="lang"
-            (deleteRequested)="deleteAccount()"
-          ></app-doctor-history>
-        </main>
+            <app-doctor-history
+              *ngIf="activePerson && activeTab === 'history' && token"
+              [token]="token"
+              [personId]="activePerson.id"
+              [lang]="lang"
+              (deleteRequested)="deleteAccount()"
+            ></app-doctor-history>
+          </main>
+        </div>
       </div>
 
-      <!-- Fixed 5-Icon Mobile Bottom Tab Bar -->
+      <!-- Fixed 5-Icon Mobile Bottom Tab Bar (Matches Screenshots 1, 2 & 4 uniformly on Android + iOS) -->
       <nav *ngIf="activePerson" slot="fixed" class="pp-bottom-tabs no-print">
         <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'today'" (click)="setTab('today')">
           <ion-icon name="time-outline"></ion-icon><span>{{ t('tabToday') }}</span>
         </button>
         <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'prescriptions'" (click)="setTab('prescriptions')">
-          <ion-icon name="document-text-outline"></ion-icon><span>{{ t('tabRxShort') }}</span>
+          <ion-icon name="medkit-outline"></ion-icon><span>{{ t('tabRxShort') }}</span>
         </button>
         <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'refills'" (click)="setTab('refills')">
           <ion-icon name="calendar-outline"></ion-icon><span>{{ t('tabRefillsShort') }}</span>
@@ -310,7 +442,7 @@
           <ion-icon name="people-outline"></ion-icon><span>{{ t('tabFamilyShort') }}</span>
         </button>
         <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'history'" (click)="setTab('history')">
-          <ion-icon name="checkmark-circle-outline"></ion-icon><span>{{ t('tabDoctorShort') }}</span>
+          <ion-icon name="document-text-outline"></ion-icon><span>{{ t('tabDoctorShort') }}</span>
         </button>
       </nav>
     </ng-container>
