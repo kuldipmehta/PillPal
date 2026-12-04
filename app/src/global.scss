@@ -3559,6 +3559,53 @@ textarea.pp-input {
   color: var(--pp-muted);
 }
 
+.pp-guide-mod-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.pp-guide-mod-tab {
+  border: 1px solid var(--pp-border);
+  background: #f4f7f7;
+  color: var(--pp-muted);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.78em;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pp-guide-mod-tab.active {
+  background: #0c625b;
+  border-color: #0c625b;
+  color: #ffffff;
+}
+
+.pp-anim-perm-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 0.82em;
+  font-weight: 700;
+}
+
+.pp-anim-perm-row span:nth-child(2) {
+  flex: 1;
+}
+
+.pp-anim-btn.sm {
+  padding: 4px 10px;
+  font-size: 0.9em;
+}
+
 .pp-guide-stage {
   background: linear-gradient(145deg, #0b2c32 0%, #0d4b4a 100%);
   border-radius: 18px;
@@ -3721,7 +3768,7 @@ textarea.pp-input {
 }
 
 .pulse-tap {
-  animation: ppPulseTap 1.6s ease-in-out infinite;
+  animation: ppPulseTap 2.6s ease-in-out infinite;
 }
 
 @keyframes ppPulseTap {
@@ -4128,7 +4175,7 @@ textarea.pp-input {
 
 .pp-anim-fill.full {
   background: #16a34a;
-  animation: ppBarFill 2s ease-out infinite alternate;
+  animation: ppBarFill 3s ease-out infinite alternate;
 }
 
 @keyframes ppBarFill {
@@ -4231,15 +4278,16 @@ textarea.pp-input {
 }
 
 .pp-guide-scrubber {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
   gap: 6px;
 }
 
 .pp-scrub-seg {
+  flex: 1;
+  min-width: 0;
   border: none;
   padding: 0;
-  height: 6px;
+  height: 7px;
   border-radius: 999px;
   background: #dde8e6;
   overflow: hidden;

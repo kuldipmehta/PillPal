@@ -68,6 +68,8 @@ const PillAlarm = registerPlugin<PillAlarmPlugin>('PillAlarm');
 export class OfflineAlarmService {
   readonly iosCapLimit = 64;
   readonly rollingWindowLimit = 60;
+  private activeUtterance: SpeechSynthesisUtterance | null = null;
+  private speechGeneration = 0;
 
   async getDiagnostics(): Promise<AlarmDiagnostics> {
     const platform = Capacitor.getPlatform();
@@ -421,11 +423,87 @@ export class OfflineAlarmService {
     return this.speakText(primary, lang, fallback);
   }
 
-  async speakGuideStep(text: string, lang: LanguageCode, englishFallback: string): Promise<void> {
-    await this.speakText(text, lang, englishFallback);
+  async speakGuideStep(text: string, lang: LanguageCode, englishFallback: string): Promise<'completed' | 'cancelled'> {
+    const gen = ++this.speechGeneration;
+    const targetLocale = SPEECH_LOCALES[lang] || 'en-US';
+
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await TextToSpeech.stop().catch(() => undefined);
+        if (gen !== this.speechGeneration) return 'cancelled';
+
+        let useLocale = targetLocale;
+        let useText = text;
+        if (lang !== 'en') {
+          const check = await TextToSpeech.isLanguageSupported({ lang: targetLocale }).catch(() => ({ supported: true }));
+          if (gen !== this.speechGeneration) return 'cancelled';
+          if (!check.supported) {
+            useLocale = 'en-US';
+            useText = englishFallback;
+          }
+        }
+
+        await TextToSpeech.speak({
+          text: useText,
+          lang: useLocale,
+          rate: 0.84,
+          pitch: 1.0,
+          volume: 1.0,
+          category: 'playback',
+        });
+        return gen === this.speechGeneration ? 'completed' : 'cancelled';
+      } catch {
+        if (gen !== this.speechGeneration) return 'cancelled';
+        try {
+          await TextToSpeech.speak({
+            text: englishFallback,
+            lang: 'en-US',
+            rate: 0.84,
+            pitch: 1.0,
+            volume: 1.0,
+            category: 'playback',
+          });
+          return gen === this.speechGeneration ? 'completed' : 'cancelled';
+        } catch {
+          return 'cancelled';
+        }
+      }
+    }
+
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return 'cancelled';
+    }
+
+    return new Promise<'completed' | 'cancelled'>((resolve) => {
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = targetLocale;
+        utter.rate = 0.84;
+        this.activeUtterance = utter;
+
+        let settled = false;
+        const finish = (status: 'completed' | 'cancelled') => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(guard);
+          if (this.activeUtterance === utter) this.activeUtterance = null;
+          resolve(status);
+        };
+
+        const guard = setTimeout(() => finish(gen === this.speechGeneration ? 'completed' : 'cancelled'), 35000);
+        utter.onend = () => finish(gen === this.speechGeneration ? 'completed' : 'cancelled');
+        utter.onerror = () => finish('cancelled');
+        window.speechSynthesis.speak(utter);
+      } catch {
+        resolve('cancelled');
+      }
+    });
   }
 
   stopSpeech(): void {
+    this.speechGeneration += 1;
+    this.activeUtterance = null;
     if (Capacitor.isNativePlatform()) {
       void TextToSpeech.stop().catch(() => undefined);
       return;

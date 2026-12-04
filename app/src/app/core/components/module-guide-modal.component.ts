@@ -12,6 +12,7 @@ import {
 import { IonIcon } from '@ionic/angular/standalone';
 import { LanguageCode } from '../i18n/translations';
 import {
+  GUIDE_MODULE_ORDER,
   GuideModuleId,
   GuidePlayerStrings,
   ModuleGuide,
@@ -25,7 +26,7 @@ import { OfflineAlarmService } from '../services/offline-alarm.service';
   standalone: true,
   imports: [CommonModule, IonIcon],
   template: `
-    <div *ngIf="moduleId" class="pp-guide-backdrop" (click)="close()">
+    <div *ngIf="activeModule" class="pp-guide-backdrop" (click)="close()">
       <div class="pp-guide-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
         <div class="pp-guide-head">
           <div class="pp-guide-head-left">
@@ -37,6 +38,20 @@ import { OfflineAlarmService } from '../services/offline-alarm.service';
           </div>
           <button type="button" class="pp-close-btn" (click)="close()" aria-label="Close">
             <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+
+        <!-- Module Switcher so user can explore any screen guide without closing -->
+        <div class="pp-guide-mod-tabs" role="tablist">
+          <button
+            *ngFor="let mod of moduleOrder"
+            type="button"
+            role="tab"
+            class="pp-guide-mod-tab"
+            [class.active]="activeModule === mod"
+            (click)="switchModule(mod)"
+          >
+            {{ moduleTabLabel(mod) }}
           </button>
         </div>
 
@@ -59,8 +74,8 @@ import { OfflineAlarmService } from '../services/offline-alarm.service';
                   <span>75%</span>
                 </div>
                 <div class="pp-anim-mini-kpis">
-                  <div class="pp-anim-kpi ok"><ion-icon name="checkmark-circle-outline"></ion-icon> 3</div>
-                  <div class="pp-anim-kpi due"><ion-icon name="time-outline"></ion-icon> 1</div>
+                  <div class="pp-anim-kpi ok"><ion-icon name="checkmark-circle-outline"></ion-icon> 3 Taken</div>
+                  <div class="pp-anim-kpi due"><ion-icon name="time-outline"></ion-icon> 1 Due</div>
                   <div class="pp-anim-kpi"><ion-icon name="partly-sunny-outline"></ion-icon> <ion-icon name="sunny-outline"></ion-icon> <ion-icon name="moon-outline"></ion-icon></div>
                 </div>
               </div>
@@ -102,6 +117,21 @@ import { OfflineAlarmService } from '../services/offline-alarm.service';
             </div>
 
             <!-- TODAY: Scene 4 -->
+            <div *ngSwitchCase="'today-alarms-perm'" class="pp-anim-box">
+              <div class="pp-anim-card">
+                <div class="pp-anim-perm-row">
+                  <ion-icon name="notifications-outline"></ion-icon>
+                  <span>Alarms &amp; Battery Unrestricted</span>
+                  <span class="pp-anim-btn primary sm pulse-tap">Allow</span>
+                </div>
+                <div class="pp-anim-alarm-ready">
+                  <ion-icon name="alarm-outline"></ion-icon>
+                  <span>Works offline without Wi-Fi or data</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- TODAY: Scene 5 -->
             <div *ngSwitchCase="'today-safe'" class="pp-anim-box">
               <div class="pp-anim-card">
                 <div class="pp-anim-switch-row">
@@ -110,13 +140,43 @@ import { OfflineAlarmService } from '../services/offline-alarm.service';
                 </div>
                 <div class="pp-anim-safety-banner">
                   <ion-icon name="shield-checkmark-outline"></ion-icon>
-                  <span>Checks emergency symptoms &amp; redirects dose questions to your doctor.</span>
+                  <span>Emergency check + doctor-guided safety boundaries.</span>
                 </div>
               </div>
             </div>
 
             <!-- PRESCRIPTIONS: Scene 1 -->
             <div *ngSwitchCase="'rx-add'" class="pp-anim-box">
+              <div class="pp-anim-btn-row wide-row">
+                <div class="pp-anim-card mini grounded">
+                  <ion-icon name="create-outline"></ion-icon>
+                  <strong>Add medicine</strong>
+                </div>
+                <div class="pp-anim-card mini pulse-tap">
+                  <ion-icon name="camera-outline"></ion-icon>
+                  <strong>Scan prescription</strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- PRESCRIPTIONS: Scene 2 -->
+            <div *ngSwitchCase="'rx-manual-form'" class="pp-anim-box">
+              <div class="pp-anim-card">
+                <div class="pp-anim-select-bar" style="margin-bottom:8px;">
+                  <ion-icon name="medkit-outline"></ion-icon>
+                  <span>Metformin · 500 mg · Tablet</span>
+                </div>
+                <div class="pp-anim-chips" style="margin-bottom:8px;">
+                  <span class="on"><ion-icon name="partly-sunny-outline"></ion-icon> Morning</span>
+                  <span><ion-icon name="sunny-outline"></ion-icon> Noon</span>
+                  <span class="on"><ion-icon name="moon-outline"></ion-icon> Night</span>
+                </div>
+                <div class="pp-anim-btn primary wide pulse-tap">Save &amp; start reminders</div>
+              </div>
+            </div>
+
+            <!-- PRESCRIPTIONS: Scene 3 -->
+            <div *ngSwitchCase="'rx-upload-step'" class="pp-anim-box">
               <div class="pp-anim-scan-wrap">
                 <div class="pp-anim-doc">
                   <ion-icon name="document-text-outline"></ion-icon>
@@ -128,12 +188,12 @@ import { OfflineAlarmService } from '../services/offline-alarm.service';
                 <div class="pp-anim-arrow">→</div>
                 <div class="pp-anim-card mini">
                   <ion-icon name="sparkles-outline"></ion-icon>
-                  <strong>Aceclo Para</strong>
+                  <strong>Extract Draft</strong>
                 </div>
               </div>
             </div>
 
-            <!-- PRESCRIPTIONS: Scene 2 -->
+            <!-- PRESCRIPTIONS: Scene 4 -->
             <div *ngSwitchCase="'rx-verify'" class="pp-anim-box">
               <div class="pp-anim-split">
                 <div class="pp-anim-card mini">
@@ -148,7 +208,7 @@ import { OfflineAlarmService } from '../services/offline-alarm.service';
               </div>
             </div>
 
-            <!-- PRESCRIPTIONS: Scene 3 -->
+            <!-- PRESCRIPTIONS: Scene 5 -->
             <div *ngSwitchCase="'rx-slots'" class="pp-anim-box">
               <div class="pp-anim-card">
                 <div class="pp-anim-chips">
@@ -158,13 +218,13 @@ import { OfflineAlarmService } from '../services/offline-alarm.service';
                 </div>
                 <div class="pp-anim-select-bar">
                   <ion-icon name="restaurant-outline"></ion-icon>
-                  <span>After food</span>
+                  <span>500 mg · After food</span>
                   <ion-icon name="chevron-down-outline"></ion-icon>
                 </div>
               </div>
             </div>
 
-            <!-- PRESCRIPTIONS: Scene 4 -->
+            <!-- PRESCRIPTIONS: Scene 6 -->
             <div *ngSwitchCase="'rx-confirm'" class="pp-anim-box">
               <div class="pp-anim-card">
                 <div class="pp-anim-btn primary wide pulse-tap">
@@ -173,7 +233,7 @@ import { OfflineAlarmService } from '../services/offline-alarm.service';
                 </div>
                 <div class="pp-anim-alarm-ready">
                   <ion-icon name="alarm-outline"></ion-icon>
-                  <span>Offline alarms armed on phone</span>
+                  <span>Voice reminders start automatically</span>
                 </div>
               </div>
             </div>
@@ -197,19 +257,19 @@ import { OfflineAlarmService } from '../services/offline-alarm.service';
               <div class="pp-anim-card">
                 <div class="pp-anim-btn primary wide pulse-tap">+ Log Refill (+30)</div>
                 <div class="pp-anim-progress"><div class="pp-anim-fill full"></div></div>
-                <div class="pp-anim-sub ok">35 days left · In stock</div>
+                <div class="pp-anim-sub ok">35 days left · Stock updated</div>
               </div>
             </div>
 
             <!-- REFILLS: Scene 3 -->
             <div *ngSwitchCase="'ref-visit'" class="pp-anim-box">
               <div class="pp-anim-card">
-                <div class="pp-anim-select-bar">
+                <div class="pp-anim-select-bar" style="margin-bottom:8px;">
                   <ion-icon name="flask-outline"></ion-icon>
                   <span>Lab Test · HbA1c</span>
                   <ion-icon name="chevron-down-outline"></ion-icon>
                 </div>
-                <div class="pp-anim-btn primary wide">+ Add Follow-up</div>
+                <div class="pp-anim-btn primary wide pulse-tap">Add Follow-up</div>
               </div>
             </div>
 
@@ -227,14 +287,17 @@ import { OfflineAlarmService } from '../services/offline-alarm.service';
             </div>
 
             <!-- CARE CIRCLE: Scene 1 -->
-            <div *ngSwitchCase="'care-profile'" class="pp-anim-box">
+            <div *ngSwitchCase="'care-add-profile'" class="pp-anim-box">
               <div class="pp-anim-card">
+                <div class="pp-anim-perm-row" style="margin-bottom:8px;">
+                  <ion-icon name="person-add-outline"></ion-icon>
+                  <span>Add Parent / Family Profile</span>
+                </div>
                 <div class="pp-anim-select-bar pill">
                   <ion-icon name="person-circle-outline"></ion-icon>
                   <span>Asha Devi (Parent)</span>
                   <ion-icon name="chevron-down-outline"></ion-icon>
                 </div>
-                <div class="pp-anim-sub" style="margin-top:8px;">Switch profiles anytime in 1 tap</div>
               </div>
             </div>
 
@@ -336,7 +399,7 @@ import { OfflineAlarmService } from '../services/offline-alarm.service';
               <button type="button" class="pp-icon-circle-btn sm" [disabled]="sceneIndex >= guide.scenes.length - 1" (click)="jumpTo(sceneIndex + 1)" aria-label="Next">
                 <ion-icon name="chevron-forward-outline"></ion-icon>
               </button>
-              <span class="pp-guide-timer">{{ elapsedText }} / {{ totalText }}</span>
+              <span class="pp-guide-timer">{{ stepLabel }}</span>
             </div>
 
             <button type="button" class="pp-pill-btn" [class.on]="soundEnabled" (click)="toggleSound()">
@@ -353,7 +416,7 @@ import { OfflineAlarmService } from '../services/offline-alarm.service';
               [class.active]="i === sceneIndex"
               (click)="jumpTo(i)"
             >
-              <span>{{ i + 1 }}.</span> {{ sc.title }}
+              {{ sc.title }}
             </button>
           </div>
         </div>
@@ -366,10 +429,20 @@ export class ModuleGuideModalComponent implements OnChanges, OnDestroy {
   @Input() lang: LanguageCode = 'en';
   @Output() closed = new EventEmitter<void>();
 
-  private readonly sceneMs = 5500;
-  private readonly tickMs = 60;
-  private timer: ReturnType<typeof setInterval> | null = null;
+  readonly moduleOrder = GUIDE_MODULE_ORDER;
+  private readonly minDwellWithVoiceMs = 8500;
+  private readonly dwellMutedMs = 10500;
+  private readonly pauseBetweenScenesMs = 1100;
+  private readonly tickMs = 80;
 
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private advanceTimeout: ReturnType<typeof setTimeout> | null = null;
+  private playbackGen = 0;
+  private sceneElapsedMs = 0;
+  private minDwellReached = false;
+  private speechFinished = false;
+
+  activeModule: GuideModuleId | null = null;
   sceneIndex = 0;
   sceneProgress = 0;
   playing = false;
@@ -383,11 +456,11 @@ export class ModuleGuideModalComponent implements OnChanges, OnDestroy {
   }
 
   get guide(): ModuleGuide {
-    return getModuleGuide(this.lang, this.moduleId ?? 'today');
+    return getModuleGuide(this.lang, this.activeModule ?? 'today');
   }
 
   get englishGuide(): ModuleGuide {
-    return getModuleGuide('en', this.moduleId ?? 'today');
+    return getModuleGuide('en', this.activeModule ?? 'today');
   }
 
   get activeScene() {
@@ -400,41 +473,33 @@ export class ModuleGuideModalComponent implements OnChanges, OnDestroy {
       .replace('{total}', String(this.guide.scenes.length));
   }
 
-  get elapsedText(): string {
-    const secs = Math.round(((this.sceneIndex + this.sceneProgress / 100) * this.sceneMs) / 1000);
-    return `0:${String(secs).padStart(2, '0')}`;
-  }
-
-  get totalText(): string {
-    const totalSecs = Math.round((this.guide.scenes.length * this.sceneMs) / 1000);
-    return `0:${String(totalSecs).padStart(2, '0')}`;
+  moduleTabLabel(mod: GuideModuleId): string {
+    return getModuleGuide(this.lang, mod).shortTab;
   }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['moduleId']) {
-      this.stopTicker();
-      this.alarms.stopSpeech();
-      if (this.moduleId) {
-        this.sceneIndex = 0;
-        this.sceneProgress = 0;
-        this.ended = false;
-        this.playing = true;
-        this.startTicker();
-        this.narrateCurrentScene();
+      this.activeModule = this.moduleId;
+      if (this.activeModule) {
+        this.startFromBeginning();
       } else {
-        this.playing = false;
+        this.haltAll();
       }
     }
   }
 
   ngOnDestroy(): void {
-    this.stopTicker();
-    this.alarms.stopSpeech();
+    this.haltAll();
   }
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
-    if (this.moduleId) this.close();
+    if (this.activeModule) this.close();
+  }
+
+  switchModule(mod: GuideModuleId): void {
+    this.activeModule = mod;
+    this.startFromBeginning();
   }
 
   togglePlay(): void {
@@ -444,81 +509,119 @@ export class ModuleGuideModalComponent implements OnChanges, OnDestroy {
     }
     this.playing = !this.playing;
     if (this.playing) {
-      this.startTicker();
-      if (this.sceneProgress < 10) this.narrateCurrentScene();
+      this.runScene(this.sceneIndex);
     } else {
-      this.stopTicker();
+      this.clearTimers();
+      this.playbackGen += 1;
       this.alarms.stopSpeech();
     }
   }
 
   replay(): void {
-    this.sceneIndex = 0;
-    this.sceneProgress = 0;
-    this.ended = false;
-    this.playing = true;
-    this.startTicker();
-    this.narrateCurrentScene();
+    this.startFromBeginning();
   }
 
   jumpTo(index: number): void {
     if (index < 0 || index >= this.guide.scenes.length) return;
-    this.sceneIndex = index;
-    this.sceneProgress = 0;
-    this.ended = false;
-    this.playing = true;
-    this.startTicker();
-    this.narrateCurrentScene();
+    this.runScene(index);
   }
 
   toggleSound(): void {
     this.soundEnabled = !this.soundEnabled;
-    if (this.soundEnabled) {
-      this.narrateCurrentScene();
-    } else {
+    if (!this.soundEnabled) {
       this.alarms.stopSpeech();
+      this.speechFinished = true;
+      this.tryAdvance(this.playbackGen);
+    } else if (this.playing) {
+      this.runScene(this.sceneIndex);
     }
   }
 
   close(): void {
-    this.stopTicker();
-    this.playing = false;
-    this.alarms.stopSpeech();
+    this.haltAll();
+    this.activeModule = null;
     this.closed.emit();
   }
 
-  private startTicker(): void {
-    this.stopTicker();
-    const stepPct = (this.tickMs / this.sceneMs) * 100;
-    this.timer = setInterval(() => {
-      if (!this.playing) return;
-      this.sceneProgress += stepPct;
-      if (this.sceneProgress >= 100) {
-        if (this.sceneIndex < this.guide.scenes.length - 1) {
-          this.sceneIndex += 1;
-          this.sceneProgress = 0;
-          this.narrateCurrentScene();
-        } else {
-          this.sceneProgress = 100;
-          this.playing = false;
-          this.ended = true;
-          this.stopTicker();
-        }
-      }
-    }, this.tickMs);
+  private startFromBeginning(): void {
+    this.runScene(0);
   }
 
-  private stopTicker(): void {
+  private haltAll(): void {
+    this.playbackGen += 1;
+    this.playing = false;
+    this.clearTimers();
+    this.alarms.stopSpeech();
+  }
+
+  private clearTimers(): void {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }
+    if (this.advanceTimeout) {
+      clearTimeout(this.advanceTimeout);
+      this.advanceTimeout = null;
+    }
   }
 
-  private narrateCurrentScene(): void {
-    if (!this.soundEnabled || !this.playing || !this.moduleId) return;
-    const sc = this.activeScene;
-    const enSc = this.englishGuide.scenes[this.sceneIndex] ?? sc;
-    void this.alarms.speakGuideStep(sc.speech, this.lang, enSc.speech);
+  private runScene(index: number): void {
+    if (!this.activeModule) return;
+    this.clearTimers();
+    this.playbackGen += 1;
+    const gen = this.playbackGen;
+
+    this.sceneIndex = index;
+    this.sceneProgress = 0;
+    this.sceneElapsedMs = 0;
+    this.ended = false;
+    this.playing = true;
+    this.minDwellReached = false;
+    this.speechFinished = !this.soundEnabled;
+
+    const targetDwell = this.soundEnabled ? this.minDwellWithVoiceMs : this.dwellMutedMs;
+    this.timer = setInterval(() => {
+      if (gen !== this.playbackGen || !this.playing) return;
+      this.sceneElapsedMs += this.tickMs;
+      const pct = Math.min(96, (this.sceneElapsedMs / targetDwell) * 96);
+      this.sceneProgress = pct;
+      if (this.sceneElapsedMs >= targetDwell && !this.minDwellReached) {
+        this.minDwellReached = true;
+        this.tryAdvance(gen);
+      }
+    }, this.tickMs);
+
+    if (this.soundEnabled) {
+      const sc = this.activeScene;
+      const enSc = this.englishGuide.scenes[this.sceneIndex] ?? sc;
+      void this.alarms.speakGuideStep(sc.speech, this.lang, enSc.speech).then((status) => {
+        if (gen !== this.playbackGen || !this.playing || !this.soundEnabled) return;
+        if (status === 'cancelled') return;
+        this.advanceTimeout = setTimeout(() => {
+          if (gen !== this.playbackGen || !this.playing) return;
+          this.speechFinished = true;
+          this.tryAdvance(gen);
+        }, this.pauseBetweenScenesMs);
+      });
+    }
+  }
+
+  private tryAdvance(gen: number): void {
+    if (gen !== this.playbackGen || !this.playing) return;
+    if (!this.minDwellReached) return;
+    if (this.soundEnabled && !this.speechFinished) return;
+
+    this.clearTimers();
+    this.sceneProgress = 100;
+
+    if (this.sceneIndex < this.guide.scenes.length - 1) {
+      this.advanceTimeout = setTimeout(() => {
+        if (gen !== this.playbackGen || !this.playing) return;
+        this.runScene(this.sceneIndex + 1);
+      }, 260);
+    } else {
+      this.playing = false;
+      this.ended = true;
+    }
   }
 }
