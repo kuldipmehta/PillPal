@@ -12,6 +12,7 @@ import {
 import { LANGUAGES, LanguageCode, tr } from './core/i18n/translations';
 import { PillPalSelectComponent, SelectOption } from './core/components/pillpal-select.component';
 import { ModuleGuideModalComponent } from './core/components/module-guide-modal.component';
+import { UserProfileModalComponent } from './core/components/user-profile-modal.component';
 import { GuideModuleId } from './core/i18n/translations-guides';
 import { AppConfigService } from './core/services/app-config.service';
 import {
@@ -40,6 +41,7 @@ import { TodayRoutineComponent } from './pages/today/today-routine.component';
     IonIcon,
     PillPalSelectComponent,
     ModuleGuideModalComponent,
+    UserProfileModalComponent,
     TodayRoutineComponent,
     PrescriptionVerifyComponent,
     RefillsVisitsComponent,
@@ -83,9 +85,13 @@ export class AppComponent implements OnInit {
   showConfirmPassword = false;
   showAddProfile = false;
   showSettings = false;
+  showUserProfile = false;
   showInviteForm = false;
   submittingAuth = false;
-  authMode: 'login' | 'register' | 'forgot' | 'reset' = 'login';
+  resendingVerification = false;
+  showResendInline = false;
+  verifyPendingEmail = '';
+  authMode: 'login' | 'register' | 'forgot' | 'reset' | 'verify_pending' = 'login';
 
   email = '';
   password = '';
@@ -159,6 +165,23 @@ export class AppComponent implements OnInit {
 
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
+      const verifyParam = (urlParams.get('verify_token') || '').trim();
+      if (verifyParam) {
+        this.signOut();
+        this.errorMsg = null;
+        this.statusMsg = null;
+        window.history.replaceState({}, document.title, window.location.pathname);
+        try {
+          const verified = await this.api.verifyEmail(verifyParam);
+          await this.finishAuth(verified.access_token, verified.user);
+          this.statusMsg = `Email verified! Welcome to PillPal, ${verified.user.full_name || verified.user.email}.`;
+          await this.refreshAlarms();
+        } catch (err: unknown) {
+          this.errorMsg = (err as { error?: { detail?: string } })?.error?.detail || 'Email verification link is invalid or expired.';
+        }
+        return;
+      }
+
       const resetParam = (urlParams.get('reset_token') || '').trim();
       if (resetParam) {
         this.signOut();
@@ -276,6 +299,16 @@ export class AppComponent implements OnInit {
     this.persons = this.persons.map((p) => (p.id === updated.id ? updated : p));
   }
 
+  onUserProfileUpdated(updated: UserDto): void {
+    this.user = updated;
+    this.statusMsg = this.t('profileSavedMsg');
+  }
+
+  openUserProfile(): void {
+    this.showSettings = false;
+    this.showUserProfile = true;
+  }
+
   private shouldFallbackOffline(err: unknown): boolean {
     const status = (err as { status?: number })?.status;
     return !this.cfg.isStandalone && (!this.cfg.apiBaseUrl || status === 0 || status === 404 || (status !== undefined && status >= 502));
@@ -288,35 +321,78 @@ export class AppComponent implements OnInit {
   async submitEmailAuth(): Promise<void> {
     this.errorMsg = null;
     this.statusMsg = null;
+    this.showResendInline = false;
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    const invoke = () =>
-      this.authMode === 'register'
-        ? this.api.register({
-            email: this.email,
-            full_name: this.fullName,
-            password: this.password,
-            preferred_language: this.lang,
-            timezone: tz,
-          })
-        : this.api.login({ email: this.email, password: this.password });
+    const origin = typeof window !== 'undefined' && window.location.protocol.startsWith('http') ? window.location.origin : undefined;
 
     try {
-      const res = await invoke();
-      await this.finishAuth(res.access_token, res.user);
+      if (this.authMode === 'register') {
+        const res = await this.api.register({
+          email: this.email,
+          full_name: this.fullName,
+          password: this.password,
+          preferred_language: this.lang,
+          timezone: tz,
+          app_base_url: origin ?? null,
+        });
+        if (res.requires_verification || !res.access_token) {
+          this.verifyPendingEmail = res.user?.email || this.email.trim();
+          this.authMode = 'verify_pending';
+          this.statusMsg = res.message || this.t('verifySub');
+          this.password = '';
+          return;
+        }
+        await this.finishAuth(res.access_token, res.user);
+      } else {
+        const res = await this.api.login({ email: this.email, password: this.password });
+        await this.finishAuth(res.access_token, res.user);
+      }
     } catch (err: unknown) {
       if (this.shouldFallbackOffline(err)) {
         try {
           this.enableOfflineFallback();
-          const res = await invoke();
-          await this.finishAuth(res.access_token, res.user);
-          this.statusMsg = 'Server unreachable — signed in using Standalone Offline Phone Mode.';
-          return;
+          const res =
+            this.authMode === 'register'
+              ? await this.api.register({
+                  email: this.email,
+                  full_name: this.fullName,
+                  password: this.password,
+                  preferred_language: this.lang,
+                  timezone: tz,
+                })
+              : await this.api.login({ email: this.email, password: this.password });
+          if (res.access_token) {
+            await this.finishAuth(res.access_token, res.user);
+            this.statusMsg = 'Server unreachable — signed in using Standalone Offline Phone Mode.';
+            return;
+          }
         } catch (offlineErr: unknown) {
           this.errorMsg = (offlineErr as { error?: { detail?: string } })?.error?.detail || 'Authentication failed.';
           return;
         }
       }
+      const status = (err as { status?: number })?.status;
+      if (status === 403 && this.email.trim().includes('@')) {
+        this.verifyPendingEmail = this.email.trim();
+        this.showResendInline = true;
+      }
       this.errorMsg = (err as { error?: { detail?: string } })?.error?.detail || 'Authentication failed.';
+    }
+  }
+
+  async resendVerificationEmail(explicitEmail?: string): Promise<void> {
+    const target = (explicitEmail || this.verifyPendingEmail || this.email).trim();
+    if (!target || !target.includes('@')) return;
+    this.errorMsg = null;
+    this.resendingVerification = true;
+    try {
+      const origin = typeof window !== 'undefined' && window.location.protocol.startsWith('http') ? window.location.origin : undefined;
+      const res = await this.api.resendVerification(target, origin);
+      this.statusMsg = res.message;
+    } catch (err: unknown) {
+      this.errorMsg = (err as { error?: { detail?: string } })?.error?.detail || 'Could not resend verification email.';
+    } finally {
+      this.resendingVerification = false;
     }
   }
 
@@ -383,6 +459,7 @@ export class AppComponent implements OnInit {
 
   backToSignIn(): void {
     this.errorMsg = null;
+    this.showResendInline = false;
     this.password = '';
     this.confirmPassword = '';
     this.resetToken = '';
@@ -627,6 +704,7 @@ export class AppComponent implements OnInit {
 
   signOut(): void {
     this.activeGuide = null;
+    this.showUserProfile = false;
     localStorage.removeItem('pillpal_token');
     this.token = null;
     this.user = null;

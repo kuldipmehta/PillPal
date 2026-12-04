@@ -9,11 +9,32 @@ public sealed class User
     [Required] public string FullName { get; set; } = string.Empty;
     public string? HashedPassword { get; set; }
     public string AuthProvider { get; set; } = "email"; // email | google | microsoft | apple
+    public bool EmailVerified { get; set; } = true;
     public string PreferredLanguage { get; set; } = "en";
     public string Timezone { get; set; } = "UTC";
+    public string? PhoneNumber { get; set; }
+    public DateOnly? DateOfBirth { get; set; }
+    public string? Gender { get; set; }
+    public string? BloodGroup { get; set; }
+    public string? City { get; set; }
+    public string? EmergencyContactName { get; set; }
+    public string? EmergencyContactPhone { get; set; }
+    public string? AvatarDataUrl { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public List<ExternalLogin> ExternalLogins { get; set; } = new();
+}
+
+public sealed class EmailVerificationToken
+{
+    [Key] public string Id { get; set; } = Guid.NewGuid().ToString();
+    [Required] public string UserId { get; set; } = string.Empty;
+    [Required] public string TokenHash { get; set; } = string.Empty;
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? UsedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public User? User { get; set; }
 }
 
 public sealed class ExternalLogin

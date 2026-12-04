@@ -136,6 +136,8 @@ public sealed class Module1Tests : IClassFixture<WebApplicationFactory<Program>>
             password = "OldPassword123"
         });
         registerResp.EnsureSuccessStatusCode();
+        var verifyTok = Uri.UnescapeDataString(capture.LastVerifyUrl!.Split("verify_token=", 2)[1]);
+        (await client.PostAsJsonAsync("/api/v1/auth/verify-email", new { token = verifyTok })).EnsureSuccessStatusCode();
 
         // Request reset link -> email sender captures reset URL with single-use token
         var forgotResp = await client.PostAsJsonAsync("/api/v1/auth/forgot-password", new
@@ -183,14 +185,89 @@ public sealed class Module1Tests : IClassFixture<WebApplicationFactory<Program>>
         newLogin.EnsureSuccessStatusCode();
     }
 
+    [Fact]
+    public async Task EmailVerification_BlocksLoginUntilVerified_AndAllowsProfileUpdate()
+    {
+        var capture = new CapturingResetEmailSender();
+        var customFactory = _factory.WithWebHostBuilder(b => b.ConfigureServices(services =>
+        {
+            services.RemoveAll<IPasswordResetEmailSender>();
+            services.AddSingleton<IPasswordResetEmailSender>(capture);
+        }));
+        var client = customFactory.CreateClient();
+
+        var email = $"verify_{Guid.NewGuid():N}@gmail.com";
+        var regResp = await client.PostAsJsonAsync("/api/v1/auth/register", new
+        {
+            email,
+            full_name = "Kavita Shah",
+            password = "StrongPassword123",
+            app_base_url = "https://web-production-5430aa28.up.railway.app"
+        });
+        regResp.EnsureSuccessStatusCode();
+        var regDoc = await regResp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(regDoc.GetProperty("requires_verification").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, regDoc.GetProperty("access_token").ValueKind);
+        Assert.NotNull(capture.LastVerifyUrl);
+        Assert.Contains("verify_token=", capture.LastVerifyUrl);
+
+        // Login before clicking verification link -> 403 Forbidden
+        var blockedLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "StrongPassword123" });
+        Assert.Equal(HttpStatusCode.Forbidden, blockedLogin.StatusCode);
+
+        // Verify email via token -> activates account and returns access token
+        var token = Uri.UnescapeDataString(capture.LastVerifyUrl!.Split("verify_token=", 2)[1]);
+        var verifyResp = await client.PostAsJsonAsync("/api/v1/auth/verify-email", new { token });
+        verifyResp.EnsureSuccessStatusCode();
+        var verifyDoc = await verifyResp.Content.ReadFromJsonAsync<JsonElement>();
+        var accessToken = verifyDoc.GetProperty("access_token").GetString()!;
+        Assert.False(string.IsNullOrWhiteSpace(accessToken));
+        Assert.True(verifyDoc.GetProperty("user").GetProperty("email_verified").GetBoolean());
+
+        // Login after verification succeeds
+        var okLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "StrongPassword123" });
+        okLogin.EnsureSuccessStatusCode();
+
+        // Update user profile picture and personal details
+        var authed = customFactory.CreateClient();
+        authed.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        var tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+        var patchResp = await authed.PatchAsJsonAsync("/api/v1/auth/me", new
+        {
+            full_name = "Kavita R. Shah",
+            phone_number = "+91 98765 43210",
+            date_of_birth = "1986-05-14",
+            gender = "female",
+            blood_group = "B+",
+            city = "Ahmedabad",
+            emergency_contact_name = "Rohan Shah",
+            emergency_contact_phone = "+91 98250 11223",
+            avatar_url = tinyPng
+        });
+        patchResp.EnsureSuccessStatusCode();
+        var updated = await patchResp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Kavita R. Shah", updated.GetProperty("full_name").GetString());
+        Assert.Equal("+91 98765 43210", updated.GetProperty("phone_number").GetString());
+        Assert.Equal("B+", updated.GetProperty("blood_group").GetString());
+        Assert.Equal("Ahmedabad", updated.GetProperty("city").GetString());
+        Assert.Equal(tinyPng, updated.GetProperty("avatar_url").GetString());
+    }
+
     private sealed class CapturingResetEmailSender : IPasswordResetEmailSender
     {
         public bool IsConfigured => true;
         public string? LastResetUrl { get; private set; }
+        public string? LastVerifyUrl { get; private set; }
 
         public Task<bool> SendResetLinkAsync(string toEmail, string fullName, string resetUrl, CancellationToken ct = default)
         {
             LastResetUrl = resetUrl;
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> SendVerificationLinkAsync(string toEmail, string fullName, string verifyUrl, CancellationToken ct = default)
+        {
+            LastVerifyUrl = verifyUrl;
             return Task.FromResult(true);
         }
     }

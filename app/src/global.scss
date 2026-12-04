@@ -4377,3 +4377,117 @@ textarea.pp-input {
   flex: 1;
   min-width: 0;
 }
+
+/* =========================================================
+   USER PROFILE MODAL & EMAIL VERIFICATION CARD
+   ========================================================= */
+.pp-verify-pending-box {
+  align-items: center;
+  padding: 10px 4px;
+}
+
+.pp-verify-ico-circle {
+  width: 58px;
+  height: 58px;
+  border-radius: 999px;
+  background: #e2f3f0;
+  color: #0c625b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+}
+
+.pp-avatar-img-sm {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 2px solid #cde0dc;
+  flex-shrink: 0;
+}
+
+.pp-profile-dialog {
+  max-width: 520px;
+}
+
+.pp-profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pp-avatar-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  background: #f4f7f7;
+  border: 1px solid var(--pp-border);
+  border-radius: 16px;
+}
+
+.pp-avatar-lg-wrap {
+  width: 76px;
+  height: 76px;
+  border-radius: 999px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 2.5px solid #0c625b;
+  background: #0c625b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pp-avatar-img-lg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pp-avatar-fallback-lg {
+  color: #ffffff;
+  font-size: 1.55em;
+  font-weight: 800;
+}
+
+.pp-avatar-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pp-photo-upload-btn {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.pp-photo-upload-btn input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pp-verified-inline {
+  color: #15803d;
+  font-weight: 700;
+}
+
+.pp-profile-subhead {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--pp-border);
+  font-size: 0.86em;
+  font-weight: 800;
+  color: #0c625b;
+}
+
+.pp-profile-subhead ion-icon {
+  font-size: 16px;
+}

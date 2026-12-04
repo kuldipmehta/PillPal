@@ -10,6 +10,7 @@ import {
   NotificationDto,
   PersonDto,
   PrescriptionDto,
+  RegisterResponse,
   SafetyCheckResponse,
   UserDto,
 } from './pillpal-api.service';
@@ -72,7 +73,7 @@ export class StandaloneStoreService {
     });
   }
 
-  register(payload: { email: string; full_name: string; password: string; preferred_language: string; timezone: string }) {
+  register(payload: { email: string; full_name: string; password: string; preferred_language: string; timezone: string }): RegisterResponse {
     const db = this.load();
     const email = payload.email.trim().toLowerCase();
     if (db.users.find((u) => u.email === email)) throw { error: { detail: 'An account with this email already exists.' } };
@@ -83,11 +84,12 @@ export class StandaloneStoreService {
       auth_provider: 'email',
       preferred_language: payload.preferred_language,
       timezone: payload.timezone,
+      email_verified: true,
       password: payload.password,
     };
     db.users.push(user);
     this.save(db);
-    return { access_token: `local_${user.id}`, user };
+    return { access_token: `local_${user.id}`, token_type: 'bearer', user, requires_verification: false, message: null };
   }
 
   login(payload: { email: string; password: string }) {
@@ -123,6 +125,29 @@ export class StandaloneStoreService {
     const found = db.users.find((u) => u.id === userId);
     if (!found) throw { error: { detail: 'Session expired' } };
     return found;
+  }
+
+  updateProfile(token: string, payload: Partial<UserDto>): UserDto {
+    const db = this.load();
+    const userId = token.replace(/^local_/, '');
+    const idx = db.users.findIndex((u) => u.id === userId);
+    if (idx < 0) throw { error: { detail: 'Session expired' } };
+    const cur = db.users[idx];
+    db.users[idx] = {
+      ...cur,
+      ...(payload.full_name !== undefined ? { full_name: payload.full_name } : {}),
+      ...(payload.phone_number !== undefined ? { phone_number: payload.phone_number } : {}),
+      ...(payload.date_of_birth !== undefined ? { date_of_birth: payload.date_of_birth } : {}),
+      ...(payload.gender !== undefined ? { gender: payload.gender } : {}),
+      ...(payload.blood_group !== undefined ? { blood_group: payload.blood_group } : {}),
+      ...(payload.city !== undefined ? { city: payload.city } : {}),
+      ...(payload.emergency_contact_name !== undefined ? { emergency_contact_name: payload.emergency_contact_name } : {}),
+      ...(payload.emergency_contact_phone !== undefined ? { emergency_contact_phone: payload.emergency_contact_phone } : {}),
+      ...(payload.preferred_language !== undefined ? { preferred_language: payload.preferred_language } : {}),
+      ...(payload.avatar_url !== undefined ? { avatar_url: payload.avatar_url } : {}),
+    };
+    this.save(db);
+    return db.users[idx];
   }
 
   deleteAccount(token: string): void {

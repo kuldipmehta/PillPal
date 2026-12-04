@@ -11,7 +11,8 @@ public sealed record RegisterRequest(
     string FullName,
     string Password,
     string PreferredLanguage = "en",
-    string Timezone = "UTC");
+    string Timezone = "UTC",
+    string? AppBaseUrl = null);
 
 public sealed record LoginRequest(string Email, string Password);
 
@@ -30,15 +31,47 @@ public sealed record ForgotPasswordRequest(string Email, string? AppBaseUrl = nu
 
 public sealed record ResetPasswordRequest(string Token, string NewPassword, string ConfirmPassword);
 
+public sealed record VerifyEmailRequest(string Token);
+
+public sealed record ResendVerificationRequest(string Email, string? AppBaseUrl = null);
+
+public sealed record UserProfileUpdateRequest(
+    string? FullName = null,
+    string? PhoneNumber = null,
+    DateOnly? DateOfBirth = null,
+    string? Gender = null,
+    string? BloodGroup = null,
+    string? City = null,
+    string? EmergencyContactName = null,
+    string? EmergencyContactPhone = null,
+    string? PreferredLanguage = null,
+    string? AvatarUrl = null);
+
 public sealed record UserDto(
     string Id,
     string Email,
     string FullName,
     string AuthProvider,
     string PreferredLanguage,
-    string Timezone);
+    string Timezone,
+    bool EmailVerified = true,
+    string? PhoneNumber = null,
+    DateOnly? DateOfBirth = null,
+    string? Gender = null,
+    string? BloodGroup = null,
+    string? City = null,
+    string? EmergencyContactName = null,
+    string? EmergencyContactPhone = null,
+    string? AvatarUrl = null);
 
 public sealed record TokenResponse(string AccessToken, string TokenType, UserDto User);
+
+public sealed record RegisterResponse(
+    string? AccessToken,
+    string TokenType,
+    UserDto User,
+    bool RequiresVerification = false,
+    string? Message = null);
 
 // =========================================================================
 // Patient Profiles, Care Circle & Consent

@@ -77,11 +77,46 @@
 
           <div class="pp-auth-card">
             <h2 class="pp-auth-title">
-              {{ authMode === 'forgot' ? t('forgotTitle') : authMode === 'reset' ? t('resetTitle') : t('welcome') }}
+              {{
+                authMode === 'forgot'
+                  ? t('forgotTitle')
+                  : authMode === 'reset'
+                    ? t('resetTitle')
+                    : authMode === 'verify_pending'
+                      ? t('verifyTitle')
+                      : t('welcome')
+              }}
             </h2>
 
-            <div *ngIf="errorMsg" class="pp-alert pp-alert-error">{{ errorMsg }}</div>
+            <div *ngIf="errorMsg" class="pp-alert pp-alert-error">
+              <div>{{ errorMsg }}</div>
+              <button
+                *ngIf="showResendInline"
+                type="button"
+                class="pp-link-btn"
+                style="margin-top:6px;padding:0;"
+                [disabled]="resendingVerification"
+                (click)="resendVerificationEmail()"
+              >
+                {{ resendingVerification ? t('resendingVerify') : t('resendVerifyBtn') }}
+              </button>
+            </div>
             <div *ngIf="statusMsg" class="pp-alert pp-alert-ok">{{ statusMsg }}</div>
+
+            <!-- Email Verification Pending Card (after registration) -->
+            <div *ngIf="authMode === 'verify_pending'" class="pp-stack-sm pp-verify-pending-box">
+              <div class="pp-verify-ico-circle">
+                <ion-icon name="checkmark-circle-outline"></ion-icon>
+              </div>
+              <p class="pp-muted-sm" style="margin:0;line-height:1.5;text-align:center;">{{ t('verifySub') }}</p>
+              <strong style="text-align:center;color:#0c625b;">{{ verifyPendingEmail }}</strong>
+              <button type="button" class="pp-primary-btn" [disabled]="resendingVerification" (click)="resendVerificationEmail()">
+                {{ resendingVerification ? t('resendingVerify') : t('resendVerifyBtn') }}
+              </button>
+              <div class="pp-auth-switch">
+                <a href="javascript:void(0)" (click)="backToSignIn()">{{ t('backToSignIn') }}</a>
+              </div>
+            </div>
 
             <!-- Standard Forgot Password Form -->
             <form *ngIf="authMode === 'forgot'" (ngSubmit)="submitForgotPassword()" class="pp-stack-sm">
@@ -255,6 +290,9 @@
           </nav>
 
           <div class="pp-side-foot">
+            <button type="button" class="pp-pill-btn guide full" style="margin-bottom:8px;" (click)="openUserProfile()">
+              <ion-icon name="person-circle-outline"></ion-icon><span>{{ t('myProfileBtn') }}</span>
+            </button>
             <div class="pp-muted-sm">{{ user?.email }}</div>
             <button type="button" class="pp-pill-btn danger full" (click)="signOut()">
               <ion-icon name="log-out-outline"></ion-icon><span>{{ t('signOut') }}</span>
@@ -315,7 +353,8 @@
             <div *ngIf="showSettings" class="pp-popover-backdrop" (click)="showSettings = false"></div>
             <div *ngIf="showSettings" class="pp-settings-panel" role="dialog" aria-label="Settings">
               <div class="pp-settings-user-row">
-                <span class="pp-circle-avatar sm" [style.background]="avatarTone(0)">{{ initials(user?.full_name || user?.email) }}</span>
+                <img *ngIf="user?.avatar_url" [src]="user?.avatar_url" alt="Profile" class="pp-avatar-img-sm" />
+                <span *ngIf="!user?.avatar_url" class="pp-circle-avatar sm" [style.background]="avatarTone(0)">{{ initials(user?.full_name || user?.email) }}</span>
                 <div class="pp-settings-user-info">
                   <strong>{{ user?.full_name || 'PillPal Account' }}</strong>
                   <div class="pp-muted-sm">{{ user?.email }}</div>
@@ -324,6 +363,10 @@
                   <ion-icon name="close-outline"></ion-icon>
                 </button>
               </div>
+
+              <button type="button" class="pp-pill-btn guide full" (click)="openUserProfile()">
+                <ion-icon name="person-circle-outline"></ion-icon><span>{{ t('myProfileBtn') }}</span>
+              </button>
 
               <div class="pp-field">
                 <span class="pp-label">{{ t('languageLabel') }}</span>
@@ -433,10 +476,16 @@
                 <div>
                   <h2>{{ t('careCircleTitle') }}</h2>
                 </div>
-                <button type="button" class="pp-pill-btn guide" (click)="activeGuide = 'care'">
-                  <ion-icon name="play-circle-outline"></ion-icon>
-                  <span>{{ t('watchGuideBtn') }}</span>
-                </button>
+                <div class="pp-head-actions">
+                  <button type="button" class="pp-pill-btn" (click)="openUserProfile()">
+                    <ion-icon name="person-circle-outline"></ion-icon>
+                    <span>{{ t('myProfileBtn') }}</span>
+                  </button>
+                  <button type="button" class="pp-pill-btn guide" (click)="activeGuide = 'care'">
+                    <ion-icon name="play-circle-outline"></ion-icon>
+                    <span>{{ t('watchGuideBtn') }}</span>
+                  </button>
+                </div>
               </div>
 
               <div class="pp-grid-2">
@@ -563,4 +612,13 @@
     [lang]="lang"
     (closed)="activeGuide = null"
   ></app-module-guide-modal>
+
+  <app-user-profile-modal
+    [open]="showUserProfile"
+    [token]="token"
+    [user]="user"
+    [lang]="lang"
+    (closed)="showUserProfile = false"
+    (profileUpdated)="onUserProfileUpdated($event)"
+  ></app-user-profile-modal>
 </ion-app>

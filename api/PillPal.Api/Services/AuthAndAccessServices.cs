@@ -373,6 +373,7 @@ public interface IPasswordResetEmailSender
 {
     bool IsConfigured { get; }
     Task<bool> SendResetLinkAsync(string toEmail, string fullName, string resetUrl, CancellationToken ct = default);
+    Task<bool> SendVerificationLinkAsync(string toEmail, string fullName, string verifyUrl, CancellationToken ct = default);
 }
 
 public sealed class PasswordResetEmailSender : IPasswordResetEmailSender
@@ -415,6 +416,38 @@ public sealed class PasswordResetEmailSender : IPasswordResetEmailSender
             $"<p style=\"font-size:13px;color:#586975;\">Or copy and paste this link:<br/><a href=\"{encodedUrl}\">{encodedUrl}</a></p>" +
             $"<p style=\"font-size:12px;color:#586975;\">If you did not request this reset, you can safely ignore this email.</p>" +
             $"</div>";
+        return await SendEmailAsync(toEmail, fullName, subject, textBody, htmlBody, resetUrl, ct);
+    }
+
+    public async Task<bool> SendVerificationLinkAsync(string toEmail, string fullName, string verifyUrl, CancellationToken ct = default)
+    {
+        var recipientName = string.IsNullOrWhiteSpace(fullName) ? "there" : WebUtility.HtmlEncode(fullName.Trim());
+        var encodedUrl = WebUtility.HtmlEncode(verifyUrl);
+        var subject = "Verify your PillPal email address";
+        var textBody =
+            $"Welcome to PillPal, {fullName}!\n\nPlease verify your email address to activate your account and sign in:\n{verifyUrl}\n\n" +
+            "This link expires in 24 hours. If you did not create this account, you can safely ignore this email.";
+        var htmlBody =
+            $"<div style=\"font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#0f1f24;\">" +
+            $"<h2 style=\"color:#0c625b;margin-top:0;\">Verify your PillPal account</h2>" +
+            $"<p>Hi {recipientName},</p>" +
+            $"<p>Thanks for registering on PillPal! Click the button below to verify your email address and sign in:</p>" +
+            $"<p style=\"margin:24px 0;\"><a href=\"{encodedUrl}\" style=\"background:#0c625b;color:#ffffff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:700;display:inline-block;\">Verify Email &amp; Sign In</a></p>" +
+            $"<p style=\"font-size:13px;color:#586975;\">Or copy and paste this link:<br/><a href=\"{encodedUrl}\">{encodedUrl}</a></p>" +
+            $"<p style=\"font-size:12px;color:#586975;\">This verification link expires in 24 hours.</p>" +
+            $"</div>";
+        return await SendEmailAsync(toEmail, fullName, subject, textBody, htmlBody, verifyUrl, ct);
+    }
+
+    private async Task<bool> SendEmailAsync(
+        string toEmail,
+        string fullName,
+        string subject,
+        string textBody,
+        string htmlBody,
+        string actionUrl,
+        CancellationToken ct)
+    {
 
         if (!string.IsNullOrWhiteSpace(_options.EmailWebhookUrl))
         {
@@ -512,7 +545,7 @@ public sealed class PasswordResetEmailSender : IPasswordResetEmailSender
             }
         }
 
-        _logger.LogInformation("No email provider configured. Password reset link for {Email}: {Url}", toEmail, resetUrl);
+        _logger.LogInformation("No email provider configured. Action link for {Email}: {Url}", toEmail, actionUrl);
         return false;
     }
 

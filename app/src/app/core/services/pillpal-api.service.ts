@@ -13,6 +13,36 @@ export interface UserDto {
   auth_provider: string;
   preferred_language: string;
   timezone: string;
+  email_verified?: boolean;
+  phone_number?: string | null;
+  date_of_birth?: string | null;
+  gender?: string | null;
+  blood_group?: string | null;
+  city?: string | null;
+  emergency_contact_name?: string | null;
+  emergency_contact_phone?: string | null;
+  avatar_url?: string | null;
+}
+
+export interface RegisterResponse {
+  access_token?: string | null;
+  token_type?: string;
+  user: UserDto;
+  requires_verification?: boolean;
+  message?: string | null;
+}
+
+export interface UserProfileUpdatePayload {
+  full_name?: string;
+  phone_number?: string | null;
+  date_of_birth?: string | null;
+  gender?: string | null;
+  blood_group?: string | null;
+  city?: string | null;
+  emergency_contact_name?: string | null;
+  emergency_contact_phone?: string | null;
+  preferred_language?: string;
+  avatar_url?: string | null;
 }
 
 export interface PersonDto {
@@ -215,11 +245,35 @@ export class PillPalApiService {
 
   // --- Auth & Account ---
 
-  register(payload: { email: string; full_name: string; password: string; preferred_language: string; timezone: string }) {
-    return this.dispatch(
+  register(payload: { email: string; full_name: string; password: string; preferred_language: string; timezone: string; app_base_url?: string | null }) {
+    return this.dispatch<RegisterResponse>(
       null,
       () => this.store.register(payload),
-      () => firstValueFrom(this.http.post<{ access_token: string; user: UserDto }>(this.cfg.endpoint('/api/v1/auth/register'), payload)),
+      () => firstValueFrom(this.http.post<RegisterResponse>(this.cfg.endpoint('/api/v1/auth/register'), payload)),
+    );
+  }
+
+  verifyEmail(token: string) {
+    return this.dispatch(
+      null,
+      () => {
+        throw { error: { detail: 'Email link verification applies when connected to PillPal server.' } };
+      },
+      () => firstValueFrom(this.http.post<{ access_token: string; user: UserDto }>(this.cfg.endpoint('/api/v1/auth/verify-email'), { token })),
+    );
+  }
+
+  resendVerification(email: string, appBaseUrl?: string) {
+    return this.dispatch(
+      null,
+      () => ({ message: 'Verification emails apply when connected to a PillPal server.' }),
+      () =>
+        firstValueFrom(
+          this.http.post<{ message: string }>(this.cfg.endpoint('/api/v1/auth/resend-verification'), {
+            email,
+            app_base_url: appBaseUrl ?? null,
+          }),
+        ),
     );
   }
 
@@ -297,6 +351,14 @@ export class PillPalApiService {
       token,
       () => this.store.me(token),
       (headers) => firstValueFrom(this.http.get<UserDto>(this.cfg.endpoint('/api/v1/auth/me'), { headers })),
+    );
+  }
+
+  updateProfile(token: string, payload: UserProfileUpdatePayload) {
+    return this.dispatch(
+      token,
+      () => this.store.updateProfile(token, payload),
+      (headers) => firstValueFrom(this.http.patch<UserDto>(this.cfg.endpoint('/api/v1/auth/me'), payload, { headers })),
     );
   }
 

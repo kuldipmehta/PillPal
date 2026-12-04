@@ -9,6 +9,7 @@ public sealed class PillPalDbContext : DbContext
 
     public DbSet<User> Users => Set<User>();
     public DbSet<ExternalLogin> ExternalLogins => Set<ExternalLogin>();
+    public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<Person> Persons => Set<Person>();
     public DbSet<CareCircle> CareCircles => Set<CareCircle>();
@@ -30,6 +31,10 @@ public sealed class PillPalDbContext : DbContext
 
         modelBuilder.Entity<ExternalLogin>()
             .HasIndex(e => new { e.Provider, e.ProviderSubject })
+            .IsUnique();
+
+        modelBuilder.Entity<EmailVerificationToken>()
+            .HasIndex(t => t.TokenHash)
             .IsUnique();
 
         modelBuilder.Entity<PasswordResetToken>()

@@ -144,6 +144,25 @@ static void EnsurePersonMealColumns(PillPalDbContext db)
             "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"DinnerTime\" text NOT NULL DEFAULT '20:00';",
             "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"BeforeFoodOffsetMinutes\" integer NOT NULL DEFAULT 30;",
             "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"AfterFoodOffsetMinutes\" integer NOT NULL DEFAULT 30;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"EmailVerified\" boolean NOT NULL DEFAULT true;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"PhoneNumber\" text NULL;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"DateOfBirth\" date NULL;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"Gender\" text NULL;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"BloodGroup\" text NULL;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"City\" text NULL;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"EmergencyContactName\" text NULL;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"EmergencyContactPhone\" text NULL;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"AvatarDataUrl\" text NULL;",
+            """
+            CREATE TABLE IF NOT EXISTS "EmailVerificationTokens" (
+                "Id" text PRIMARY KEY,
+                "UserId" text NOT NULL REFERENCES "Users"("Id") ON DELETE CASCADE,
+                "TokenHash" text NOT NULL UNIQUE,
+                "ExpiresAt" timestamp with time zone NOT NULL,
+                "UsedAt" timestamp with time zone NULL,
+                "CreatedAt" timestamp with time zone NOT NULL
+            );
+            """,
             """
             CREATE TABLE IF NOT EXISTS "PasswordResetTokens" (
                 "Id" text PRIMARY KEY,
@@ -197,6 +216,47 @@ static void EnsurePersonMealColumns(PillPalDbContext db)
             );
             """;
         resetTableCmd.ExecuteNonQuery();
+    }
+
+    var userCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    using (var uInfo = conn.CreateCommand())
+    {
+        uInfo.CommandText = "PRAGMA table_info(\"Users\");";
+        using var rdr = uInfo.ExecuteReader();
+        while (rdr.Read()) userCols.Add(rdr.GetString(1));
+    }
+    var userAlters = new (string Col, string Sql)[]
+    {
+        ("EmailVerified", "ALTER TABLE \"Users\" ADD COLUMN \"EmailVerified\" INTEGER NOT NULL DEFAULT 1;"),
+        ("PhoneNumber", "ALTER TABLE \"Users\" ADD COLUMN \"PhoneNumber\" TEXT NULL;"),
+        ("DateOfBirth", "ALTER TABLE \"Users\" ADD COLUMN \"DateOfBirth\" TEXT NULL;"),
+        ("Gender", "ALTER TABLE \"Users\" ADD COLUMN \"Gender\" TEXT NULL;"),
+        ("BloodGroup", "ALTER TABLE \"Users\" ADD COLUMN \"BloodGroup\" TEXT NULL;"),
+        ("City", "ALTER TABLE \"Users\" ADD COLUMN \"City\" TEXT NULL;"),
+        ("EmergencyContactName", "ALTER TABLE \"Users\" ADD COLUMN \"EmergencyContactName\" TEXT NULL;"),
+        ("EmergencyContactPhone", "ALTER TABLE \"Users\" ADD COLUMN \"EmergencyContactPhone\" TEXT NULL;"),
+        ("AvatarDataUrl", "ALTER TABLE \"Users\" ADD COLUMN \"AvatarDataUrl\" TEXT NULL;"),
+    };
+    foreach (var (col, sql) in userAlters)
+    {
+        if (userCols.Contains(col)) continue;
+        using var alterCmd = conn.CreateCommand();
+        alterCmd.CommandText = sql;
+        alterCmd.ExecuteNonQuery();
+    }
+    using (var verifyTableCmd = conn.CreateCommand())
+    {
+        verifyTableCmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS "EmailVerificationTokens" (
+                "Id" TEXT PRIMARY KEY,
+                "UserId" TEXT NOT NULL REFERENCES "Users"("Id") ON DELETE CASCADE,
+                "TokenHash" TEXT NOT NULL UNIQUE,
+                "ExpiresAt" TEXT NOT NULL,
+                "UsedAt" TEXT NULL,
+                "CreatedAt" TEXT NOT NULL
+            );
+            """;
+        verifyTableCmd.ExecuteNonQuery();
     }
 }
 

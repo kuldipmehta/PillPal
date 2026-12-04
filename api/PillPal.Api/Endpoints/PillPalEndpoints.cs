@@ -59,7 +59,61 @@ public static class PillPalEndpoints
     }
 
     private static UserDto ToUserDto(User u) =>
-        new(u.Id, u.Email, u.FullName, u.AuthProvider, u.PreferredLanguage, u.Timezone);
+        new(
+            u.Id,
+            u.Email,
+            u.FullName,
+            u.AuthProvider,
+            u.PreferredLanguage,
+            u.Timezone,
+            u.EmailVerified,
+            u.PhoneNumber,
+            u.DateOfBirth,
+            u.Gender,
+            u.BloodGroup,
+            u.City,
+            u.EmergencyContactName,
+            u.EmergencyContactPhone,
+            u.AvatarDataUrl);
+
+    private static string? CleanOptionalText(string? value, int maxLen = 120)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var trimmed = value.Trim();
+        return trimmed.Length > maxLen ? trimmed[..maxLen] : trimmed;
+    }
+
+    private static async Task<bool> SendVerificationEmailAsync(
+        User user,
+        string? requestedAppBaseUrl,
+        PillPalDbContext db,
+        PillPalOptions opts,
+        IPasswordResetEmailSender emailSender,
+        CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var existingUnused = await db.EmailVerificationTokens
+            .Where(t => t.UserId == user.Id && t.UsedAt == null)
+            .ToListAsync(ct);
+        foreach (var old in existingUnused)
+            old.UsedAt = now;
+
+        var rawToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            .Replace('+', '-').Replace('/', '_').TrimEnd('=');
+        db.EmailVerificationTokens.Add(new EmailVerificationToken
+        {
+            UserId = user.Id,
+            TokenHash = HashResetToken(rawToken),
+            ExpiresAt = now.AddHours(24),
+            CreatedAt = now,
+        });
+        CareAccessService.RecordAudit(db, null, user.Id, "user", user.Id, "request_email_verification", new { user.Email });
+        await db.SaveChangesAsync(ct);
+
+        var baseUrl = ResolveSafeFrontendBaseUrl(requestedAppBaseUrl, opts);
+        var verifyUrl = $"{baseUrl}/?verify_token={Uri.EscapeDataString(rawToken)}";
+        return await emailSender.SendVerificationLinkAsync(user.Email, user.FullName, verifyUrl, ct);
+    }
 
     private static PersonDto ToPersonDto(Person p, string role, bool consented) => new(
         p.Id, p.OwnerUserId, p.DisplayName, p.DateOfBirth,
@@ -128,41 +182,127 @@ public static class PillPalEndpoints
         // =================================================================
         // 1. Identity & Authentication (Email + Google / OAuth 2.0 PKCE)
         // =================================================================
-        api.MapPost("/auth/register", async (RegisterRequest req, PillPalDbContext db, AuthTokenService tokens, CancellationToken ct) =>
+        api.MapPost("/auth/register", async (
+            RegisterRequest req,
+            PillPalDbContext db,
+            AuthTokenService tokens,
+            IOptions<PillPalOptions> opts,
+            IPasswordResetEmailSender emailSender,
+            CancellationToken ct) =>
         {
-            var email = req.Email.Trim().ToLowerInvariant();
-            if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(req.Password) || req.Password.Length < 6)
+            var email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(email) || !email.Contains('@') || string.IsNullOrWhiteSpace(req.Password) || req.Password.Length < 6)
                 return Results.BadRequest(new { detail = "Valid email and password (min 6 chars) are required." });
 
-            if (await db.Users.AnyAsync(u => u.Email == email, ct))
+            var requireVerify = emailSender.IsConfigured;
+            var existing = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+            if (existing is not null)
+            {
+                if (!existing.EmailVerified && requireVerify)
+                {
+                    await SendVerificationEmailAsync(existing, req.AppBaseUrl, db, opts.Value, emailSender, ct);
+                    return Results.Ok(new RegisterResponse(
+                        null,
+                        "bearer",
+                        ToUserDto(existing),
+                        true,
+                        $"This email is already registered but not verified yet. A fresh verification link was sent to {email}."));
+                }
                 return Results.Conflict(new { detail = "An account with this email already exists." });
+            }
 
             var user = new User
             {
                 Email = email,
-                FullName = req.FullName.Trim(),
+                FullName = (req.FullName ?? string.Empty).Trim(),
                 HashedPassword = AuthTokenService.HashPassword(req.Password),
                 AuthProvider = "email",
+                EmailVerified = !requireVerify,
                 PreferredLanguage = req.PreferredLanguage,
                 Timezone = req.Timezone
             };
             db.Users.Add(user);
-            CareAccessService.RecordAudit(db, null, user.Id, "user", user.Id, "register_email", new { email });
+            CareAccessService.RecordAudit(db, null, user.Id, "user", user.Id, "register_email", new { email, requireVerify });
             await db.SaveChangesAsync(ct);
 
-            return Results.Created("/api/v1/auth/me", new TokenResponse(tokens.CreateAccessToken(user.Id), "bearer", ToUserDto(user)));
+            if (requireVerify)
+            {
+                var sent = await SendVerificationEmailAsync(user, req.AppBaseUrl, db, opts.Value, emailSender, ct);
+                if (!sent)
+                    return Error("Account created, but we could not send the verification email. Please check email settings or try Resend Verification.", 502);
+
+                return Results.Created("/api/v1/auth/me", new RegisterResponse(
+                    null,
+                    "bearer",
+                    ToUserDto(user),
+                    true,
+                    $"Account created! Please click the verification link sent to {email} (check spam if needed) before signing in."));
+            }
+
+            return Results.Created("/api/v1/auth/me", new RegisterResponse(tokens.CreateAccessToken(user.Id), "bearer", ToUserDto(user), false, null));
         });
 
         api.MapPost("/auth/login", async (LoginRequest req, PillPalDbContext db, AuthTokenService tokens, CancellationToken ct) =>
         {
-            var email = req.Email.Trim().ToLowerInvariant();
+            var email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
             var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email, ct);
             if (user is null || !AuthTokenService.VerifyPassword(req.Password, user.HashedPassword))
                 return Error("Invalid email or password.", 401);
 
+            if (!user.EmailVerified)
+                return Error("Please verify your email address first. Check your inbox (and spam folder) or resend the verification link.", 403);
+
             CareAccessService.RecordAudit(db, null, user.Id, "user", user.Id, "login_email");
             await db.SaveChangesAsync(ct);
             return Results.Ok(new TokenResponse(tokens.CreateAccessToken(user.Id), "bearer", ToUserDto(user)));
+        });
+
+        api.MapPost("/auth/verify-email", async (VerifyEmailRequest req, PillPalDbContext db, AuthTokenService tokens, CancellationToken ct) =>
+        {
+            var rawToken = (req.Token ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(rawToken))
+                return Error("Verification link token is missing or invalid.", 400);
+
+            var tokenHash = HashResetToken(rawToken);
+            var now = DateTimeOffset.UtcNow;
+            var record = await db.EmailVerificationTokens
+                .Include(t => t.User)
+                .FirstOrDefaultAsync(t => t.TokenHash == tokenHash, ct);
+            if (record?.User is null || record.UsedAt is not null || record.ExpiresAt <= now)
+                return Error("This email verification link has expired or already been used. Please request a new one.", 400);
+
+            record.User.EmailVerified = true;
+            record.UsedAt = now;
+            CareAccessService.RecordAudit(db, null, record.User.Id, "user", record.User.Id, "verify_email");
+            await db.SaveChangesAsync(ct);
+
+            return Results.Ok(new TokenResponse(tokens.CreateAccessToken(record.User.Id), "bearer", ToUserDto(record.User)));
+        });
+
+        api.MapPost("/auth/resend-verification", async (
+            ResendVerificationRequest req,
+            PillPalDbContext db,
+            IOptions<PillPalOptions> opts,
+            IPasswordResetEmailSender emailSender,
+            CancellationToken ct) =>
+        {
+            var email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
+                return Error("Please enter a valid email address.", 400);
+
+            if (!emailSender.IsConfigured)
+                return Error("Email sending is not configured on the server.", 503);
+
+            var genericMsg = $"If an unverified account exists for {email}, a verification link has been sent. Please check your inbox (and spam folder).";
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+            if (user is null || user.EmailVerified)
+                return Results.Ok(new { message = genericMsg });
+
+            var sent = await SendVerificationEmailAsync(user, req.AppBaseUrl, db, opts.Value, emailSender, ct);
+            if (!sent)
+                return Error("Could not deliver the verification email. Please try again shortly.", 502);
+
+            return Results.Ok(new { message = genericMsg });
         });
 
         api.MapGet("/auth/sso/config", (IOptions<PillPalOptions> opts) =>
@@ -321,6 +461,55 @@ public static class PillPalEndpoints
             var uid = GetUserId(principal);
             var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == uid, ct);
             return user is null ? Results.Unauthorized() : Results.Ok(ToUserDto(user));
+        }).RequireAuthorization();
+
+        api.MapPatch("/auth/me", async (ClaimsPrincipal principal, UserProfileUpdateRequest req, PillPalDbContext db, CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == uid, ct);
+            if (user is null) return Results.Unauthorized();
+
+            if (req.FullName is not null)
+            {
+                var cleanName = req.FullName.Trim();
+                if (string.IsNullOrWhiteSpace(cleanName))
+                    return Error("Full name cannot be empty.", 400);
+                user.FullName = cleanName.Length > 120 ? cleanName[..120] : cleanName;
+            }
+            if (req.PhoneNumber is not null) user.PhoneNumber = CleanOptionalText(req.PhoneNumber, 32);
+            if (req.DateOfBirth.HasValue) user.DateOfBirth = req.DateOfBirth;
+            if (req.Gender is not null) user.Gender = CleanOptionalText(req.Gender, 32);
+            if (req.BloodGroup is not null) user.BloodGroup = CleanOptionalText(req.BloodGroup, 12);
+            if (req.City is not null) user.City = CleanOptionalText(req.City, 80);
+            if (req.EmergencyContactName is not null) user.EmergencyContactName = CleanOptionalText(req.EmergencyContactName, 100);
+            if (req.EmergencyContactPhone is not null) user.EmergencyContactPhone = CleanOptionalText(req.EmergencyContactPhone, 32);
+            if (!string.IsNullOrWhiteSpace(req.PreferredLanguage))
+                user.PreferredLanguage = req.PreferredLanguage.Trim().ToLowerInvariant();
+
+            if (req.AvatarUrl is not null)
+            {
+                var avatar = req.AvatarUrl.Trim();
+                if (avatar.Length == 0)
+                {
+                    user.AvatarDataUrl = null;
+                }
+                else
+                {
+                    var isValidImageDataUrl =
+                        (avatar.StartsWith("data:image/jpeg;base64,", StringComparison.OrdinalIgnoreCase)
+                         || avatar.StartsWith("data:image/jpg;base64,", StringComparison.OrdinalIgnoreCase)
+                         || avatar.StartsWith("data:image/png;base64,", StringComparison.OrdinalIgnoreCase)
+                         || avatar.StartsWith("data:image/webp;base64,", StringComparison.OrdinalIgnoreCase))
+                        && avatar.Length <= 450_000;
+                    if (!isValidImageDataUrl)
+                        return Error("Profile picture must be a compressed PNG, JPEG, or WebP image under 350 KB.", 400);
+                    user.AvatarDataUrl = avatar;
+                }
+            }
+
+            CareAccessService.RecordAudit(db, null, user.Id, "user", user.Id, "update_user_profile");
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(ToUserDto(user));
         }).RequireAuthorization();
 
         api.MapDelete("/auth/account", async (ClaimsPrincipal principal, PillPalDbContext db, PrivateBlobStorageService blobs, CancellationToken ct) =>
