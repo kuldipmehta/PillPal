@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonIcon } from '@ionic/angular/standalone';
-import { LANGUAGES, LanguageCode, tr } from '../../core/i18n/translations';
+import { LANGUAGES, LanguageCode, SPEECH_LOCALES, tr } from '../../core/i18n/translations';
 import { DoseEventDto, NotificationDto, PersonDto, PillPalApiService, SafetyCheckResponse } from '../../core/services/pillpal-api.service';
 import { AlarmDiagnostics, OfflineAlarmService } from '../../core/services/offline-alarm.service';
 
@@ -62,8 +62,18 @@ export class TodayRoutineComponent implements OnChanges {
     }
   }
 
-  t(key: string): string {
-    return tr(this.lang, key);
+  t(key: string, params?: Record<string, string | number | null | undefined>): string {
+    let text = tr(this.lang, key);
+    if (params) {
+      for (const [k, v] of Object.entries(params)) {
+        text = text.replace(`{${k}}`, String(v ?? ''));
+      }
+    }
+    return text;
+  }
+
+  get locale(): string {
+    return SPEECH_LOCALES[this.lang] || 'en-US';
   }
 
   /** Doses grouped by day (today, tomorrow, …) for a compact mobile list. */
@@ -84,7 +94,7 @@ export class TodayRoutineComponent implements OnChanges {
           ? this.t('todayLabel')
           : k === tomorrowKey
             ? this.t('tomorrowLabel')
-            : at.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+            : at.toLocaleDateString(this.locale, { weekday: 'short', day: 'numeric', month: 'short' });
       if (!groups.has(label)) groups.set(label, []);
       groups.get(label)!.push(d);
     }
@@ -115,14 +125,14 @@ export class TodayRoutineComponent implements OnChanges {
   }
 
   get greetingTitle(): string {
-    if (this.isReadOnly) return `${this.firstName}'s day`;
+    if (this.isReadOnly) return this.t('personDay', { name: this.firstName });
     const hr = new Date().getHours();
-    const period = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
-    return `${period}, ${this.firstName}`;
+    const key = hr < 12 ? 'goodMorning' : hr < 17 ? 'goodAfternoon' : 'goodEvening';
+    return `${this.t(key)}, ${this.firstName}`;
   }
 
   get todayFormatted(): string {
-    return new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+    return new Date().toLocaleDateString(this.locale, { weekday: 'long', day: 'numeric', month: 'long' });
   }
 
   get todayOnlyDoses(): DoseEventDto[] {
@@ -212,18 +222,52 @@ export class TodayRoutineComponent implements OnChanges {
   alertMeta(category: string): { icon: string; label: string; tone: 'teal' | 'warn' | 'bad' } {
     switch ((category || '').toLowerCase()) {
       case 'refill_low':
-        return { icon: 'medkit-outline', label: 'Refill', tone: 'warn' };
+        return { icon: 'medkit-outline', label: this.t('alertCat_refill'), tone: 'warn' };
       case 'missed_dose':
-        return { icon: 'alert-circle-outline', label: 'Missed', tone: 'bad' };
+        return { icon: 'alert-circle-outline', label: this.t('alertCat_missed'), tone: 'bad' };
       case 'dose_reminder':
-        return { icon: 'alarm-outline', label: 'Reminder', tone: 'teal' };
+        return { icon: 'alarm-outline', label: this.t('alertCat_reminder'), tone: 'teal' };
       default:
-        return { icon: 'notifications-outline', label: 'Alert', tone: 'teal' };
+        return { icon: 'notifications-outline', label: this.t('alertCat_alert'), tone: 'teal' };
     }
   }
 
+  formatAlertMessage(msg: string): string {
+    const raw = (msg || '').trim();
+    const doseMatch = raw.match(/^Time for your (.+?) medicines\.?$/i);
+    if (doseMatch) {
+      return this.t('alertDoseReminderMsg', { time: doseMatch[1] });
+    }
+    const refillMatch = raw.match(/^Refill check:\s*a medicine in (.+?)'s routine runs out in (\d+) day\(s\)\.?$/i);
+    if (refillMatch) {
+      return this.t('alertRefillMsg', { name: refillMatch[1], days: refillMatch[2] });
+    }
+    if (/^Missed dose/i.test(raw)) {
+      return this.t('alertMissedDoseMsg', { name: this.firstName });
+    }
+    return raw;
+  }
+
+  platformLabel(platform: string): string {
+    const p = (platform || 'web').toLowerCase();
+    const k = 'platform_' + p;
+    const translated = tr(this.lang, k);
+    return translated === k ? platform : translated;
+  }
+
   safetyCategoryLabel(category: string): string {
-    return (category || 'Notice').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    const c = (category || 'informational').toLowerCase();
+    const k = 'safetyCat_' + c;
+    const translated = tr(this.lang, k);
+    if (translated !== k) return translated;
+    return (category || 'Notice').replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+  }
+
+  formatSafetyMessage(res: SafetyCheckResponse): string {
+    const c = (res.category || '').toLowerCase();
+    const k = 'safetyMsg_' + c;
+    const translated = tr(this.lang, k);
+    return translated !== k ? translated : res.message;
   }
 
   get isNative(): boolean {
@@ -246,7 +290,11 @@ export class TodayRoutineComponent implements OnChanges {
     const sameDay = d.toDateString() === today.toDateString();
     const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).toDateString() === d.toDateString();
     const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    return sameDay ? `${this.t('todayLabel')} ${time}` : tomorrow ? `${this.t('tomorrowLabel')} ${time}` : `${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
+    return sameDay
+      ? `${this.t('todayLabel')} ${time}`
+      : tomorrow
+        ? `${this.t('tomorrowLabel')} ${time}`
+        : `${d.toLocaleDateString(this.locale, { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
   }
 
   /** Doses exist but nothing is armed on the phone — the reminder would silently not ring. */

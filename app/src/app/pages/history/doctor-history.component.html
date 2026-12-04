@@ -44,7 +44,7 @@
         class="pp-pill-status"
         [ngClass]="ev.status === 'taken' ? 'st-taken' : ev.status === 'missed' ? 'st-missed' : 'st-due'"
       >
-        {{ ev.status | titlecase }}
+        {{ t('status_' + ev.status) }}
       </span>
       <span
         class="pp-report-ico"
@@ -60,7 +60,7 @@
   <div class="no-print" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--pp-border);">
     <ion-button color="danger" fill="outline" size="small" (click)="deleteRequested.emit()">
       <ion-icon name="trash-outline" slot="start"></ion-icon>
-      Delete My Account &amp; Data
+      {{ t('deleteAccountBtn') }}
     </ion-button>
   </div>
 </div>

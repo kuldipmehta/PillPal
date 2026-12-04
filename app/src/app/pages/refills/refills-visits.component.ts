@@ -22,15 +22,24 @@ export class RefillsVisitsComponent implements OnChanges {
 
   medications: MedicationDto[] = [];
   appointments: AppointmentDto[] = [];
-  readonly visitKindOptions: SelectOption[] = [
-    { value: 'doctor_visit', label: 'Doctor Visit', icon: 'calendar-outline' },
-    { value: 'lab_test', label: 'Lab Test', icon: 'flask-outline' },
-  ];
+  private _cachedLang: LanguageCode | null = null;
+  private _cachedKindOpts: SelectOption[] = [];
   apptKind: 'doctor_visit' | 'lab_test' = 'doctor_visit';
   apptTitle = '';
   apptDate = '';
 
   constructor(private readonly api: PillPalApiService) {}
+
+  get visitKindOptions(): SelectOption[] {
+    if (this._cachedLang !== this.lang) {
+      this._cachedLang = this.lang;
+      this._cachedKindOpts = [
+        { value: 'doctor_visit', label: this.t('doctorVisitOpt'), icon: 'calendar-outline' },
+        { value: 'lab_test', label: this.t('labTestOpt'), icon: 'flask-outline' },
+      ];
+    }
+    return this._cachedKindOpts;
+  }
 
   async ngOnChanges(): Promise<void> {
     if (this.token && this.personId) {
@@ -38,8 +47,27 @@ export class RefillsVisitsComponent implements OnChanges {
     }
   }
 
-  t(key: string): string {
-    return tr(this.lang, key);
+  t(key: string, params?: Record<string, string | number>): string {
+    let text = tr(this.lang, key);
+    if (params) {
+      for (const [k, v] of Object.entries(params)) {
+        text = text.replace(`{${k}}`, String(v));
+      }
+    }
+    return text;
+  }
+
+  formLabel(form: string | undefined): string {
+    if (!form) return this.t('unitsLeft');
+    const key = 'form_' + form.toLowerCase();
+    const out = tr(this.lang, key);
+    return out !== key ? out : form;
+  }
+
+  visitStatusLabel(status: string | undefined): string {
+    const key = 'status_' + (status || 'scheduled').toLowerCase();
+    const out = tr(this.lang, key);
+    return out !== key ? out : (status || 'Scheduled');
   }
 
   stockPercent(m: MedicationDto): number {

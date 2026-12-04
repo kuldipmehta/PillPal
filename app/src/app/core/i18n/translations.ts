@@ -1,4 +1,5 @@
 import { EXTRA_TRANSLATIONS } from './translations-extra';
+import { UI_TRANSLATIONS } from './translations-ui';
 
 export type LanguageCode = 'en' | 'gu' | 'hi' | 'mr' | 'ta' | 'bn' | 'es' | 'fr';
 
@@ -491,8 +492,10 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
 
 export function tr(lang: LanguageCode, key: string): string {
   return (
+    UI_TRANSLATIONS[lang]?.[key] ??
     TRANSLATIONS[lang]?.[key] ??
     EXTRA_TRANSLATIONS[lang]?.[key] ??
+    UI_TRANSLATIONS['en']?.[key] ??
     TRANSLATIONS.en[key] ??
     EXTRA_TRANSLATIONS['en'][key] ??
     key

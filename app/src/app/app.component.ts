@@ -52,10 +52,19 @@ export class AppComponent implements OnInit {
     label: l.label,
     icon: 'globe-outline',
   }));
-  readonly inviteRoleOptions: SelectOption[] = [
-    { value: 'caregiver', label: 'Caregiver (alerts + edits)', icon: 'people-outline' },
-    { value: 'viewer', label: 'Viewer (read-only)', icon: 'eye-outline' },
-  ];
+  private _cachedInviteLang: LanguageCode | null = null;
+  private _cachedInviteOpts: SelectOption[] = [];
+
+  get inviteRoleOptions(): SelectOption[] {
+    if (this._cachedInviteLang !== this.lang) {
+      this._cachedInviteLang = this.lang;
+      this._cachedInviteOpts = [
+        { value: 'caregiver', label: this.t('caregiverOpt'), icon: 'people-outline' },
+        { value: 'viewer', label: this.t('viewerOpt'), icon: 'eye-outline' },
+      ];
+    }
+    return this._cachedInviteOpts;
+  }
   readonly quickLanguages: Array<{ code: LanguageCode; short: string }> = [
     { code: 'en', short: 'EN' },
     { code: 'gu', short: 'ગુજ' },
@@ -225,8 +234,26 @@ export class AppComponent implements OnInit {
     return tones[index % tones.length];
   }
 
-  t(key: string): string {
-    return tr(this.lang, key);
+  t(key: string, params?: Record<string, string | number>): string {
+    let text = tr(this.lang, key);
+    if (params) {
+      for (const [k, v] of Object.entries(params)) {
+        text = text.replace(`{${k}}`, String(v));
+      }
+    }
+    return text;
+  }
+
+  roleLabel(role: string): string {
+    const key = 'role_' + (role || '').toLowerCase();
+    const out = tr(this.lang, key);
+    return out !== key ? out : (role ? role.charAt(0).toUpperCase() + role.slice(1) : '');
+  }
+
+  relationLabel(rel: string): string {
+    const lower = (rel || '').trim().toLowerCase();
+    if (lower === 'self') return this.t('rel_self');
+    return rel ? rel.charAt(0).toUpperCase() + rel.slice(1) : '';
   }
 
   async toggleSeniorMode(): Promise<void> {
@@ -456,57 +483,54 @@ export class AppComponent implements OnInit {
   auditMeta(action: string, entityType: string): { icon: string; label: string; entity: string; tone: 'teal' | 'green' | 'warn' | 'bad' } {
     const a = (action || '').toLowerCase();
     const e = (entityType || '').toLowerCase();
-    const entityMap: Record<string, string> = {
-      person: 'Profile',
-      dose_event: 'Dose log',
-      prescription: 'Prescription',
-      medication: 'Medicine',
-      care_circle: 'Care circle',
-      consent: 'Consent',
-      appointment: 'Follow-up',
-      refill: 'Refill',
-    };
-    const entity = entityMap[e] || (e ? e.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Record');
+    const entityKey = e ? `entity_${e}` : 'entity_record';
+    const translatedEntity = tr(this.lang, entityKey);
+    const entity =
+      translatedEntity !== entityKey
+        ? translatedEntity
+        : e
+          ? e.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+          : this.t('entity_record');
 
     switch (a) {
       case 'dose_taken':
       case 'take_dose':
-        return { icon: 'checkmark-circle-outline', label: 'Dose taken', entity, tone: 'green' };
+        return { icon: 'checkmark-circle-outline', label: this.t('audit_dose_taken'), entity, tone: 'green' };
       case 'dose_snoozed':
       case 'snooze_dose':
-        return { icon: 'alarm-outline', label: 'Dose snoozed', entity, tone: 'warn' };
+        return { icon: 'alarm-outline', label: this.t('audit_dose_snoozed'), entity, tone: 'warn' };
       case 'dose_skipped':
       case 'skip_dose':
-        return { icon: 'close-circle-outline', label: 'Dose skipped', entity, tone: 'warn' };
+        return { icon: 'close-circle-outline', label: this.t('audit_dose_skipped'), entity, tone: 'warn' };
       case 'dose_missed':
-        return { icon: 'alert-circle-outline', label: 'Dose missed', entity, tone: 'bad' };
+        return { icon: 'alert-circle-outline', label: this.t('audit_dose_missed'), entity, tone: 'bad' };
       case 'confirm_and_activate':
-        return { icon: 'shield-checkmark-outline', label: 'Prescription activated', entity, tone: 'green' };
+        return { icon: 'shield-checkmark-outline', label: this.t('audit_confirm_and_activate'), entity, tone: 'green' };
       case 'upload_and_extract_draft':
-        return { icon: 'document-text-outline', label: 'Prescription scanned', entity, tone: 'teal' };
+        return { icon: 'document-text-outline', label: this.t('audit_upload_and_extract_draft'), entity, tone: 'teal' };
       case 'create_manual_prescription':
       case 'add_manual':
-        return { icon: 'medkit-outline', label: 'Medicine added', entity, tone: 'teal' };
+        return { icon: 'medkit-outline', label: this.t('audit_create_manual_prescription'), entity, tone: 'teal' };
       case 'stop_medication':
-        return { icon: 'stop-circle-outline', label: 'Medicine stopped', entity, tone: 'bad' };
+        return { icon: 'stop-circle-outline', label: this.t('audit_stop_medication'), entity, tone: 'bad' };
       case 'update_medication':
       case 'edit_medication':
-        return { icon: 'create-outline', label: 'Medicine updated', entity, tone: 'teal' };
+        return { icon: 'create-outline', label: this.t('audit_update_medication'), entity, tone: 'teal' };
       case 'update_person':
-        return { icon: 'person-circle-outline', label: 'Profile updated', entity, tone: 'teal' };
+        return { icon: 'person-circle-outline', label: this.t('audit_update_person'), entity, tone: 'teal' };
       case 'create_person':
-        return { icon: 'person-add-outline', label: 'Profile created', entity, tone: 'green' };
+        return { icon: 'person-add-outline', label: this.t('audit_create_person'), entity, tone: 'green' };
       case 'invite_member':
       case 'add_member':
-        return { icon: 'people-outline', label: 'Family member invited', entity, tone: 'teal' };
+        return { icon: 'people-outline', label: this.t('audit_invite_member'), entity, tone: 'teal' };
       case 'grant_consent':
-        return { icon: 'lock-open-outline', label: 'Consent granted', entity, tone: 'green' };
+        return { icon: 'lock-open-outline', label: this.t('audit_grant_consent'), entity, tone: 'green' };
       case 'revoke_consent':
-        return { icon: 'lock-closed-outline', label: 'Consent revoked', entity, tone: 'bad' };
+        return { icon: 'lock-closed-outline', label: this.t('audit_revoke_consent'), entity, tone: 'bad' };
       case 'add_refill':
-        return { icon: 'medkit-outline', label: 'Refill logged', entity, tone: 'green' };
+        return { icon: 'medkit-outline', label: this.t('audit_add_refill'), entity, tone: 'green' };
       case 'create_appointment':
-        return { icon: 'calendar-outline', label: 'Visit scheduled', entity, tone: 'teal' };
+        return { icon: 'calendar-outline', label: this.t('audit_create_appointment'), entity, tone: 'teal' };
       default: {
         const pretty = a.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) || 'Activity';
         return { icon: 'time-outline', label: pretty, entity, tone: 'teal' };

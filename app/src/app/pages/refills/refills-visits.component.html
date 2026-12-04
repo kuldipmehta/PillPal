@@ -7,7 +7,7 @@
 
     <div *ngIf="medications.length === 0" class="pp-card pp-empty">
       <ion-icon name="medkit-outline"></ion-icon>
-      <div>No medications added yet.</div>
+      <div>{{ t('noMedsRefillMsg') }}</div>
     </div>
 
     <ng-container *ngFor="let m of medications">
@@ -17,7 +17,7 @@
             <span class="pp-med-icon"><ion-icon name="medkit-outline"></ion-icon></span>
             <div>
               <div class="pp-refill-title">{{ m.drug_name_as_written }} <span *ngIf="m.strength">{{ m.strength }}</span></div>
-              <div class="pp-muted-sm">{{ m.quantity_remaining ?? '—' }} {{ m.form || 'units' }} left</div>
+              <div class="pp-muted-sm">{{ m.quantity_remaining ?? '—' }} {{ formLabel(m.form) }} {{ t('unitsLeft') }}</div>
             </div>
           </div>
 
@@ -26,7 +26,7 @@
             class="pp-pill-status"
             [ngClass]="m.days_until_refill <= 5 ? 'st-missed' : 'st-taken'"
           >
-            {{ m.days_until_refill <= 5 ? 'Runs out in ' + m.days_until_refill + ' days' : m.days_until_refill + ' days left' }}
+            {{ m.days_until_refill <= 5 ? t('runsOutInDays', { days: m.days_until_refill }) : t('daysLeftLabel', { days: m.days_until_refill }) }}
           </span>
         </div>
 
@@ -39,7 +39,7 @@
         </div>
 
         <button *ngIf="!isReadOnly" type="button" class="pp-primary-btn pp-rect-btn" (click)="logRefill(m)">
-          + Log Refill
+          {{ t('logRefillBtn') }}
         </button>
       </div>
     </ng-container>
@@ -64,15 +64,15 @@
           <input class="pp-input" type="datetime-local" [(ngModel)]="apptDate" name="apptDate" required />
         </div>
         <div class="pp-inline-form">
-          <input class="pp-input" [(ngModel)]="apptTitle" name="apptTitle" placeholder="HbA1c / Dr. Mehta Follow-up Visit" required />
-          <button type="submit" class="pp-primary-btn pp-btn-auto">Add</button>
+          <input class="pp-input" [(ngModel)]="apptTitle" name="apptTitle" [placeholder]="t('visitTitlePh')" required />
+          <button type="submit" class="pp-primary-btn pp-btn-auto">{{ t('addBtn') }}</button>
         </div>
       </form>
     </div>
 
     <div *ngIf="appointments.length === 0" class="pp-card pp-empty">
       <ion-icon name="calendar-outline"></ion-icon>
-      <div>No upcoming doctor visits or lab tests scheduled yet.</div>
+      <div>{{ t('noVisitsMsg') }}</div>
     </div>
 
     <div *ngFor="let a of appointments" class="pp-visit-card">
@@ -83,7 +83,7 @@
         <strong>{{ a.title }}</strong>
         <div class="pp-muted-sm">{{ a.scheduled_at | date:'MMM d · h:mm a' }}</div>
       </div>
-      <span class="pp-pill-status st-taken">{{ a.status | titlecase }}</span>
+      <span class="pp-pill-status st-taken">{{ visitStatusLabel(a.status) }}</span>
     </div>
   </div>
 </div>

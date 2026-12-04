@@ -384,7 +384,7 @@ export class PrescriptionVerifyComponent implements OnChanges {
       this._cachedRx = this.prescriptions;
       this._cachedRxLang = this.lang;
       this._cachedRxOpts = this.prescriptions.map((r) => {
-        const title = r.doctor_name || (r.source_type === 'manual' ? this.t('addedByYou') : 'Prescription');
+        const title = r.doctor_name || (r.source_type === 'manual' ? this.t('addedByYou') : this.t('prescriptionLabel'));
         const stKey = 'status_' + (r.status || 'draft').toLowerCase();
         const translatedSt = this.t(stKey);
         const st =
@@ -407,11 +407,11 @@ export class PrescriptionVerifyComponent implements OnChanges {
   providerMeta(provider: string | undefined): { icon: string; label: string } {
     switch ((provider || '').toLowerCase()) {
       case 'fastapi_extractor':
-        return { icon: 'sparkles-outline', label: 'Auto-Extracted' };
+        return { icon: 'sparkles-outline', label: this.t('providerAuto') };
       case 'rule_fallback':
-        return { icon: 'document-text-outline', label: 'Quick Draft' };
+        return { icon: 'document-text-outline', label: this.t('providerFallback') };
       default: {
-        const clean = (provider || 'Extracted').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        const clean = (provider || this.t('providerAuto')).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
         return { icon: 'document-text-outline', label: clean };
       }
     }

@@ -232,7 +232,7 @@
             <span class="pp-logo-badge teal"><ion-icon name="shield-checkmark-outline"></ion-icon></span>
             <div>
               <div class="pp-side-brand-title">PillPal</div>
-              <div class="pp-side-brand-sub">Family Medicine Routine</div>
+              <div class="pp-side-brand-sub">{{ t('appSubtitle') }}</div>
             </div>
           </div>
 
@@ -326,11 +326,11 @@
               </div>
 
               <div class="pp-field">
-                <span class="pp-label">Language</span>
+                <span class="pp-label">{{ t('languageLabel') }}</span>
                 <app-select
                   variant="field"
                   icon="globe-outline"
-                  ariaLabel="Language"
+                  [ariaLabel]="t('languageLabel')"
                   [options]="languageOptions"
                   [ngModel]="lang"
                   (ngModelChange)="setLanguage($event)"
@@ -436,7 +436,7 @@
                 <div class="pp-card pp-care-panel">
                   <div class="pp-care-owner-banner">
                     <span class="pp-circle-avatar" [style.background]="avatarTone(0)">{{ initials(activePerson.display_name) }}</span>
-                    <strong>{{ activePerson.display_name }}'s Care Circle</strong>
+                    <strong>{{ t('careCircleFor', { name: activePerson.display_name }) }}</strong>
                   </div>
 
                   <div *ngFor="let m of members; let idx = index" class="pp-member-card">
@@ -445,14 +445,14 @@
                       <div class="pp-member-info">
                         <div class="pp-member-name-row">
                           <strong>{{ m.full_name }}</strong>
-                          <span class="pp-role-pill">{{ m.relationship_label | titlecase }} · {{ m.role | titlecase }}</span>
+                          <span class="pp-role-pill">{{ relationLabel(m.relationship_label) }} · {{ roleLabel(m.role) }}</span>
                         </div>
                         <div class="pp-muted-sm">
-                          {{ m.role === 'viewer' ? 'Read-only summary' : 'Receives missed-dose & refill alerts' }}
+                          {{ m.role === 'viewer' ? t('viewerDesc') : t('caregiverDesc') }}
                         </div>
                         <div class="pp-consent-line" [class.active]="m.consent_active">
                           <ion-icon [name]="m.consent_active ? 'checkmark-circle-outline' : 'close-circle-outline'"></ion-icon>
-                          <span>{{ m.consent_active ? 'Consent Active' : 'Consent Off' }}</span>
+                          <span>{{ m.consent_active ? t('consentActiveLabel') : t('consentOffLabel') }}</span>
                         </div>
                       </div>
                       <ng-container *ngIf="m.role !== 'patient' && activePerson.your_role === 'patient'">
@@ -464,7 +464,7 @@
                           [attr.aria-label]="'Toggle consent for ' + m.full_name"
                         />
                       </ng-container>
-                      <span *ngIf="m.role === 'patient'" class="pp-status s-taken">Owner</span>
+                      <span *ngIf="m.role === 'patient'" class="pp-status s-taken">{{ t('ownerBadge') }}</span>
                     </div>
                   </div>
 
@@ -474,11 +474,11 @@
                     class="pp-primary-btn pp-rect-btn"
                     (click)="showInviteForm = !showInviteForm"
                   >
-                    Invite Family Member
+                    {{ t('inviteFamilyBtn') }}
                   </button>
 
                   <form *ngIf="showInviteForm && activePerson.your_role === 'patient'" (ngSubmit)="inviteMember()" class="pp-invite-box">
-                    <input class="pp-input" [(ngModel)]="inviteEmail" name="inviteEmail" type="email" placeholder="Family member email" required />
+                    <input class="pp-input" [(ngModel)]="inviteEmail" name="inviteEmail" type="email" [placeholder]="t('familyEmailPh')" required />
                     <div class="pp-field-row">
                       <app-select
                         variant="field"
@@ -487,18 +487,18 @@
                         [(ngModel)]="inviteRole"
                         name="inviteRole"
                       ></app-select>
-                      <input class="pp-input" [(ngModel)]="inviteRelation" name="inviteRelation" placeholder="daughter / spouse" />
+                      <input class="pp-input" [(ngModel)]="inviteRelation" name="inviteRelation" [placeholder]="t('relationPh')" />
                     </div>
-                    <button type="submit" class="pp-primary-btn">Send Invite</button>
+                    <button type="submit" class="pp-primary-btn">{{ t('sendInviteBtn') }}</button>
                   </form>
                 </div>
 
                 <div class="pp-card" *ngIf="!seniorMode">
                   <h3 class="pp-section-title" style="margin-bottom:10px;">
                     <ion-icon name="shield-checkmark-outline"></ion-icon>
-                    Recent Audit Trail
+                    {{ t('recentAuditTitle') }}
                   </h3>
-                  <div *ngIf="auditLogs.length === 0" class="pp-muted-sm">No recent activity recorded yet.</div>
+                  <div *ngIf="auditLogs.length === 0" class="pp-muted-sm">{{ t('noAuditLogsMsg') }}</div>
                   <div *ngFor="let log of auditLogs.slice(0, 8)" class="pp-audit-item">
                     <span class="pp-alert-ico" [ngClass]="'tone-' + auditMeta(log.action, log.entity_type).tone">
                       <ion-icon [name]="auditMeta(log.action, log.entity_type).icon"></ion-icon>
@@ -511,7 +511,7 @@
                   <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--pp-border);">
                     <ion-button color="danger" fill="outline" size="small" (click)="deleteAccount()">
                       <ion-icon name="trash-outline" slot="start"></ion-icon>
-                      Delete My Account &amp; Data
+                      {{ t('deleteAccountBtn') }}
                     </ion-button>
                   </div>
                 </div>

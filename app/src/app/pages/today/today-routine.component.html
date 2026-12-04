@@ -42,12 +42,12 @@
     <div class="pp-senior-med-banner">
       <span class="pp-senior-pill-ico"><ion-icon name="medkit-outline"></ion-icon></span>
       <div>
-        <div class="pp-senior-kicker">Medication Reminder</div>
+        <div class="pp-senior-kicker">{{ t('medReminderKicker') }}</div>
         <div *ngIf="seniorTargetDose as sd" class="pp-senior-drug">
           {{ sd.drug_name_as_written }} {{ sd.strength }}
           <span class="pp-senior-time">· {{ (sd.snoozed_until || sd.planned_at) | date:'h:mm a' }}</span>
         </div>
-        <div *ngIf="!seniorTargetDose" class="pp-senior-drug">All doses taken for now</div>
+        <div *ngIf="!seniorTargetDose" class="pp-senior-drug">{{ t('allDosesTakenNow') }}</div>
       </div>
     </div>
 
@@ -59,23 +59,23 @@
     <ng-container *ngIf="!isReadOnly && seniorTargetDose as sd">
       <button type="button" class="pp-senior-btn-taken" (click)="act(sd.id, 'taken')">
         <ion-icon name="checkmark-outline"></ion-icon>
-        <span>I TOOK THIS</span>
+        <span>{{ t('iTookThis') }}</span>
       </button>
       <button *ngIf="sd.status !== 'missed'" type="button" class="pp-senior-btn-later" (click)="act(sd.id, 'snooze')">
         <ion-icon name="time-outline"></ion-icon>
-        <span>REMIND LATER</span>
+        <span>{{ t('remindLaterBtn') }}</span>
       </button>
     </ng-container>
 
     <div class="pp-senior-safety-box">
       <form (ngSubmit)="checkSafety()" class="pp-inline-form">
-        <input class="pp-input" [(ngModel)]="safetyInput" name="seniorSafetyInput" placeholder="Can I double my dose?" />
+        <input class="pp-input" [(ngModel)]="safetyInput" name="seniorSafetyInput" [placeholder]="t('safetyInputPh')" />
         <button type="submit" class="pp-primary-btn pp-btn-auto">{{ t('checkBtn') }}</button>
       </form>
       <div class="pp-senior-guardrail-card">
         <ion-icon name="shield-checkmark-outline"></ion-icon>
         <span>
-          {{ safetyResult?.message || 'PillPal is a reminder tool only and cannot give dose advice. Please ask your doctor or pharmacist.' }}
+          {{ safetyResult ? formatSafetyMessage(safetyResult) : t('seniorSafetyDefault') }}
         </span>
       </div>
     </div>
@@ -94,7 +94,7 @@
         <div class="pp-greeting-date">{{ todayFormatted }}</div>
       </div>
       <div class="pp-head-actions">
-        <span *ngIf="isReadOnly" class="pp-view-only-pill">View only</span>
+        <span *ngIf="isReadOnly" class="pp-view-only-pill">{{ t('viewOnlyPill') }}</span>
         <button *ngIf="!isReadOnly" type="button" class="pp-pill-btn" [class.on]="showMealSettings" (click)="showMealSettings = !showMealSettings">
           <ion-icon name="restaurant-outline"></ion-icon><span>{{ t('mealTimesBtn') }}</span>
         </button>
@@ -147,17 +147,17 @@
     <!-- CAREGIVER VIEW-ONLY SUMMARY + MISSED ALERT (Matches Screenshot 2) -->
     <ng-container *ngIf="isReadOnly">
       <div class="pp-caregiver-summary">
-        <strong>{{ takenTodayCount }} of {{ totalTodayCount }} doses taken</strong>
-        <span *ngIf="missedTodayCount > 0" class="pp-badge-coral">{{ missedTodayCount }} missed</span>
-        <span *ngIf="missedTodayCount === 0" class="pp-badge-mint">On track</span>
+        <strong>{{ t('dosesTakenOf', { taken: takenTodayCount, total: totalTodayCount }) }}</strong>
+        <span *ngIf="missedTodayCount > 0" class="pp-badge-coral">{{ t('missedCountLabel', { count: missedTodayCount }) }}</span>
+        <span *ngIf="missedTodayCount === 0" class="pp-badge-mint">{{ t('onTrackPill') }}</span>
       </div>
 
       <div *ngIf="latestMissedDose as md" class="pp-alert-missed-card">
-        <div class="pp-alert-missed-title">{{ slotLabel(md) }} dose not marked taken</div>
-        <div class="pp-alert-missed-sub">Due at {{ md.planned_at | date:'h:mm a' }} · {{ md.drug_name_as_written }}</div>
+        <div class="pp-alert-missed-title">{{ t('slotMissedTitle', { slot: slotLabel(md) }) }}</div>
+        <div class="pp-alert-missed-sub">{{ t('dueAtDrug', { time: (md.planned_at | date:'h:mm a') || '', drug: md.drug_name_as_written }) }}</div>
         <div class="pp-action-pair">
-          <button type="button" class="pp-btn-solid-teal" (click)="callCarePatient()">Call {{ firstName }}</button>
-          <button type="button" class="pp-btn-outline-teal" (click)="sendCareReminder()">Send reminder</button>
+          <button type="button" class="pp-btn-solid-teal" (click)="callCarePatient()">{{ t('callPersonBtn', { name: firstName }) }}</button>
+          <button type="button" class="pp-btn-outline-teal" (click)="sendCareReminder()">{{ t('sendReminderBtn') }}</button>
         </div>
       </div>
     </ng-container>
@@ -166,8 +166,8 @@
     <ng-container *ngIf="!isReadOnly">
       <div class="pp-progress-hero">
         <div class="pp-progress-hero-top">
-          <strong>{{ takenTodayCount }} of {{ totalTodayCount }} doses taken</strong>
-          <span *ngIf="nextDueTimeLabel">Next at {{ nextDueTimeLabel }}</span>
+          <strong>{{ t('dosesTakenOf', { taken: takenTodayCount, total: totalTodayCount }) }}</strong>
+          <span *ngIf="nextDueTimeLabel">{{ t('nextAt', { time: nextDueTimeLabel }) }}</span>
         </div>
         <div class="pp-progress-track">
           <div class="pp-progress-fill" [style.width.%]="progressPercent"></div>
@@ -176,10 +176,10 @@
 
       <div *ngIf="nextDose as nd" class="pp-next-focus-card">
         <div class="pp-next-overline">
-          NEXT DOSE · {{ (nd.snoozed_until || nd.planned_at) | date:'h:mm a' }}<span *ngIf="foodLabel(nd.food_timing)"> · {{ foodLabel(nd.food_timing) | uppercase }}</span>
+          {{ t('nextDoseLabel') | uppercase }} · {{ (nd.snoozed_until || nd.planned_at) | date:'h:mm a' }}<span *ngIf="foodLabel(nd.food_timing)"> · {{ foodLabel(nd.food_timing) }}</span>
         </div>
         <div class="pp-next-title">{{ nd.drug_name_as_written }} <span *ngIf="nd.strength">{{ nd.strength }}</span></div>
-        <div class="pp-next-sub">Scheduled dose, as prescribed</div>
+        <div class="pp-next-sub">{{ t('scheduledAsRx') }}</div>
         <div class="pp-action-pair">
           <button type="button" class="pp-btn-solid-teal" (click)="act(nd.id, 'taken')">{{ t('taken') }}</button>
           <button type="button" class="pp-btn-outline-teal" (click)="act(nd.id, 'snooze')">{{ t('snooze') }}</button>
@@ -227,7 +227,7 @@
     </div>
 
     <div *ngIf="isReadOnly" class="pp-shared-note">
-      Shared with you by {{ firstName }}. Sharing can be stopped at any time.
+      {{ t('sharedWithYouNote', { name: firstName }) }}
     </div>
   </div>
 
@@ -240,8 +240,8 @@
           <ion-icon [name]="notificationsBlocked || exactAlarmsBlocked ? 'alert-circle-outline' : 'checkmark-outline'"></ion-icon>
         </span>
         <div>
-          <div class="pp-strong">{{ alarmDiagnostics.scheduledCount }}/{{ alarmDiagnostics.rollingWindowLimit }} slots · {{ alarmDiagnostics.platform }}</div>
-          <div class="pp-muted-sm">Exact Alarm {{ alarmDiagnostics.exactAlarmStatus === 'denied' ? 'OFF' : 'ON' }}</div>
+          <div class="pp-strong">{{ alarmDiagnostics.scheduledCount }}/{{ alarmDiagnostics.rollingWindowLimit }} {{ t('slotsLabel') }} · {{ platformLabel(alarmDiagnostics.platform) }}</div>
+          <div class="pp-muted-sm">{{ t('exactAlarmLabel') }} {{ alarmDiagnostics.exactAlarmStatus === 'denied' ? t('offLabel') : t('onLabel') }}</div>
         </div>
       </div>
       <div class="pp-widget-bar">
@@ -250,15 +250,15 @@
     </div>
 
     <div class="pp-card pp-widget-card">
-      <div class="pp-widget-title">Privacy-Safe Lock Screen Preview</div>
+      <div class="pp-widget-title">{{ t('lockPreviewTitle') }}</div>
       <div class="pp-lock-preview">
         <div class="pp-lock-phone">
           <ion-icon name="lock-closed-outline"></ion-icon>
           <ion-icon name="notifications-outline"></ion-icon>
         </div>
         <div class="pp-lock-bubble">
-          <strong>PillPal: Time for your {{ nextDueTimeLabel || '8:00 AM' }} medicines</strong>
-          <span>Privacy-safe · No drug names</span>
+          <strong>{{ t('lockPreviewBody', { time: nextDueTimeLabel || '8:00 AM' }) }}</strong>
+          <span>{{ t('lockScreenShort') }}</span>
         </div>
       </div>
     </div>
@@ -280,7 +280,7 @@
         </span>
         <div class="pp-alert-body">
           <span class="pp-alert-cat" [ngClass]="'tone-' + alertMeta(n.category).tone">{{ alertMeta(n.category).label }}</span>
-          <span class="pp-alert-msg">{{ n.message }}</span>
+          <span class="pp-alert-msg">{{ formatAlertMessage(n.message) }}</span>
         </div>
       </div>
     </div>
@@ -288,13 +288,13 @@
     <div class="pp-card">
       <strong class="pp-block-title">{{ t('safetyCheckTitle') }}</strong>
       <form (ngSubmit)="checkSafety()" class="pp-inline-form">
-        <input class="pp-input" [(ngModel)]="safetyInput" name="safetyInput" placeholder="'Should I double my dose?'" />
+        <input class="pp-input" [(ngModel)]="safetyInput" name="safetyInput" [placeholder]="t('safetyInputPh')" />
         <button type="submit" class="pp-primary-btn pp-btn-auto">{{ t('checkBtn') }}</button>
       </form>
       <div *ngIf="safetyResult" class="pp-snippet pp-safety-line" [style.borderLeftColor]="safetyResult.blocked ? '#e11d48' : '#15803d'">
         <ion-icon [name]="safetyResult.blocked ? 'alert-circle-outline' : 'shield-checkmark-outline'"></ion-icon>
         <div>
-          <strong>{{ safetyCategoryLabel(safetyResult.category) }}:</strong> {{ safetyResult.message }}
+          <strong>{{ safetyCategoryLabel(safetyResult.category) }}:</strong> {{ formatSafetyMessage(safetyResult) }}
         </div>
       </div>
     </div>
