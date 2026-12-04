@@ -23,6 +23,7 @@ export class TodayRoutineComponent implements OnChanges {
   @Output() personUpdated = new EventEmitter<PersonDto>();
   @Output() statusChanged = new EventEmitter<string>();
   @Output() errorOccurred = new EventEmitter<string>();
+  @Output() openGuide = new EventEmitter<void>();
 
   doses: DoseEventDto[] = [];
   notifications: NotificationDto[] = [];

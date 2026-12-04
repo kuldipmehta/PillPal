@@ -15,6 +15,7 @@ export class DoctorHistoryComponent implements OnChanges {
   @Input({ required: true }) personId!: string;
   @Input() lang: LanguageCode = 'en';
   @Output() deleteRequested = new EventEmitter<void>();
+  @Output() openGuide = new EventEmitter<void>();
 
   history: AdherenceHistoryDto | null = null;
 

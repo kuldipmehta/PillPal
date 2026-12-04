@@ -401,6 +401,7 @@
               (personUpdated)="onPersonUpdated($event)"
               (statusChanged)="statusMsg = $event"
               (errorOccurred)="errorMsg = $event"
+              (openGuide)="activeGuide = 'today'"
             ></app-today-routine>
 
             <app-prescription-verify
@@ -412,6 +413,7 @@
               [lang]="lang"
               (statusChanged)="statusMsg = $event; loadCareCircle()"
               (errorOccurred)="errorMsg = $event"
+              (openGuide)="activeGuide = 'prescriptions'"
             ></app-prescription-verify>
 
             <app-refills-visits
@@ -422,6 +424,7 @@
               [lang]="lang"
               (statusChanged)="statusMsg = $event"
               (errorOccurred)="errorMsg = $event"
+              (openGuide)="activeGuide = 'refills'"
             ></app-refills-visits>
 
             <!-- FAMILY CARE CIRCLE & CONSENT (Matches Screenshot 5 Right) -->
@@ -430,6 +433,10 @@
                 <div>
                   <h2>{{ t('careCircleTitle') }}</h2>
                 </div>
+                <button type="button" class="pp-pill-btn guide" (click)="activeGuide = 'care'">
+                  <ion-icon name="play-circle-outline"></ion-icon>
+                  <span>{{ t('watchGuideBtn') }}</span>
+                </button>
               </div>
 
               <div class="pp-grid-2">
@@ -524,6 +531,7 @@
               [personId]="activePerson.id"
               [lang]="lang"
               (deleteRequested)="deleteAccount()"
+              (openGuide)="activeGuide = 'history'"
             ></app-doctor-history>
           </main>
         </div>
@@ -549,4 +557,10 @@
       </nav>
     </ng-container>
   </ion-content>
+
+  <app-module-guide-modal
+    [moduleId]="activeGuide"
+    [lang]="lang"
+    (closed)="activeGuide = null"
+  ></app-module-guide-modal>
 </ion-app>

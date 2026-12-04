@@ -11,6 +11,8 @@ import {
 } from '@ionic/angular/standalone';
 import { LANGUAGES, LanguageCode, tr } from './core/i18n/translations';
 import { PillPalSelectComponent, SelectOption } from './core/components/pillpal-select.component';
+import { ModuleGuideModalComponent } from './core/components/module-guide-modal.component';
+import { GuideModuleId } from './core/i18n/translations-guides';
 import { AppConfigService } from './core/services/app-config.service';
 import {
   AuditLogDto,
@@ -37,6 +39,7 @@ import { TodayRoutineComponent } from './pages/today/today-routine.component';
     IonButton,
     IonIcon,
     PillPalSelectComponent,
+    ModuleGuideModalComponent,
     TodayRoutineComponent,
     PrescriptionVerifyComponent,
     RefillsVisitsComponent,
@@ -75,6 +78,7 @@ export class AppComponent implements OnInit {
   lang: LanguageCode = (localStorage.getItem('pillpal_lang') as LanguageCode) || 'en';
   seniorMode = false;
   activeTab: 'today' | 'prescriptions' | 'refills' | 'care' | 'history' = 'today';
+  activeGuide: GuideModuleId | null = null;
   showPassword = false;
   showConfirmPassword = false;
   showAddProfile = false;
@@ -622,6 +626,7 @@ export class AppComponent implements OnInit {
   }
 
   signOut(): void {
+    this.activeGuide = null;
     localStorage.removeItem('pillpal_token');
     this.token = null;
     this.user = null;

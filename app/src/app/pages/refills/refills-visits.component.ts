@@ -19,6 +19,7 @@ export class RefillsVisitsComponent implements OnChanges {
   @Input() lang: LanguageCode = 'en';
   @Output() statusChanged = new EventEmitter<string>();
   @Output() errorOccurred = new EventEmitter<string>();
+  @Output() openGuide = new EventEmitter<void>();
 
   medications: MedicationDto[] = [];
   appointments: AppointmentDto[] = [];

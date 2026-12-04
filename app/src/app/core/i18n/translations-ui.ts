@@ -147,6 +147,7 @@ export const UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     passwordLabel: 'Password',
     newFamilyQ: 'New family?',
     alreadyRegQ: 'Already registered?',
+    watchGuideBtn: 'How it works',
   },
   hi: {
     appSubtitle: 'परिवार की दवा दिनचर्या',
@@ -308,6 +309,7 @@ export const UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     passwordLabel: 'पासवर्ड',
     newFamilyQ: 'नया परिवार?',
     alreadyRegQ: 'पहले से खाता है?',
+    watchGuideBtn: 'वीडियो गाइड',
   },
   gu: {
     appSubtitle: 'પરિવારની દવાની દિનચર્યા',
@@ -456,6 +458,7 @@ export const UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     passwordLabel: 'પાસવર્ડ',
     newFamilyQ: 'નવું ખાતું?',
     alreadyRegQ: 'પહેલેથી નોંધાયેલા છો?',
+    watchGuideBtn: 'વીડિયો ગાઇડ',
   },
   mr: {
     appSubtitle: 'कुटुंबाची औषध दिनचर्या',

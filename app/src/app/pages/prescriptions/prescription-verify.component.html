@@ -2,10 +2,16 @@
      ADD MEDICINES: two clear choices
      =========================================================== -->
 <section *ngIf="!isReadOnly" class="pp-card">
-  <h2 class="pp-section-title">
-    <ion-icon name="add-circle-outline"></ion-icon>
-    {{ t('addMedsTitle') }}
-  </h2>
+  <div class="pp-card-head">
+    <h2 class="pp-section-title" style="margin-bottom:0;">
+      <ion-icon name="add-circle-outline"></ion-icon>
+      {{ t('addMedsTitle') }}
+    </h2>
+    <button type="button" class="pp-pill-btn guide" (click)="openGuide.emit()">
+      <ion-icon name="play-circle-outline"></ion-icon>
+      <span>{{ t('watchGuideBtn') }}</span>
+    </button>
+  </div>
 
   <div class="pp-action-tiles">
     <button type="button" class="pp-action-tile" [class.active]="mode === 'manual'" (click)="openMode('manual')">

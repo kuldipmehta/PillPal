@@ -41,6 +41,7 @@ export class PrescriptionVerifyComponent implements OnChanges {
   @Input() lang: LanguageCode = 'en';
   @Output() statusChanged = new EventEmitter<string>();
   @Output() errorOccurred = new EventEmitter<string>();
+  @Output() openGuide = new EventEmitter<void>();
 
   readonly forms = ['tablet', 'capsule', 'syrup', 'drops', 'injection', 'inhaler', 'other'];
 

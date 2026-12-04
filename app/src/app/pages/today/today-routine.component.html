@@ -41,7 +41,7 @@
   <div class="pp-senior-hero-card">
     <div class="pp-senior-med-banner">
       <span class="pp-senior-pill-ico"><ion-icon name="medkit-outline"></ion-icon></span>
-      <div>
+      <div style="flex:1;min-width:0;">
         <div class="pp-senior-kicker">{{ t('medReminderKicker') }}</div>
         <div *ngIf="seniorTargetDose as sd" class="pp-senior-drug">
           {{ sd.drug_name_as_written }} {{ sd.strength }}
@@ -49,6 +49,9 @@
         </div>
         <div *ngIf="!seniorTargetDose" class="pp-senior-drug">{{ t('allDosesTakenNow') }}</div>
       </div>
+      <button type="button" class="pp-pill-btn guide" (click)="openGuide.emit()">
+        <ion-icon name="play-circle-outline"></ion-icon><span>{{ t('watchGuideBtn') }}</span>
+      </button>
     </div>
 
     <button type="button" class="pp-senior-voice-btn" (click)="speakDose(seniorTargetDose || undefined)">
@@ -95,6 +98,9 @@
       </div>
       <div class="pp-head-actions">
         <span *ngIf="isReadOnly" class="pp-view-only-pill">{{ t('viewOnlyPill') }}</span>
+        <button type="button" class="pp-pill-btn guide" (click)="openGuide.emit()">
+          <ion-icon name="play-circle-outline"></ion-icon><span>{{ t('watchGuideBtn') }}</span>
+        </button>
         <button *ngIf="!isReadOnly" type="button" class="pp-pill-btn" [class.on]="showMealSettings" (click)="showMealSettings = !showMealSettings">
           <ion-icon name="restaurant-outline"></ion-icon><span>{{ t('mealTimesBtn') }}</span>
         </button>

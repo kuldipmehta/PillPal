@@ -421,6 +421,20 @@ export class OfflineAlarmService {
     return this.speakText(primary, lang, fallback);
   }
 
+  async speakGuideStep(text: string, lang: LanguageCode, englishFallback: string): Promise<void> {
+    await this.speakText(text, lang, englishFallback);
+  }
+
+  stopSpeech(): void {
+    if (Capacitor.isNativePlatform()) {
+      void TextToSpeech.stop().catch(() => undefined);
+      return;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
   private async speakText(text: string, lang: LanguageCode, englishFallback: string): Promise<string | null> {
     const targetLocale = SPEECH_LOCALES[lang] || 'en-US';
 

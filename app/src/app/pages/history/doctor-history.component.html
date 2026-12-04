@@ -10,6 +10,10 @@
     </div>
 
     <div class="pp-report-actions no-print">
+      <button type="button" class="pp-pill-btn guide" (click)="openGuide.emit()">
+        <ion-icon name="play-circle-outline"></ion-icon>
+        <span>{{ t('watchGuideBtn') }}</span>
+      </button>
       <button type="button" class="pp-pill-btn" (click)="exportCsv()">
         <ion-icon name="download-outline"></ion-icon>
         <span>{{ t('exportCsv') }}</span>
