@@ -235,11 +235,14 @@ public sealed class ExtractionClient
         var docMatch = Regex.Match(rawText, @"\bDr\.?\s+[A-Z][A-Za-z.\s]{2,40}");
         if (docMatch.Success) result.DoctorName = docMatch.Value.Trim().Split('\n')[0];
 
-        var strengthRe = new Regex(@"(\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|mL|ml|IU|units?|%))", RegexOptions.IgnoreCase);
-        var freqRe = new Regex(@"\b(1-0-1|1-1-1|1-0-0|0-1-0|0-0-1|OD|BD|BID|TDS|TID|QID|HS|WEEKLY)\b", RegexOptions.IgnoreCase);
-        var durRe = new Regex(@"(?:x|for)\s*(\d{1,3})\s*(days?|d)", RegexOptions.IgnoreCase);
-        var qtyRe = new Regex(@"(?:qty|quantity|#)\s*[:\-]?\s*(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase);
+        var strengthRe = new Regex(@"(\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|mL|ml|IU|units?|%)(?:\s*(?:/|\+)\s*\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|mL|ml|IU|units?|%))?)", RegexOptions.IgnoreCase);
+        var freqRe = new Regex(@"\b(1-0-1|1-1-1|1-0-0|0-1-0|0-0-1|1-1-0|0-1-1|1-1-1-1|OD|BD|BID|TDS|TID|QID|HS|WEEKLY|two\s+times(?:\s+(?:a\s+)?day)?|2\s*times(?:\s+(?:a\s+)?day)?|three\s+times(?:\s+(?:a\s+)?day)?|3\s*times(?:\s+(?:a\s+)?day)?|once(?:\s+(?:a\s+)?(?:day|daily))?|twice(?:\s+(?:a\s+)?(?:day|daily))?|thrice(?:\s+(?:a\s+)?(?:day|daily))?)\b", RegexOptions.IgnoreCase);
+        var durRe = new Regex(@"(?:x|for)[\s;]*(\d{1,3})[\s;]*(days?|d|weeks?|wks?|months?|mos?)", RegexOptions.IgnoreCase);
+        var qtyRe = new Regex(@"(?:qty|quantity|total|#)\s*[:\-]?\s*(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase);
         var followRe = new Regex(@"(?:follow[\s-]?up|review|revisit)\s*(?:in|after)?\s*(\d{1,3})\s*(days?|weeks?|months?)", RegexOptions.IgnoreCase);
+        var verbPrefixRe = new Regex(@"^(?:Start|Take|Continue|Resume|Give|Apply|Use|Rx\s*:?)\s+", RegexOptions.IgnoreCase);
+        var formPrefixRe = new Regex(@"^(Tab|Tablet|Tabs|Cap|Capsule|Caps|Syp|Syrup|Inj|Injection|Inh|Inhaler|Drop|Drops|Cream|Oint|Patch)\.?\s+", RegexOptions.IgnoreCase);
+        var clauseCutRe = new Regex(@"(?:\b(?:two\s+times|three\s+times|once|twice|thrice|OD|BD|BID|TDS|TID|QID|HS|WEEKLY|before\s+(?:food|breakfast|meals)|after\s+(?:food|breakfast|meals|dinner)|with\s+(?:food|meal)|empty\s+stomach)\b|\b(?:1-0-1|1-1-1|1-0-0|0-1-0|0-0-1|1-1-0|0-1-1|1-1-1-1)\b|(?:x|for)[\s;]*\d+|\(?\bqty\b|#\s*\d)", RegexOptions.IgnoreCase);
 
         foreach (var rawLine in rawText.Split('\n'))
         {
@@ -278,50 +281,113 @@ public sealed class ExtractionClient
                 continue;
             }
 
+            var clean = Regex.Replace(line, @"^\s*(?:\d+[\).:\-]\s*|[•\-*]\s*)", "");
+            clean = verbPrefixRe.Replace(clean, "").Trim();
+
+            var formMatch = formPrefixRe.Match(clean);
+            var form = "tablet";
+            if (formMatch.Success)
+            {
+                var fk = formMatch.Groups[1].Value.ToLowerInvariant();
+                form = fk.StartsWith("cap") ? "capsule"
+                    : fk.StartsWith("syp") || fk.StartsWith("syr") ? "syrup"
+                    : fk.StartsWith("inj") ? "injection"
+                    : fk.StartsWith("inh") ? "inhaler"
+                    : fk.StartsWith("drop") ? "drops"
+                    : fk.StartsWith("cream") || fk.StartsWith("oint") ? "cream"
+                    : fk.StartsWith("patch") ? "patch"
+                    : "tablet";
+                clean = clean[formMatch.Length..].Trim();
+            }
+
             var sm = strengthRe.Match(line);
-            var fm = freqRe.Match(line);
-            if (!sm.Success && !fm.Success) continue;
+            var freqMatches = freqRe.Matches(line);
+            if (!sm.Success && freqMatches.Count == 0 && !formMatch.Success) continue;
 
-            var clean = Regex.Replace(line, @"^\d+[\).]\s*", "");
-            var form = clean.StartsWith("Cap.", StringComparison.OrdinalIgnoreCase) ? "capsule"
-                : clean.StartsWith("Syp.", StringComparison.OrdinalIgnoreCase) ? "syrup"
-                : clean.StartsWith("Inj.", StringComparison.OrdinalIgnoreCase) ? "injection"
-                : "tablet";
-            clean = Regex.Replace(clean, @"^(?:Tab|Cap|Syp|Inj)\.?\s+", "", RegexOptions.IgnoreCase);
+            // Pick explicit code (e.g. 1-0-1 / BD / OD) if present, else phrase (two times day / once)
+            Match? chosenFreq = null;
+            foreach (Match candidate in freqMatches)
+            {
+                if (Regex.IsMatch(candidate.Value, @"^(?:1-0-1|1-1-1|1-0-0|0-1-0|0-0-1|1-1-0|0-1-1|1-1-1-1|OD|BD|BID|TDS|TID|QID|HS|WEEKLY)$", RegexOptions.IgnoreCase))
+                    chosenFreq = candidate;
+            }
+            chosenFreq ??= freqMatches.Count > 0 ? freqMatches[0] : null;
 
+            var cutIdx = clean.Length;
+            var cleanStrengthMatch = strengthRe.Match(clean);
+            if (cleanStrengthMatch.Success && cleanStrengthMatch.Index > 0)
+                cutIdx = Math.Min(cutIdx, cleanStrengthMatch.Index);
+            var cutMatch = clauseCutRe.Match(clean);
+            if (cutMatch.Success && cutMatch.Index > 0)
+                cutIdx = Math.Min(cutIdx, cutMatch.Index);
+
+            var headPart = clean[..cutIdx].Trim(' ', '-', ':', '.', ',');
             var strength = sm.Success ? sm.Groups[1].Value.Trim() : "";
-            var name = sm.Success && clean.Contains(strength, StringComparison.OrdinalIgnoreCase)
-                ? clean[..clean.IndexOf(strength, StringComparison.OrdinalIgnoreCase)].Trim(' ', '-', ':')
-                : clean.Split(' ')[0];
+            var strengthSnippet = strength;
+            if (string.IsNullOrEmpty(strength))
+            {
+                var bareStrength = Regex.Match(headPart, @"\s+(\d{1,4}(?:\.\d+)?)$");
+                if (bareStrength.Success && double.TryParse(bareStrength.Groups[1].Value, out var mgVal) && mgVal is >= 1 and <= 2000)
+                {
+                    strengthSnippet = bareStrength.Groups[1].Value;
+                    strength = $"{strengthSnippet} mg";
+                    headPart = headPart[..bareStrength.Index].Trim(' ', '-', ':', '.', ',');
+                }
+            }
 
-            var freq = fm.Success ? MedicationRuleValidator.NormalizeFrequency(fm.Groups[1].Value) : "OD";
-            var times = MedicationRuleValidator.DefaultTimesForFrequency(freq);
-            var dm = durRe.Match(line);
-            int? durDays = dm.Success ? int.Parse(dm.Groups[1].Value) : null;
+            var name = Regex.Replace(headPart, @"\s+", " ").Trim(' ', '-', ':', '.', ',');
+            if (string.IsNullOrWhiteSpace(name)) continue;
+            if (name == name.ToLowerInvariant())
+            {
+                name = string.Join(" ", name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
+            }
+
+            var rawFreq = chosenFreq is not null ? chosenFreq.Value : "OD";
+            var lowerFreq = rawFreq.ToLowerInvariant();
+            var normFreq = lowerFreq.Contains("two") || lowerFreq.Contains("2") || lowerFreq.Contains("twice")
+                ? "BD"
+                : lowerFreq.Contains("three") || lowerFreq.Contains("3") || lowerFreq.Contains("thrice")
+                    ? "TDS"
+                    : lowerFreq.Contains("once")
+                        ? "OD"
+                        : MedicationRuleValidator.NormalizeFrequency(rawFreq);
+            var times = MedicationRuleValidator.DefaultTimesForFrequency(normFreq);
+
+            var durMatches = durRe.Matches(line);
+            int? durDays = null;
+            if (durMatches.Count > 0)
+            {
+                var dmLast = durMatches[^1];
+                var dv = int.Parse(dmLast.Groups[1].Value);
+                var du = dmLast.Groups[2].Value.ToLowerInvariant();
+                durDays = du.StartsWith('w') ? dv * 7 : du.StartsWith('m') ? dv * 30 : dv;
+            }
             var qm = qtyRe.Match(line);
             double? qty = qm.Success ? double.Parse(qm.Groups[1].Value) : (durDays.HasValue ? durDays.Value * times.Count : null);
 
-            var food = line.Contains("after food", StringComparison.OrdinalIgnoreCase) ? "after_food"
-                : line.Contains("before breakfast", StringComparison.OrdinalIgnoreCase) || line.Contains("before food", StringComparison.OrdinalIgnoreCase) ? "before_food"
+            var food = line.Contains("after food", StringComparison.OrdinalIgnoreCase) || line.Contains("after meal", StringComparison.OrdinalIgnoreCase) ? "after_food"
+                : line.Contains("before breakfast", StringComparison.OrdinalIgnoreCase) || line.Contains("before food", StringComparison.OrdinalIgnoreCase) || line.Contains("empty stomach", StringComparison.OrdinalIgnoreCase) ? "before_food"
+                : line.Contains("with food", StringComparison.OrdinalIgnoreCase) || line.Contains("with meal", StringComparison.OrdinalIgnoreCase) ? "with_food"
                 : "unspecified";
+
+            var snippets = new Dictionary<string, string>();
+            snippets["drug_name_as_written"] = name;
+            if (!string.IsNullOrWhiteSpace(strengthSnippet)) snippets["strength"] = strengthSnippet;
+            if (chosenFreq is not null) snippets["frequency"] = rawFreq;
 
             result.Medications.Add(new FastApiExtractedMed
             {
                 DrugNameAsWritten = name,
                 Strength = strength,
                 Form = form,
-                Frequency = freq,
+                Frequency = normFreq,
                 ScheduleTimes = times,
                 FoodTiming = food,
                 DurationDays = durDays,
                 Quantity = qty,
-                Confidence = (sm.Success && fm.Success) ? 0.94 : 0.72,
-                SourceSnippets = new Dictionary<string, string>
-                {
-                    ["drug_name_as_written"] = name,
-                    ["strength"] = strength,
-                    ["frequency"] = fm.Success ? fm.Groups[1].Value : ""
-                }
+                Confidence = (!string.IsNullOrWhiteSpace(strength) && chosenFreq is not null) ? 0.94 : 0.72,
+                SourceSnippets = snippets
             });
         }
         return result;

@@ -86,4 +86,48 @@ public sealed class Module2Tests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Contains("edit_medication", actions);
         Assert.Contains("confirm_and_activate", actions);
     }
+
+    [Fact]
+    public async Task FallbackParser_StripsVerbsAndParsesBareStrengthLines()
+    {
+        var client = _factory.CreateClient();
+        var reg = await client.PostAsJsonAsync("/api/v1/auth/sso/google", new
+        {
+            email = $"rx_fb_{Guid.NewGuid():N}@gmail.com",
+            full_name = "Test Patient"
+        });
+        reg.EnsureSuccessStatusCode();
+        var token = (await reg.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var personResp = await client.PostAsJsonAsync("/api/v1/persons", new { display_name = "Test Patient" });
+        personResp.EnsureSuccessStatusCode();
+        var personId = (await personResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+
+        using var form = new MultipartFormDataContent();
+        var rxText =
+            "Dr Ashish Sheth\n" +
+            "Date: 2026-11-30\n" +
+            "1) Start tab aceclo para two times day for 15;days after food 1-0-1 after food x 6 days (Qty: 12)\n" +
+            "2) Tab. Pantocid. 40 once for before breakfast x 6 days #6";
+        form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes(rxText))
+        {
+            Headers = { ContentType = new MediaTypeHeaderValue("text/plain") }
+        }, "file", "rx.txt");
+
+        var upResp = await client.PostAsync($"/api/v1/persons/{personId}/prescriptions/upload", form);
+        upResp.EnsureSuccessStatusCode();
+        var rx = await upResp.Content.ReadFromJsonAsync<JsonElement>();
+        var meds = rx.GetProperty("medications");
+        Assert.Equal(2, meds.GetArrayLength());
+        Assert.Equal("Aceclo Para", meds[0].GetProperty("drug_name_as_written").GetString());
+        Assert.Equal("1-0-1", meds[0].GetProperty("frequency").GetString());
+        Assert.Equal("after_food", meds[0].GetProperty("food_timing").GetString());
+        Assert.Equal(12, meds[0].GetProperty("quantity").GetDouble());
+        Assert.Equal("Pantocid", meds[1].GetProperty("drug_name_as_written").GetString());
+        Assert.Equal("40 mg", meds[1].GetProperty("strength").GetString());
+        Assert.Equal("OD", meds[1].GetProperty("frequency").GetString());
+        Assert.Equal("before_food", meds[1].GetProperty("food_timing").GetString());
+        Assert.Equal(6, meds[1].GetProperty("quantity").GetDouble());
+    }
 }

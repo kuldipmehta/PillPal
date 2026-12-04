@@ -46,11 +46,21 @@ STRENGTH_RE = re.compile(
     re.IGNORECASE,
 )
 FREQ_RE = re.compile(
-    r"\b(1-0-1|1-1-1|1-0-0|0-1-0|0-0-1|1-1-0|0-1-1|1-1-1-1|OD|BD|BID|TDS|TID|QID|HS|WEEKLY|once\s+daily|twice\s+daily|thrice\s+daily|bedtime)\b",
+    r"\b(1-0-1|1-1-1|1-0-0|0-1-0|0-0-1|1-1-0|0-1-1|1-1-1-1|OD|BD|BID|TDS|TID|QID|HS|WEEKLY|"
+    r"two\s+times(?:\s+(?:a\s+)?day)?|2\s*times(?:\s+(?:a\s+)?day)?|"
+    r"three\s+times(?:\s+(?:a\s+)?day)?|3\s*times(?:\s+(?:a\s+)?day)?|"
+    r"once(?:\s+(?:a\s+)?(?:day|daily))?|twice(?:\s+(?:a\s+)?(?:day|daily))?|thrice(?:\s+(?:a\s+)?(?:day|daily))?)\b",
     re.IGNORECASE,
 )
-DURATION_RE = re.compile(r"(?:x|for)\s*(\d{1,3})\s*(days?|d|weeks?|wks?|months?|mos?)", re.IGNORECASE)
+DURATION_RE = re.compile(r"(?:x|for)[\s;]*(\d{1,3})[\s;]*(days?|d|weeks?|wks?|months?|mos?)", re.IGNORECASE)
 QTY_RE = re.compile(r"(?:qty|quantity|total|dispense|#)\s*[:\-]?\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
+VERB_PREFIX_RE = re.compile(r"^(?:start|take|continue|resume|give|apply|use|rx\s*:?)\s+", re.IGNORECASE)
+CLAUSE_CUT_RE = re.compile(
+    r"(?:\b(?:two\s+times|three\s+times|once|twice|thrice|OD|BD|BID|TDS|TID|QID|HS|WEEKLY|"
+    r"before\s+(?:food|breakfast|meals)|after\s+(?:food|breakfast|meals|dinner)|with\s+(?:food|meal)|empty\s+stomach)\b"
+    r"|\b(?:1-0-1|1-1-1|1-0-0|0-1-0|0-0-1|1-1-0|0-1-1|1-1-1-1)\b|(?:x|for)[\s;]*\d+|\(?\bqty\b|#\s*\d)",
+    re.IGNORECASE,
+)
 DOCTOR_RE = re.compile(r"\bDr\.?\s+[A-Z][A-Za-z.\s]{2,40}", re.MULTILINE)
 DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4})\b")
 FOLLOWUP_RE = re.compile(
@@ -148,38 +158,65 @@ def parse_prescription_text(raw_text: str, provider: str = "local_parser") -> Ex
             )
             continue
 
-        strength_m = STRENGTH_RE.search(line)
-        freq_m = FREQ_RE.search(line)
-        first_token = re.sub(r"[.\s]+$", "", line.split()[0].lower()) if line.split() else ""
-        if not (strength_m or freq_m or first_token in FORM_PREFIX_MAP):
-            continue
-
-        clean_line = re.sub(r"^\d+[\).]\s*", "", line)
+        clean_line = re.sub(r"^\s*(?:\d+[\).:\-]\s*|[•\-*]\s*)", "", line)
+        clean_line = VERB_PREFIX_RE.sub("", clean_line).strip()
         tokens = clean_line.split()
         first_tok_clean = re.sub(r"[.\s]+$", "", tokens[0].lower()) if tokens else ""
+
+        strength_m = STRENGTH_RE.search(line)
+        freq_matches = list(FREQ_RE.finditer(line))
+        if not (strength_m or freq_matches or first_tok_clean in FORM_PREFIX_MAP):
+            continue
+
         form = FORM_PREFIX_MAP.get(first_tok_clean, "tablet")
         name_part = " ".join(tokens[1:]) if first_tok_clean in FORM_PREFIX_MAP else clean_line
 
-        strength_val = strength_m.group(1).strip() if strength_m else ""
-        if strength_m:
-            idx = name_part.lower().find(strength_val.lower())
-            drug_name = name_part[:idx].strip(" -:,") if idx > 0 else name_part.split("-")[0].strip()
-        else:
-            drug_name = re.split(
-                r"\b(?:OD|BD|BID|TDS|TID|QID|HS|1-0-1|1-1-1|1-0-0|0-0-1)\b",
-                name_part,
-                flags=re.I,
-            )[0].strip(" -:,")
+        cut_idx = len(name_part)
+        clean_strength_m = STRENGTH_RE.search(name_part)
+        if clean_strength_m and clean_strength_m.start() > 0:
+            cut_idx = min(cut_idx, clean_strength_m.start())
+        cut_m = CLAUSE_CUT_RE.search(name_part)
+        if cut_m and cut_m.start() > 0:
+            cut_idx = min(cut_idx, cut_m.start())
 
+        head_part = name_part[:cut_idx].strip(" -:,.")
+        strength_val = strength_m.group(1).strip() if strength_m else ""
+        strength_snippet = strength_val
+        if not strength_val:
+            bare_m = re.search(r"\s+(\d{1,4}(?:\.\d+)?)$", head_part)
+            if bare_m and 1 <= float(bare_m.group(1)) <= 2000:
+                strength_snippet = bare_m.group(1)
+                strength_val = f"{strength_snippet} mg"
+                head_part = head_part[:bare_m.start()].strip(" -:,.")
+
+        drug_name = re.sub(r"\s+", " ", head_part).strip(" -:,.")
         if not drug_name:
             continue
+        if drug_name == drug_name.lower():
+            drug_name = drug_name.title()
 
-        raw_freq = freq_m.group(1) if freq_m else "OD"
-        norm_freq = normalize_frequency(raw_freq)
+        chosen_freq = None
+        for m in freq_matches:
+            if re.match(r"^(?:1-0-1|1-1-1|1-0-0|0-1-0|0-0-1|1-1-0|0-1-1|1-1-1-1|OD|BD|BID|TDS|TID|QID|HS|WEEKLY)$", m.group(1), re.I):
+                chosen_freq = m
+        if chosen_freq is None and freq_matches:
+            chosen_freq = freq_matches[0]
+
+        raw_freq = chosen_freq.group(1) if chosen_freq else "OD"
+        low_f = raw_freq.lower()
+        if "two" in low_f or "2" in low_f or "twice" in low_f:
+            norm_freq = "BD"
+        elif "three" in low_f or "3" in low_f or "thrice" in low_f:
+            norm_freq = "TDS"
+        elif "once" in low_f:
+            norm_freq = "OD"
+        else:
+            norm_freq = normalize_frequency(raw_freq)
         times = default_times_for_frequency(norm_freq)
         food_timing, food_snippet = _detect_food_timing(line)
 
-        dur_m = DURATION_RE.search(line)
+        dur_matches = list(DURATION_RE.finditer(line))
+        dur_m = dur_matches[-1] if dur_matches else None
         duration_days = _duration_to_days(dur_m.group(1), dur_m.group(2)) if dur_m else None
 
         qty_m = QTY_RE.search(line)
@@ -191,9 +228,9 @@ def parse_prescription_text(raw_text: str, provider: str = "local_parser") -> Ex
             k: v
             for k, v in {
                 "drug_name_as_written": drug_name,
-                "strength": strength_val,
+                "strength": strength_snippet,
                 "form": tokens[0] if first_tok_clean in FORM_PREFIX_MAP else "",
-                "frequency": raw_freq if freq_m else "",
+                "frequency": raw_freq if chosen_freq else "",
                 "food_timing": food_snippet,
                 "duration_days": dur_m.group(0) if dur_m else "",
                 "quantity": qty_m.group(0) if qty_m else "",
@@ -201,7 +238,7 @@ def parse_prescription_text(raw_text: str, provider: str = "local_parser") -> Ex
             if v
         }
 
-        confidence = 0.94 if (strength_val and freq_m) else 0.72
+        confidence = 0.94 if (strength_val and chosen_freq) else 0.72
         flags, needs_conf = validate_and_ground_medication(
             drug_name_as_written=drug_name,
             strength=strength_val,

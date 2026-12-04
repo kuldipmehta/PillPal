@@ -3,7 +3,7 @@ import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core
 import { FormsModule } from '@angular/forms';
 import { IonIcon } from '@ionic/angular/standalone';
 import { PillPalSelectComponent, SelectOption } from '../../core/components/pillpal-select.component';
-import { LanguageCode, tr } from '../../core/i18n/translations';
+import { LanguageCode, SPEECH_LOCALES, tr } from '../../core/i18n/translations';
 import {
   ManualMedicationInput,
   MedicationDto,
@@ -328,7 +328,15 @@ export class PrescriptionVerifyComponent implements OnChanges {
   }
 
   snippetEntries(med: MedicationDto): Array<[string, string]> {
-    return Object.entries(med.source_snippets || {});
+    return Object.entries(med.source_snippets || {})
+      .filter(([, val]) => Boolean(val && String(val).trim()))
+      .map(([k, val]) => [this.snippetLabel(k), String(val).trim()]);
+  }
+
+  snippetLabel(key: string): string {
+    const tKey = 'snippet_' + key.toLowerCase();
+    const out = tr(this.lang, tKey);
+    return out !== tKey ? out : key.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
   }
 
   foodLabel(f: string | undefined): string {
@@ -383,6 +391,7 @@ export class PrescriptionVerifyComponent implements OnChanges {
     if (this._cachedRx !== this.prescriptions || this._cachedRxLang !== this.lang) {
       this._cachedRx = this.prescriptions;
       this._cachedRxLang = this.lang;
+      const locale = SPEECH_LOCALES[this.lang] || 'en-US';
       this._cachedRxOpts = this.prescriptions.map((r) => {
         const title = r.doctor_name || (r.source_type === 'manual' ? this.t('addedByYou') : this.t('prescriptionLabel'));
         const stKey = 'status_' + (r.status || 'draft').toLowerCase();
@@ -393,7 +402,7 @@ export class PrescriptionVerifyComponent implements OnChanges {
             : r.status
               ? r.status.charAt(0).toUpperCase() + r.status.slice(1)
               : 'Draft';
-        const dt = r.created_at ? new Date(r.created_at).toLocaleDateString([], { day: 'numeric', month: 'short' }) : '';
+        const dt = r.created_at ? new Date(r.created_at).toLocaleDateString(locale, { day: 'numeric', month: 'short' }) : '';
         return {
           value: r.id,
           label: `${title} · ${st}${dt ? ' · ' + dt : ''}`,
@@ -409,6 +418,8 @@ export class PrescriptionVerifyComponent implements OnChanges {
       case 'fastapi_extractor':
         return { icon: 'sparkles-outline', label: this.t('providerAuto') };
       case 'rule_fallback':
+      case 'dotnet_fallback_parser':
+      case 'local_parser':
         return { icon: 'document-text-outline', label: this.t('providerFallback') };
       default: {
         const clean = (provider || this.t('providerAuto')).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -419,7 +430,11 @@ export class PrescriptionVerifyComponent implements OnChanges {
 
   formatFlags(flags: string[]): string {
     return (flags || [])
-      .map((f) => f.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()))
+      .map((f) => {
+        const k = 'flag_' + f.toLowerCase();
+        const translated = tr(this.lang, k);
+        return translated !== k ? translated : f.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+      })
       .join(', ');
   }
 }
