@@ -567,46 +567,14 @@ ion-content {
 .pp-profile-wrap {
   display: flex;
   align-items: center;
-  gap: 6px;
-  background: #f4f7f7;
-  border: 1px solid #d5e2df;
-  border-radius: 999px;
-  padding: 0 10px 0 12px;
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: 260px;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  max-width: 240px;
 }
 
-.pp-profile-wrap:focus-within {
-  border-color: #0c625b;
-  box-shadow: 0 0 0 3px rgba(12, 98, 91, 0.14);
-}
-
-.pp-profile-ico {
-  font-size: 19px;
-  color: #0c625b;
-  flex-shrink: 0;
-}
-
-.pp-profile-select {
-  appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  flex: 1;
-  min-width: 0;
-  border: none;
-  background-color: transparent;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230c625b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 2px center;
-  background-size: 14px 14px;
-  color: var(--pp-text);
-  padding: 8px 22px 8px 2px;
-  font-size: 0.9em;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  outline: none;
-  cursor: pointer;
+.pp-profile-wrap app-select {
+  width: auto;
+  max-width: 100%;
 }
 
 .pp-header-controls {
@@ -1012,6 +980,7 @@ body.senior-mode .pp-card {
   display: grid;
   gap: 5px;
   min-width: 0;
+  width: 100%;
 }
 
 .pp-label {
@@ -1022,8 +991,12 @@ body.senior-mode .pp-card {
 
 .pp-field-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 10px;
+}
+
+.pp-med-fields-row {
+  grid-template-columns: 1fr 1fr 1.25fr;
 }
 
 .pp-field-row-3 {
@@ -1031,7 +1004,23 @@ body.senior-mode .pp-card {
 }
 
 .pp-input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 44px;
+}
+
+app-select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pp-login-top-lang-desktop app-select,
+.pp-lang-switch-group app-select {
+  width: auto;
+  max-width: 100%;
 }
 
 select.pp-input {
@@ -1074,13 +1063,15 @@ select.pp-input option {
    ========================================================= */
 .pp-custom-select {
   position: relative;
-  display: inline-flex;
+  display: flex;
   width: 100%;
   min-width: 0;
+  max-width: 100%;
 }
 
 .pp-select-trigger {
   width: 100%;
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
@@ -1090,6 +1081,7 @@ select.pp-input option {
   transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
   text-align: left;
   min-width: 0;
+  overflow: hidden;
 }
 
 .pp-select-trigger:disabled {
@@ -2910,13 +2902,42 @@ textarea.pp-input {
   }
 
   .pp-app-header {
-    padding: 8px 12px;
+    padding: 8px 10px;
     gap: 8px;
   }
 
+  .pp-header-controls {
+    gap: 6px;
+  }
+
+  .pp-icon-circle-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+  }
+
   .pp-profile-wrap {
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
     max-width: none;
+  }
+
+  .pp-profile-wrap .pp-select-trigger.variant-pill {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .pp-rx-select-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .pp-med-fields-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .pp-field-span-mobile {
+    grid-column: 1 / -1;
   }
 
   .pp-grid-2,
@@ -2964,9 +2985,9 @@ textarea.pp-input {
   .pp-bottom-btn.active::before {
     content: '';
     position: absolute;
-    top: -4px;
-    left: 16%;
-    right: 16%;
+    top: 0;
+    left: 20%;
+    right: 20%;
     height: 3px;
     border-radius: 999px;
     background: #0c625b;
@@ -2994,15 +3015,18 @@ textarea.pp-input {
     line-height: 1.35;
   }
 
-  /* 16px inputs prevent iOS WKWebView/Safari focus zoom while keeping Android identical */
+  /* 16px on inputs prevents iOS WKWebView/Safari focus zoom while keeping buttons crisp */
   .pp-input,
-  .pp-profile-select,
-  .pp-select-trigger.variant-field {
+  .pp-profile-select {
     font-size: 16px;
   }
 
+  .pp-select-trigger.variant-field {
+    font-size: 15px;
+  }
+
   .pp-select-trigger.variant-pill {
-    max-width: 170px;
+    max-width: 100%;
   }
 
   .pp-today-layout,

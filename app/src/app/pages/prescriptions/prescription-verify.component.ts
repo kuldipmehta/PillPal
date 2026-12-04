@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonBadge, IonIcon } from '@ionic/angular/standalone';
+import { IonIcon } from '@ionic/angular/standalone';
 import { PillPalSelectComponent, SelectOption } from '../../core/components/pillpal-select.component';
 import { LanguageCode, tr } from '../../core/i18n/translations';
 import {
@@ -30,7 +30,7 @@ interface MedDraft {
 @Component({
   selector: 'app-prescription-verify',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonIcon, IonBadge, PillPalSelectComponent],
+  imports: [CommonModule, FormsModule, IonIcon, PillPalSelectComponent],
   templateUrl: './prescription-verify.component.html',
 })
 export class PrescriptionVerifyComponent implements OnChanges {
@@ -385,7 +385,14 @@ export class PrescriptionVerifyComponent implements OnChanges {
       this._cachedRxLang = this.lang;
       this._cachedRxOpts = this.prescriptions.map((r) => {
         const title = r.doctor_name || (r.source_type === 'manual' ? this.t('addedByYou') : 'Prescription');
-        const st = r.status ? r.status.charAt(0).toUpperCase() + r.status.slice(1) : 'Draft';
+        const stKey = 'status_' + (r.status || 'draft').toLowerCase();
+        const translatedSt = this.t(stKey);
+        const st =
+          translatedSt && translatedSt !== stKey
+            ? translatedSt
+            : r.status
+              ? r.status.charAt(0).toUpperCase() + r.status.slice(1)
+              : 'Draft';
         const dt = r.created_at ? new Date(r.created_at).toLocaleDateString([], { day: 'numeric', month: 'short' }) : '';
         return {
           value: r.id,

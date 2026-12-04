@@ -155,7 +155,7 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     adherence30d: 'નિયમિતતા (૩૦ દિવસ)',
     takenSkipped: 'લીધેલ / છોડેલ',
     missedLabel: 'ચૂકી ગયેલ',
-    addProfilePlaceholder: 'માતા-પિતા કે દર્દીનું નામ (દા.ત., આશાબેન)',
+    addProfilePlaceholder: 'માતા-પિતા કે દર્દીનું નામ',
     addBtn: 'ઉમેરો',
     mealTimesBtn: 'ભોજન સમય',
     mealScheduleTitle: 'નાસ્તો, બપોર અને રાત્રિભોજનનો સમય',

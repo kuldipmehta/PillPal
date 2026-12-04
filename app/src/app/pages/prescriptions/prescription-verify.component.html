@@ -198,10 +198,12 @@
             </div>
           </div>
           <div class="pp-badge-row">
-            <ion-badge *ngIf="rx.source_type !== 'manual'" [color]="m.validation_flags.length === 0 ? 'success' : 'warning'">
+            <span *ngIf="rx.source_type !== 'manual'" class="pp-pill-status" [ngClass]="m.validation_flags.length === 0 ? 'st-taken' : 'st-due'">
               {{ m.validation_flags.length === 0 ? t('groundedOk') : t('needsCheck') }}
-            </ion-badge>
-            <ion-badge [color]="m.status === 'active' ? 'success' : 'medium'">{{ m.status | titlecase }}</ion-badge>
+            </span>
+            <span class="pp-pill-status" [ngClass]="m.status === 'active' ? 'st-taken' : 'st-due'">
+              {{ t('status_' + (m.status || 'active')) }}
+            </span>
           </div>
         </div>
 
@@ -218,7 +220,7 @@
           </button>
         </div>
 
-        <div class="pp-field-row">
+        <div class="pp-field-row pp-med-fields-row">
           <label class="pp-field">
             <span class="pp-label">{{ t('strengthLabel') }}</span>
             <input
@@ -229,17 +231,6 @@
               (blur)="editField(m, 'strength', $any($event.target).value)"
             />
           </label>
-          <div class="pp-field">
-            <span class="pp-label">{{ t('foodLabel') }}</span>
-            <app-select
-              variant="field"
-              [ariaLabel]="t('foodLabel')"
-              [options]="foodOptions"
-              [disabled]="isReadOnly"
-              [ngModel]="m.food_timing || 'unspecified'"
-              (ngModelChange)="editField(m, 'food_timing', $event)"
-            ></app-select>
-          </div>
           <label class="pp-field">
             <span class="pp-label">{{ t('totalQty') }}</span>
             <input
@@ -251,6 +242,17 @@
               (blur)="editField(m, 'quantity', $any($event.target).value)"
             />
           </label>
+          <div class="pp-field pp-field-span-mobile">
+            <span class="pp-label">{{ t('foodLabel') }}</span>
+            <app-select
+              variant="field"
+              [ariaLabel]="t('foodLabel')"
+              [options]="foodOptions"
+              [disabled]="isReadOnly"
+              [ngModel]="m.food_timing || 'unspecified'"
+              (ngModelChange)="editField(m, 'food_timing', $event)"
+            ></app-select>
+          </div>
         </div>
 
         <div *ngIf="rx.source_type !== 'manual'" class="pp-snippet">

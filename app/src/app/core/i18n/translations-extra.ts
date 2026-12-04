@@ -89,6 +89,10 @@ export const EXTRA_TRANSLATIONS: Record<string, Record<string, string>> = {
     status_snoozed: 'Snoozed',
     status_missed: 'Missed',
     status_skipped: 'Skipped',
+    status_active: 'Active',
+    status_stopped: 'Stopped',
+    status_draft: 'Draft',
+    status_confirmed: 'Confirmed',
   },
   hi: {
     batteryMsg: 'बैटरी सेवर PillPal रिमाइंडर रोक सकता है। PillPal को बिना रोक-टोक चलने दें।',
@@ -247,6 +251,11 @@ export const EXTRA_TRANSLATIONS: Record<string, Record<string, string>> = {
     status_snoozed: 'સ્નૂઝ',
     status_missed: 'ચૂકી ગયા',
     status_skipped: 'છોડી',
+    status_active: 'ચાલુ',
+    status_stopped: 'બંધ',
+    status_draft: 'ડ્રાફ્ટ',
+    status_confirmed: 'પુષ્ટિ',
+    groundedOk: 'Rx મુજબ ✓',
   },
   mr: {
     myMedsTitle: 'माझी औषधे',
