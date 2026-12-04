@@ -24,6 +24,11 @@ export class DoctorHistoryComponent implements OnChanges {
     return tr(this.lang, key);
   }
 
+  get disclaimerText(): string {
+    if (this.lang === 'en' && this.history?.disclaimer) return this.history.disclaimer;
+    return this.t('doctorDisclaimer');
+  }
+
   async ngOnChanges(): Promise<void> {
     if (this.token && this.personId) {
       this.history = await this.api.getHistory(this.token, this.personId);

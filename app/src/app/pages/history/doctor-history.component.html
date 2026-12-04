@@ -23,14 +23,17 @@
 
   <div class="pp-stat-grid">
     <div class="pp-stat-accent-card accent-teal">
+      <div class="pp-stat-top-ico teal"><ion-icon name="shield-checkmark-outline"></ion-icon></div>
       <div class="pp-stat-val teal">{{ history.summary.adherence_rate_percent }}%</div>
       <div class="pp-stat-lbl">{{ t('adherence30d') }}</div>
     </div>
     <div class="pp-stat-accent-card accent-green">
+      <div class="pp-stat-top-ico green"><ion-icon name="checkmark-circle-outline"></ion-icon></div>
       <div class="pp-stat-val green">{{ history.summary.taken }}</div>
       <div class="pp-stat-lbl">{{ t('taken') }} / {{ history.summary.skipped }} {{ t('skip') }}</div>
     </div>
     <div class="pp-stat-accent-card accent-coral">
+      <div class="pp-stat-top-ico coral"><ion-icon name="alert-circle-outline"></ion-icon></div>
       <div class="pp-stat-val coral">{{ history.summary.missed }}</div>
       <div class="pp-stat-lbl">{{ t('missedLabel') }}</div>
     </div>
@@ -55,7 +58,7 @@
     </div>
   </div>
 
-  <div class="pp-report-disclaimer">{{ history.disclaimer }}</div>
+  <div class="pp-report-disclaimer">{{ disclaimerText }}</div>
 
   <div class="no-print" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--pp-border);">
     <ion-button color="danger" fill="outline" size="small" (click)="deleteRequested.emit()">

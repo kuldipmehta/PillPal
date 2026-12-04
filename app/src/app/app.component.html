@@ -47,9 +47,9 @@
           </div>
 
           <div class="pp-trust-row">
-            <span class="pp-trust-pill"><ion-icon name="checkmark-circle-outline"></ion-icon> Prescription is source of truth</span>
-            <span class="pp-trust-pill"><ion-icon name="lock-closed-outline"></ion-icon> Private &amp; consent-gated</span>
-            <span class="pp-trust-pill"><ion-icon name="alarm-outline"></ion-icon> Offline alarms</span>
+            <span class="pp-trust-pill"><ion-icon name="checkmark-circle-outline"></ion-icon> {{ t('trustSourceTruth') }}</span>
+            <span class="pp-trust-pill"><ion-icon name="lock-closed-outline"></ion-icon> {{ t('trustConsentGated') }}</span>
+            <span class="pp-trust-pill"><ion-icon name="alarm-outline"></ion-icon> {{ t('trustOfflineAlarms') }}</span>
           </div>
         </div>
 
@@ -159,18 +159,18 @@
 
               <form (ngSubmit)="submitEmailAuth()" class="pp-stack-sm">
                 <label *ngIf="authMode === 'register'" class="pp-field">
-                  <span class="pp-label">Full name</span>
+                  <span class="pp-label">{{ t('fullNameLabel') }}</span>
                   <input class="pp-input" [(ngModel)]="fullName" name="fullName" placeholder="Asha Devi" required />
                 </label>
 
                 <label class="pp-field">
-                  <span class="pp-label">Email</span>
+                  <span class="pp-label">{{ t('emailLabel') }}</span>
                   <input class="pp-input" [(ngModel)]="email" name="email" type="email" placeholder="you@example.com" required />
                 </label>
 
                 <div class="pp-field">
                   <div class="pp-label-row">
-                    <span class="pp-label">Password</span>
+                    <span class="pp-label">{{ t('passwordLabel') }}</span>
                     <a href="javascript:void(0)" (click)="openForgotPassword()" class="pp-link-inline">{{ t('forgotPwd') }}</a>
                   </div>
                   <div class="pp-pw-wrap">
@@ -199,7 +199,7 @@
               </form>
 
               <div class="pp-auth-switch">
-                {{ authMode === 'login' ? 'New family?' : 'Already registered?' }}
+                {{ authMode === 'login' ? t('newFamilyQ') : t('alreadyRegQ') }}
                 <a href="javascript:void(0)" (click)="authMode = authMode === 'login' ? 'register' : 'login'">
                   {{ authMode === 'login' ? t('createAccount') : t('signIn') }}
                 </a>

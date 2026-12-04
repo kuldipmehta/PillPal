@@ -145,6 +145,8 @@ export class TodayRoutineComponent implements OnChanges {
     return today.length > 0 ? today : this.doseGroups[0]?.items || [];
   }
 
+  readonly ringCircumference = 213.63; // 2 * pi * 34
+
   get totalTodayCount(): number {
     return this.todayOnlyDoses.length;
   }
@@ -157,9 +159,32 @@ export class TodayRoutineComponent implements OnChanges {
     return this.todayOnlyDoses.filter((d) => d.status === 'missed').length;
   }
 
+  get pendingTodayCount(): number {
+    return this.todayOnlyDoses.filter((d) => d.status === 'pending' || d.status === 'snoozed').length;
+  }
+
   get progressPercent(): number {
     if (this.totalTodayCount === 0) return 0;
     return Math.round((this.takenTodayCount / this.totalTodayCount) * 100);
+  }
+
+  get ringDashOffset(): number {
+    return this.ringCircumference * (1 - this.progressPercent / 100);
+  }
+
+  get daySlotStats(): Array<{ key: string; label: string; icon: string; tone: 'morning' | 'noon' | 'night'; total: number; taken: number; pct: number }> {
+    const defs: Array<{ key: string; label: string; icon: string; tone: 'morning' | 'noon' | 'night'; match: (h: number) => boolean }> = [
+      { key: 'morning', label: this.t('morning'), icon: 'partly-sunny-outline', tone: 'morning', match: (h) => h < 12 },
+      { key: 'noon', label: this.t('noon'), icon: 'sunny-outline', tone: 'noon', match: (h) => h >= 12 && h < 17 },
+      { key: 'night', label: this.t('night'), icon: 'moon-outline', tone: 'night', match: (h) => h >= 17 },
+    ];
+    return defs.map((slot) => {
+      const items = this.todayOnlyDoses.filter((d) => slot.match(new Date(d.planned_at).getHours()));
+      const total = items.length;
+      const taken = items.filter((d) => d.status === 'taken').length;
+      const pct = total > 0 ? Math.round((taken / total) * 100) : 0;
+      return { key: slot.key, label: slot.label, icon: slot.icon, tone: slot.tone, total, taken, pct };
+    });
   }
 
   get nextDueTimeLabel(): string {
@@ -178,7 +203,7 @@ export class TodayRoutineComponent implements OnChanges {
 
   get seniorVoiceLabel(): string {
     const langOpt = LANGUAGES.find((l) => l.code === this.lang);
-    return `Play Voice Reminder (${langOpt?.label.split(' ')[0] || 'English'})`;
+    return this.t('playVoiceBtn', { lang: langOpt?.label.split(' ')[0] || 'English' });
   }
 
   isDueNow(d: DoseEventDto): boolean {
@@ -193,6 +218,20 @@ export class TodayRoutineComponent implements OnChanges {
     if (h < 12) return this.t('morning');
     if (h < 17) return this.t('noon');
     return this.t('night');
+  }
+
+  slotIcon(d: DoseEventDto): string {
+    const h = new Date(d.planned_at).getHours();
+    if (h < 12) return 'partly-sunny-outline';
+    if (h < 17) return 'sunny-outline';
+    return 'moon-outline';
+  }
+
+  slotTone(d: DoseEventDto): 'morning' | 'noon' | 'night' {
+    const h = new Date(d.planned_at).getHours();
+    if (h < 12) return 'morning';
+    if (h < 17) return 'noon';
+    return 'night';
   }
 
   doseRowStatus(d: DoseEventDto): { label: string; cls: string } {
@@ -212,11 +251,11 @@ export class TodayRoutineComponent implements OnChanges {
 
   async sendCareReminder(): Promise<void> {
     await this.syncAlerts();
-    this.statusChanged.emit(`Reminder nudge queued for ${this.firstName}.`);
+    this.statusChanged.emit(this.t('reminderNudgeMsg', { name: this.firstName }));
   }
 
   callCarePatient(): void {
-    this.statusChanged.emit(`Please call ${this.firstName} to check on today's scheduled dose.`);
+    this.statusChanged.emit(this.t('callPatientMsg', { name: this.firstName }));
   }
 
   alertMeta(category: string): { icon: string; label: string; tone: 'teal' | 'warn' | 'bad' } {
@@ -398,7 +437,7 @@ export class TodayRoutineComponent implements OnChanges {
     try {
       await this.api.actOnDose(this.token, doseId, action);
       await this.refresh();
-      this.statusChanged.emit(`Dose marked as ${action}.`);
+      this.statusChanged.emit(this.t('doseMarkedMsg'));
     } catch (err: unknown) {
       this.errorOccurred.emit((err as { error?: { detail?: string } })?.error?.detail || 'Could not update dose.');
     }

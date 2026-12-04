@@ -162,27 +162,113 @@
       </div>
     </ng-container>
 
-    <!-- PATIENT / MANAGER PROGRESS HERO + NEXT DOSE CARD (Matches Screenshot 1) -->
+    <!-- PATIENT / MANAGER GRAPHICAL DASHBOARD HERO + NEXT DOSE CARD -->
     <ng-container *ngIf="!isReadOnly">
-      <div class="pp-progress-hero">
-        <div class="pp-progress-hero-top">
-          <strong>{{ t('dosesTakenOf', { taken: takenTodayCount, total: totalTodayCount }) }}</strong>
-          <span *ngIf="nextDueTimeLabel">{{ t('nextAt', { time: nextDueTimeLabel }) }}</span>
+      <div class="pp-progress-hero pp-dash-hero">
+        <div class="pp-dash-hero-top">
+          <!-- Circular SVG Adherence Gauge -->
+          <div class="pp-ring-box" aria-hidden="true">
+            <svg viewBox="0 0 84 84" class="pp-ring-svg">
+              <circle cx="42" cy="42" r="34" class="pp-ring-track" />
+              <circle
+                cx="42"
+                cy="42"
+                r="34"
+                class="pp-ring-fill"
+                [attr.stroke-dasharray]="ringCircumference"
+                [attr.stroke-dashoffset]="ringDashOffset"
+              />
+            </svg>
+            <div class="pp-ring-center">
+              <strong>{{ progressPercent }}%</strong>
+              <span>{{ takenTodayCount }}/{{ totalTodayCount }}</span>
+            </div>
+          </div>
+
+          <!-- KPI Tiles + Next Due Pill -->
+          <div class="pp-dash-hero-stats">
+            <div class="pp-dash-hero-head">
+              <div>
+                <div class="pp-dash-kicker">{{ t('dailyProgressLbl') }}</div>
+                <div class="pp-dash-summary">{{ t('dosesTakenOf', { taken: takenTodayCount, total: totalTodayCount }) }}</div>
+              </div>
+              <span *ngIf="nextDueTimeLabel" class="pp-dash-next-pill">
+                <ion-icon name="alarm-outline"></ion-icon>
+                <span>{{ t('nextAt', { time: nextDueTimeLabel }) }}</span>
+              </span>
+            </div>
+
+            <div class="pp-dash-kpi-grid">
+              <div class="pp-dash-kpi">
+                <ion-icon name="checkmark-circle-outline" class="kpi-ok"></ion-icon>
+                <div>
+                  <strong>{{ takenTodayCount }}</strong>
+                  <span>{{ t('taken') }}</span>
+                </div>
+              </div>
+              <div class="pp-dash-kpi">
+                <ion-icon name="time-outline" class="kpi-due"></ion-icon>
+                <div>
+                  <strong>{{ pendingTodayCount }}</strong>
+                  <span>{{ t('dueRemainingLbl') }}</span>
+                </div>
+              </div>
+              <div class="pp-dash-kpi">
+                <ion-icon name="alert-circle-outline" class="kpi-miss"></ion-icon>
+                <div>
+                  <strong>{{ missedTodayCount }}</strong>
+                  <span>{{ t('missedLabel') }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="pp-progress-track">
-          <div class="pp-progress-fill" [style.width.%]="progressPercent"></div>
+
+        <!-- Graphical Morning / Afternoon / Night Visual Breakdown -->
+        <div class="pp-slot-visual-row" *ngIf="totalTodayCount > 0">
+          <div *ngFor="let s of daySlotStats" class="pp-slot-visual-pill" [class.done]="s.total > 0 && s.taken === s.total" [class.empty]="s.total === 0">
+            <div class="pp-slot-visual-top">
+              <span class="pp-slot-visual-lbl">
+                <ion-icon [name]="s.icon"></ion-icon>
+                <span>{{ s.label }}</span>
+              </span>
+              <span class="pp-slot-visual-count">{{ s.total > 0 ? (s.taken + '/' + s.total) : '—' }}</span>
+            </div>
+            <div class="pp-slot-mini-bar">
+              <div class="pp-slot-mini-fill" [style.width.%]="s.pct"></div>
+            </div>
+          </div>
         </div>
       </div>
 
       <div *ngIf="nextDose as nd" class="pp-next-focus-card">
-        <div class="pp-next-overline">
-          {{ t('nextDoseLabel') | uppercase }} · {{ (nd.snoozed_until || nd.planned_at) | date:'h:mm a' }}<span *ngIf="foodLabel(nd.food_timing)"> · {{ foodLabel(nd.food_timing) }}</span>
+        <div class="pp-next-card-head">
+          <span class="pp-next-med-ico"><ion-icon name="medkit-outline"></ion-icon></span>
+          <div class="pp-next-card-copy">
+            <div class="pp-next-overline">{{ t('nextDoseLabel') }}</div>
+            <div class="pp-next-title">{{ nd.drug_name_as_written }} <span *ngIf="nd.strength">{{ nd.strength }}</span></div>
+            <div class="pp-next-sub">{{ t('scheduledAsRx') }}</div>
+          </div>
         </div>
-        <div class="pp-next-title">{{ nd.drug_name_as_written }} <span *ngIf="nd.strength">{{ nd.strength }}</span></div>
-        <div class="pp-next-sub">{{ t('scheduledAsRx') }}</div>
+        <div class="pp-next-meta-row">
+          <span class="pp-next-meta-chip">
+            <ion-icon name="alarm-outline"></ion-icon>
+            <span>{{ (nd.snoozed_until || nd.planned_at) | date:'h:mm a' }} · {{ slotLabel(nd) }}</span>
+          </span>
+          <span *ngIf="foodLabel(nd.food_timing)" class="pp-next-meta-chip food">
+            <ion-icon name="restaurant-outline"></ion-icon>
+            <span>{{ foodLabel(nd.food_timing) }}</span>
+          </span>
+        </div>
         <div class="pp-action-pair">
-          <button type="button" class="pp-btn-solid-teal" (click)="act(nd.id, 'taken')">{{ t('taken') }}</button>
-          <button type="button" class="pp-btn-outline-teal" (click)="act(nd.id, 'snooze')">{{ t('snooze') }}</button>
+          <button type="button" class="pp-btn-solid-teal" (click)="act(nd.id, 'taken')">
+            <ion-icon name="checkmark-outline"></ion-icon>
+            <span>{{ t('taken') }}</span>
+          </button>
+          <button type="button" class="pp-btn-outline-teal" (click)="act(nd.id, 'snooze')">
+            <ion-icon name="alarm-outline"></ion-icon>
+            <span>{{ t('snooze') }}</span>
+          </button>
         </div>
       </div>
     </ng-container>
@@ -193,12 +279,15 @@
       <div>{{ t('noDosesMsg') }}</div>
     </div>
 
-    <!-- CLEAN TODAY CHECKLIST + TOMORROW SECTION (Matches Screenshots 1 & 2) -->
+    <!-- CLEAN TODAY CHECKLIST + TOMORROW SECTION -->
     <div *ngFor="let g of doseGroups" class="pp-checklist-section">
       <div class="pp-checklist-heading">{{ g.label }}</div>
 
       <div class="pp-checklist-card">
         <div *ngFor="let d of g.items" class="pp-checklist-row">
+          <span class="pp-slot-tile" [ngClass]="'slot-' + slotTone(d)">
+            <ion-icon [name]="slotIcon(d)"></ion-icon>
+          </span>
           <div class="pp-checklist-left">
             <div class="pp-checklist-time-slot">
               <span class="pp-checklist-time">{{ (d.status === 'snoozed' && d.snoozed_until ? d.snoozed_until : d.planned_at) | date:'h:mm a' }}</span>
@@ -206,8 +295,10 @@
               <span>{{ slotLabel(d) }}</span>
             </div>
             <div class="pp-checklist-drug">
-              {{ d.drug_name_as_written }} <span *ngIf="d.strength" class="pp-muted-inline">{{ d.strength }}</span>
-              <span *ngIf="foodLabel(d.food_timing)" class="pp-muted-inline"> · {{ foodLabel(d.food_timing) }}</span>
+              <strong>{{ d.drug_name_as_written }}</strong> <span *ngIf="d.strength" class="pp-muted-inline">{{ d.strength }}</span>
+              <span *ngIf="foodLabel(d.food_timing)" class="pp-food-tag">
+                <ion-icon name="restaurant-outline"></ion-icon>{{ foodLabel(d.food_timing) }}
+              </span>
             </div>
           </div>
 
@@ -246,6 +337,38 @@
       </div>
       <div class="pp-widget-bar">
         <div class="pp-widget-bar-fill" [style.width.%]="(alarmDiagnostics.scheduledCount / (alarmDiagnostics.rollingWindowLimit || 60)) * 100"></div>
+      </div>
+    </div>
+
+    <div class="pp-card pp-widget-card">
+      <div class="pp-card-head" style="margin-bottom:8px;">
+        <div class="pp-widget-title" style="margin-bottom:0;">{{ t('mealAnchorsTitle') }}</div>
+        <button *ngIf="!isReadOnly" type="button" class="pp-link-btn" (click)="showMealSettings = !showMealSettings">
+          <ion-icon name="create-outline"></ion-icon><span>{{ t('editMealsBtn') }}</span>
+        </button>
+      </div>
+      <div class="pp-meal-anchor-grid">
+        <div class="pp-meal-anchor-pill">
+          <ion-icon name="partly-sunny-outline" class="slot-morning-ico"></ion-icon>
+          <div>
+            <span>{{ t('breakfastLabel') }}</span>
+            <strong>{{ formatShiftedMeal(breakfastTime, 0) }}</strong>
+          </div>
+        </div>
+        <div class="pp-meal-anchor-pill">
+          <ion-icon name="sunny-outline" class="slot-noon-ico"></ion-icon>
+          <div>
+            <span>{{ t('lunchLabel') }}</span>
+            <strong>{{ formatShiftedMeal(lunchTime, 0) }}</strong>
+          </div>
+        </div>
+        <div class="pp-meal-anchor-pill">
+          <ion-icon name="moon-outline" class="slot-night-ico"></ion-icon>
+          <div>
+            <span>{{ t('dinnerLabel') }}</span>
+            <strong>{{ formatShiftedMeal(dinnerTime, 0) }}</strong>
+          </div>
+        </div>
       </div>
     </div>
 
