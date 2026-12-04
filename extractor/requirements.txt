@@ -1,4 +1,6 @@
-fastapi>=0.115.0
+# Pin fastapi + opentelemetry-api to matching _logs.get_logger signature tested in venv
+fastapi==0.165.0
+opentelemetry-api==1.45.2
 uvicorn[standard]>=0.30.0
 pydantic>=2.7.0
 pydantic-settings>=2.3.0
