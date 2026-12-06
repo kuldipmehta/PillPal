@@ -31,6 +31,7 @@ export class TodayRoutineComponent implements OnChanges {
   notifications: NotificationDto[] = [];
   safetyInput = '';
   safetyResult: SafetyCheckResponse | null = null;
+  burstDoseId: string | null = null;
   showMealSettings = false;
   savingMeals = false;
   breakfastTime = '08:00';
@@ -438,11 +439,17 @@ export class TodayRoutineComponent implements OnChanges {
 
   async act(doseId: string, action: 'taken' | 'snooze' | 'skip'): Promise<void> {
     try {
+      if (action === 'taken') {
+        this.burstDoseId = doseId;
+        await new Promise((r) => setTimeout(r, 320));
+      }
       await this.api.actOnDose(this.token, doseId, action);
       await this.refresh();
       this.statusChanged.emit(this.t('doseMarkedMsg'));
     } catch (err: unknown) {
       this.errorOccurred.emit((err as { error?: { detail?: string } })?.error?.detail || 'Could not update dose.');
+    } finally {
+      if (this.burstDoseId === doseId) this.burstDoseId = null;
     }
   }
 

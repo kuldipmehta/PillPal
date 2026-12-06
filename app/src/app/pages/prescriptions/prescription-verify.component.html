@@ -150,9 +150,18 @@
     <p class="pp-hint">{{ t('mealTimesHint') }}</p>
     <div *ngIf="formError" class="pp-alert pp-alert-error">{{ formError }}</div>
 
-    <button type="submit" class="pp-primary-btn" [disabled]="saving">
-      {{ saving ? t('saving') : t('saveStartReminders') }}
-    </button>
+    <div class="pp-confirm-icon-bar">
+      <button
+        type="submit"
+        class="pp-confirm-circle lg"
+        [class.bursting]="confirmBurstKey === 'manual'"
+        [disabled]="saving"
+        [title]="t('saveStartReminders')"
+        [attr.aria-label]="t('saveStartReminders')"
+      >
+        <ion-icon name="checkmark-outline"></ion-icon>
+      </button>
+    </div>
   </form>
 </section>
 
@@ -290,10 +299,18 @@
         </div>
       </div>
 
-      <button *ngIf="!isReadOnly && rx.status === 'draft' && rx.medications.length > 0" type="button" class="pp-primary-btn" (click)="confirmSchedule(rx.id)">
-        <ion-icon name="checkmark-outline"></ion-icon>
-        <span>{{ t('confirmActivate') }}</span>
-      </button>
+      <div *ngIf="!isReadOnly && rx.status === 'draft' && rx.medications.length > 0" class="pp-confirm-icon-bar">
+        <button
+          type="button"
+          class="pp-confirm-circle lg"
+          [class.bursting]="confirmBurstKey === rx.id"
+          (click)="confirmSchedule(rx.id)"
+          [title]="t('confirmActivate')"
+          [attr.aria-label]="t('confirmActivate')"
+        >
+          <ion-icon name="checkmark-outline"></ion-icon>
+        </button>
+      </div>
     </div>
   </div>
 </section>

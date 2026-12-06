@@ -269,14 +269,26 @@
             <span>{{ foodLabel(nd.food_timing) }}</span>
           </span>
         </div>
-        <div class="pp-action-pair">
-          <button type="button" class="pp-btn-solid-teal" (click)="act(nd.id, 'taken')">
+        <div class="pp-action-pair pp-confirm-icon-bar" style="margin-top:12px;">
+          <button
+            type="button"
+            class="pp-confirm-circle lg"
+            [class.bursting]="burstDoseId === nd.id"
+            (click)="act(nd.id, 'taken')"
+            [title]="t('taken')"
+            [attr.aria-label]="t('taken')"
+          >
             <ion-icon name="checkmark-outline"></ion-icon>
-            <span>{{ t('taken') }}</span>
           </button>
-          <button type="button" class="pp-btn-outline-teal" (click)="act(nd.id, 'snooze')">
+          <button
+            type="button"
+            class="pp-btn-outline-teal"
+            (click)="act(nd.id, 'snooze')"
+            [title]="t('snooze')"
+            [attr.aria-label]="t('snooze')"
+          >
             <ion-icon name="alarm-outline"></ion-icon>
-            <span>{{ t('snooze') }}</span>
+            <span>15m</span>
           </button>
         </div>
       </div>
@@ -315,7 +327,15 @@
             <span class="pp-pill-status" [ngClass]="'st-' + doseRowStatus(d).cls">
               {{ doseRowStatus(d).label }}
             </span>
-            <button *ngIf="!isReadOnly && isActionable(d)" type="button" class="pp-quick-check-btn" (click)="act(d.id, 'taken')" [title]="t('taken')" [attr.aria-label]="t('taken')">
+            <button
+              *ngIf="!isReadOnly && isActionable(d)"
+              type="button"
+              class="pp-confirm-circle sm"
+              [class.bursting]="burstDoseId === d.id"
+              (click)="act(d.id, 'taken')"
+              [title]="t('taken')"
+              [attr.aria-label]="t('taken')"
+            >
               <ion-icon name="checkmark-outline"></ion-icon>
             </button>
             <button type="button" class="pp-icon-mini-speak" (click)="speakDose(d)" [attr.aria-label]="t('speakSample')">

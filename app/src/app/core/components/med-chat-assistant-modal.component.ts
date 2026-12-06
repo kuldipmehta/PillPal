@@ -176,19 +176,26 @@ interface SpeechRecognitionInstance {
                 name="pendingVoiceTranscript"
               ></textarea>
             </label>
-            <div class="pp-voice-check-actions">
-              <button type="button" class="pp-secondary-btn" (click)="retryVoice()">
+            <div class="pp-confirm-icon-bar">
+              <button
+                type="button"
+                class="pp-circle-action-btn warn"
+                (click)="retryVoice()"
+                [title]="t('voiceSpeakAgain')"
+                [attr.aria-label]="t('voiceSpeakAgain')"
+              >
                 <ion-icon name="mic-outline"></ion-icon>
-                <span>{{ t('voiceSpeakAgain') }}</span>
               </button>
               <button
                 type="button"
-                class="pp-primary-btn"
+                class="pp-confirm-circle md"
+                [class.bursting]="voiceBursting"
                 [disabled]="parsing || !pendingVoiceTranscript.trim()"
                 (click)="confirmVoiceTranscript()"
+                [title]="t('voiceYesParseBtn')"
+                [attr.aria-label]="t('voiceYesParseBtn')"
               >
-                <ion-icon name="checkmark-circle-outline"></ion-icon>
-                <span>{{ parsing ? t('chatParsing') : t('voiceYesParseBtn') }}</span>
+                <ion-icon name="checkmark-outline"></ion-icon>
               </button>
             </div>
           </section>
@@ -342,19 +349,27 @@ interface SpeechRecognitionInstance {
             <div *ngIf="commitError" class="pp-alert pp-alert-error">{{ commitError }}</div>
             <div *ngIf="!canCommitStock" class="pp-alert pp-alert-warn">{{ t('chatViewerCannotSave') }}</div>
 
-            <div class="pp-voice-check-actions">
-              <button type="button" class="pp-secondary-btn" (click)="discardDrafts()">
+            <div class="pp-confirm-icon-bar">
+              <button
+                type="button"
+                class="pp-circle-action-btn danger"
+                (click)="discardDrafts()"
+                [title]="t('cancelBtn')"
+                [attr.aria-label]="t('cancelBtn')"
+              >
                 <ion-icon name="close-outline"></ion-icon>
-                <span>{{ t('cancelBtn') }}</span>
               </button>
               <button
                 type="button"
-                class="pp-primary-btn"
+                class="pp-confirm-circle lg"
+                [class.bursting]="stockBursting"
                 [disabled]="saving || !canCommitStock"
                 (click)="confirmAndFillStock()"
+                [title]="confirmButtonLabel"
+                [attr.aria-label]="confirmButtonLabel"
               >
-                <ion-icon name="checkmark-circle-outline"></ion-icon>
-                <span>{{ saving ? t('saving') : confirmButtonLabel }}</span>
+                <ion-icon name="checkmark-outline"></ion-icon>
+                <span *ngIf="totalDraftStock > 0" class="pp-confirm-qty-badge">+{{ totalDraftStock }}</span>
               </button>
             </div>
           </section>
@@ -447,6 +462,8 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
   listening = false;
   parsing = false;
   saving = false;
+  voiceBursting = false;
+  stockBursting = false;
   voiceNotice: string | null = null;
   commitError: string | null = null;
 
@@ -515,8 +532,12 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
     ];
   }
 
+  get totalDraftStock(): number {
+    return this.drafts.reduce((sum, d) => sum + Math.max(0, Number(d.quantity || 0)), 0);
+  }
+
   get confirmButtonLabel(): string {
-    const total = this.drafts.reduce((sum, d) => sum + Math.max(0, Number(d.quantity || 0)), 0);
+    const total = this.totalDraftStock;
     if (total > 0) {
       return `${this.t('chatConfirmFillBtn')} (+${total})`;
     }
@@ -687,6 +708,9 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
   async confirmVoiceTranscript(): Promise<void> {
     const text = (this.pendingVoiceTranscript || '').trim();
     if (!text) return;
+    this.voiceBursting = true;
+    await new Promise((r) => setTimeout(r, 300));
+    this.voiceBursting = false;
     this.pendingVoiceTranscript = null;
     if (this.attachedFile) {
       await this.uploadAndTranslatePhoto(text);
@@ -898,7 +922,9 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
     }
 
     this.saving = true;
+    this.stockBursting = true;
     try {
+      await new Promise((r) => setTimeout(r, 340));
       const refillDrafts = this.drafts.filter((d) => d.action_mode === 'refill' && d.matched_existing_med_id);
       const newDrafts = this.drafts.filter((d) => !(d.action_mode === 'refill' && d.matched_existing_med_id));
 
@@ -960,6 +986,7 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
       this.commitError = (err as { error?: { detail?: string } })?.error?.detail || 'Could not save medicine stock.';
     } finally {
       this.saving = false;
+      this.stockBursting = false;
     }
   }
 }

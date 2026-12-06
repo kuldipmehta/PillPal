@@ -54,6 +54,7 @@ export class PrescriptionVerifyComponent implements OnChanges {
   rxOcrText = '';
   loading = false;
   saving = false;
+  confirmBurstKey: string | null = null;
 
   /** 'manual' = Add medicine form, 'scan' = photo / PDF extraction */
   mode: 'manual' | 'scan' | null = null;
@@ -183,7 +184,9 @@ export class PrescriptionVerifyComponent implements OnChanges {
       return;
     }
     this.saving = true;
+    this.confirmBurstKey = 'manual';
     try {
+      await new Promise((r) => setTimeout(r, 320));
       await this.api.createManualPrescription(this.token, this.personId, {
         doctor_name: this.doctorName.trim() || null,
         medications: filled.map((d) => this.toInput(d)),
@@ -203,6 +206,7 @@ export class PrescriptionVerifyComponent implements OnChanges {
       this.formError = (err as { error?: { detail?: string } })?.error?.detail || 'Could not save medicines.';
     } finally {
       this.saving = false;
+      if (this.confirmBurstKey === 'manual') this.confirmBurstKey = null;
     }
   }
 
@@ -310,11 +314,15 @@ export class PrescriptionVerifyComponent implements OnChanges {
 
   async confirmSchedule(rxId: string): Promise<void> {
     try {
+      this.confirmBurstKey = rxId;
+      await new Promise((r) => setTimeout(r, 340));
       await this.api.confirmPrescription(this.token, rxId);
       await this.loadPrescriptions();
       this.statusChanged.emit(this.t('confirmedMsg'));
     } catch (err: unknown) {
       this.errorOccurred.emit((err as { error?: { detail?: string } })?.error?.detail || 'Confirmation failed.');
+    } finally {
+      if (this.confirmBurstKey === rxId) this.confirmBurstKey = null;
     }
   }
 

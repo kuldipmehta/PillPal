@@ -4863,3 +4863,152 @@ textarea.pp-input {
   border-radius: 8px;
   padding: 6px 8px;
 }
+
+/* ============================================================
+   ICON-ONLY PULSING CONFIRM CHECK CIRCLE + CONFIRMATION BURST
+   ============================================================ */
+@keyframes ppCheckPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.42), 0 6px 16px rgba(12, 98, 91, 0.22);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(22, 163, 74, 0), 0 8px 20px rgba(22, 163, 74, 0.3);
+    transform: scale(1.04);
+  }
+}
+
+@keyframes ppConfirmBurst {
+  0% {
+    transform: scale(0.92);
+  }
+  45% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes ppBurstHalo {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.85);
+  }
+}
+
+.pp-confirm-circle {
+  position: relative;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #16a34a 0%, #0d9488 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  animation: ppCheckPulse 2.1s ease-in-out infinite;
+  transition: opacity 0.16s ease, transform 0.15s ease;
+}
+
+.pp-confirm-circle:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.pp-confirm-circle:disabled {
+  opacity: 0.5;
+  animation: none;
+  cursor: not-allowed;
+}
+
+.pp-confirm-circle.sm {
+  width: 34px;
+  height: 34px;
+  font-size: 19px;
+}
+
+.pp-confirm-circle.md {
+  width: 46px;
+  height: 46px;
+  font-size: 24px;
+}
+
+.pp-confirm-circle.lg {
+  width: 56px;
+  height: 56px;
+  font-size: 29px;
+}
+
+.pp-confirm-circle.bursting {
+  animation: ppConfirmBurst 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.pp-confirm-circle.bursting::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 999px;
+  border: 3px solid #22c55e;
+  animation: ppBurstHalo 0.5s ease-out forwards;
+  pointer-events: none;
+}
+
+.pp-confirm-qty-badge {
+  position: absolute;
+  top: -6px;
+  right: -10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  border: 2px solid #ffffff;
+  line-height: 1.2;
+}
+
+.pp-confirm-icon-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.pp-circle-action-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  border: 1.5px solid var(--pp-border);
+  background: #ffffff;
+  color: var(--pp-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+  cursor: pointer;
+}
+
+.pp-circle-action-btn.danger {
+  border-color: #fecdd3;
+  background: #fff1f2;
+  color: #be123c;
+}
+
+.pp-circle-action-btn.warn {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #b45309;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-confirm-circle {
+    animation: none;
+  }
+}
