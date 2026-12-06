@@ -398,6 +398,10 @@
                 <ion-icon name="person-circle-outline"></ion-icon><span>{{ t('myProfileBtn') }}</span>
               </button>
 
+              <button type="button" class="pp-pill-btn emergency full" (click)="openEmergencyCard()">
+                <ion-icon name="heart-outline"></ion-icon><span>{{ t('emergencyCardBtn') }}</span>
+              </button>
+
               <div class="pp-field">
                 <span class="pp-label">{{ t('languageLabel') }}</span>
                 <app-select
@@ -481,6 +485,8 @@
               (errorOccurred)="errorMsg = $event"
               (openGuide)="activeGuide = 'today'"
               (openChat)="openMedChat()"
+              (openPrescriptions)="setTab('prescriptions')"
+              (openEmergency)="openEmergencyCard()"
             ></app-today-routine>
 
             <app-prescription-verify
@@ -501,6 +507,7 @@
               *ngIf="activePerson && activeTab === 'refills' && token"
               [token]="token"
               [personId]="activePerson.id"
+              [personName]="activePerson.display_name"
               [isReadOnly]="activePerson.your_role === 'viewer'"
               [lang]="lang"
               [refreshSeq]="refreshSeq"
@@ -661,6 +668,82 @@
     (closed)="showUserProfile = false"
     (profileUpdated)="onUserProfileUpdated($event)"
   ></app-user-profile-modal>
+
+  <!-- 1-TAP EMERGENCY MEDICAL CARD MODAL -->
+  <div *ngIf="showEmergencyCard" class="pp-guide-backdrop" (click)="showEmergencyCard = false">
+    <div class="pp-guide-dialog pp-profile-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="pp-guide-head">
+        <div class="pp-guide-head-left">
+          <span class="pp-guide-badge emergency"><ion-icon name="heart-outline"></ion-icon></span>
+          <div>
+            <h3>{{ t('emergencyCardTitle') }}</h3>
+            <p>{{ activePerson?.display_name || user?.full_name }} · {{ t('emergencyCardSub') }}</p>
+          </div>
+        </div>
+        <button type="button" class="pp-close-btn" (click)="showEmergencyCard = false" aria-label="Close">
+          <ion-icon name="close-outline"></ion-icon>
+        </button>
+      </div>
+
+      <div class="pp-emerg-grid" *ngIf="user as u">
+        <div class="pp-emerg-tile">
+          <small>{{ t('emergencyBloodLbl') }}</small>
+          <strong>{{ u.blood_group || '—' }}</strong>
+        </div>
+        <div class="pp-emerg-tile">
+          <small>{{ t('emergencyCityLbl') }}</small>
+          <strong>{{ u.city || '—' }}</strong>
+        </div>
+      </div>
+
+      <div class="pp-emerg-contact" *ngIf="user as u">
+        <div class="pp-emerg-contact-head">
+          <ion-icon name="call-outline"></ion-icon>
+          <span>{{ t('emergencyContactLbl') }}</span>
+        </div>
+
+        <ng-container *ngIf="u.emergency_contact_phone; else noEmergPhone">
+          <div class="pp-emerg-contact-row">
+            <div>
+              <strong>{{ u.emergency_contact_name || t('emergencyContactLbl') }}</strong>
+              <div class="pp-muted-sm">{{ u.emergency_contact_phone }}</div>
+            </div>
+            <a [href]="'tel:' + u.emergency_contact_phone" class="pp-btn-solid-teal" style="text-decoration:none;">
+              <ion-icon name="call-outline"></ion-icon>
+              <span>{{ t('emergencyCallNowBtn') }}</span>
+            </a>
+          </div>
+        </ng-container>
+        <ng-template #noEmergPhone>
+          <p class="pp-muted-sm" style="margin:6px 0 10px;">{{ t('emergencyNoContactMsg') }}</p>
+          <button type="button" class="pp-pill-btn guide" (click)="showEmergencyCard = false; openUserProfile()">
+            <ion-icon name="person-circle-outline"></ion-icon>
+            <span>{{ t('emergencyEditProfileBtn') }}</span>
+          </button>
+        </ng-template>
+      </div>
+
+      <div class="pp-emerg-meds">
+        <div class="pp-profile-subhead" style="margin-top:4px;">
+          <ion-icon name="medkit-outline"></ion-icon>
+          <span>{{ t('emergencyActiveMedsLbl') }}</span>
+        </div>
+        <div *ngIf="loadingEmergency" class="pp-muted-sm">{{ t('loading') }}</div>
+        <div *ngIf="!loadingEmergency && emergencyMeds.length === 0" class="pp-muted-sm">{{ t('emergencyNoMedsMsg') }}</div>
+        <div *ngIf="!loadingEmergency && emergencyMeds.length > 0" class="pp-emerg-med-list">
+          <div *ngFor="let m of emergencyMeds" class="pp-emerg-med-item">
+            <strong>{{ m.drug_name_as_written }} <span *ngIf="m.strength">{{ m.strength }}</span></strong>
+            <span>{{ m.frequency }}</span>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="pp-pill-btn wa full" style="margin-top:12px;" (click)="shareEmergencyWhatsApp()">
+        <ion-icon name="logo-whatsapp"></ion-icon>
+        <span>{{ t('shareEmergencyWaBtn') }}</span>
+      </button>
+    </div>
+  </div>
 
   <button
     *ngIf="token && activePerson && !showMedChat"

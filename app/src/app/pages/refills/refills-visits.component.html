@@ -4,6 +4,10 @@
     <div class="pp-page-head" style="margin-bottom:4px;">
       <h2>{{ t('refillTracker') }}</h2>
       <div class="pp-head-actions">
+        <button *ngIf="activeMedications.length > 0" type="button" class="pp-pill-btn wa" (click)="shareRefillListWhatsApp()">
+          <ion-icon name="logo-whatsapp"></ion-icon>
+          <span>{{ t('shareWaRefillBtn') }}</span>
+        </button>
         <button *ngIf="!isReadOnly" type="button" class="pp-pill-btn" (click)="openChat.emit()">
           <ion-icon name="mic-outline"></ion-icon>
           <span>{{ t('chatOpenBtn') }}</span>

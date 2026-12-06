@@ -1,6 +1,8 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
 import { IonIcon } from '@ionic/angular/standalone';
 import { PillPalSelectComponent, SelectOption } from '../../core/components/pillpal-select.component';
 import { LanguageCode, tr } from '../../core/i18n/translations';
@@ -15,6 +17,7 @@ import { AppointmentDto, MedicationDto, PillPalApiService } from '../../core/ser
 export class RefillsVisitsComponent implements OnChanges {
   @Input({ required: true }) token!: string;
   @Input({ required: true }) personId!: string;
+  @Input() personName = 'Family';
   @Input() isReadOnly = false;
   @Input() lang: LanguageCode = 'en';
   @Input() refreshSeq = 0;
@@ -98,6 +101,32 @@ export class RefillsVisitsComponent implements OnChanges {
     await this.api.addRefill(this.token, med.id, qty, 'Refilled in PillPal');
     await this.refresh();
     this.statusChanged.emit(`Added ${qty} units to ${med.drug_name_as_written}.`);
+  }
+
+  get activeMedications(): MedicationDto[] {
+    return this.medications.filter((m) => m.status === 'active');
+  }
+
+  async shareRefillListWhatsApp(): Promise<void> {
+    const active = this.activeMedications;
+    if (active.length === 0) return;
+    const lowStock = active.filter((m) => m.days_until_refill !== null && m.days_until_refill !== undefined && m.days_until_refill <= 5);
+    const list = lowStock.length > 0 ? lowStock : active;
+    const lines = [
+      `PillPal Refill List · ${this.personName}`,
+      ...list.map((m, idx) => {
+        const rem = m.quantity_remaining !== null && m.quantity_remaining !== undefined ? `${m.quantity_remaining} ${this.formLabel(m.form)} left` : '';
+        const days = m.days_until_refill !== null && m.days_until_refill !== undefined ? `${m.days_until_refill}d left` : '';
+        const meta = [rem, days].filter(Boolean).join(' · ');
+        return `${idx + 1}. ${m.drug_name_as_written} ${m.strength || ''}${meta ? ` (${meta})` : ''}`.trim();
+      }),
+    ];
+    const url = `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+    if (Capacitor.isNativePlatform()) {
+      await Browser.open({ url }).catch(() => window.open(url, '_blank'));
+    } else {
+      window.open(url, '_blank');
+    }
   }
 
   async addAppointment(): Promise<void> {

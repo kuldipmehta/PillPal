@@ -52,6 +52,9 @@
       <button type="button" class="pp-pill-btn guide" (click)="openGuide.emit()">
         <ion-icon name="play-circle-outline"></ion-icon><span>{{ t('watchGuideBtn') }}</span>
       </button>
+      <button type="button" class="pp-pill-btn emergency" (click)="openEmergency.emit()">
+        <ion-icon name="heart-outline"></ion-icon><span>{{ t('emergencyCardBtn') }}</span>
+      </button>
       <button *ngIf="!isReadOnly" type="button" class="pp-pill-btn" (click)="openChat.emit()">
         <ion-icon name="mic-outline"></ion-icon><span>{{ t('chatOpenBtn') }}</span>
       </button>
@@ -103,6 +106,12 @@
         <span *ngIf="isReadOnly" class="pp-view-only-pill">{{ t('viewOnlyPill') }}</span>
         <button type="button" class="pp-pill-btn guide" (click)="openGuide.emit()">
           <ion-icon name="play-circle-outline"></ion-icon><span>{{ t('watchGuideBtn') }}</span>
+        </button>
+        <button type="button" class="pp-pill-btn emergency" (click)="openEmergency.emit()">
+          <ion-icon name="heart-outline"></ion-icon><span>{{ t('emergencyCardBtn') }}</span>
+        </button>
+        <button type="button" class="pp-pill-btn wa" (click)="shareTodayWhatsApp()">
+          <ion-icon name="logo-whatsapp"></ion-icon><span>{{ t('shareWaTodayBtn') }}</span>
         </button>
         <button *ngIf="!isReadOnly" type="button" class="pp-pill-btn" [class.on]="showMealSettings" (click)="showMealSettings = !showMealSettings">
           <ion-icon name="restaurant-outline"></ion-icon><span>{{ t('mealTimesBtn') }}</span>
@@ -167,6 +176,9 @@
         <div class="pp-action-pair">
           <button type="button" class="pp-btn-solid-teal" (click)="callCarePatient()">{{ t('callPersonBtn', { name: firstName }) }}</button>
           <button type="button" class="pp-btn-outline-teal" (click)="sendCareReminder()">{{ t('sendReminderBtn') }}</button>
+          <button type="button" class="pp-pill-btn wa" (click)="shareTodayWhatsApp()">
+            <ion-icon name="logo-whatsapp"></ion-icon><span>{{ t('shareWaTodayBtn') }}</span>
+          </button>
         </div>
       </div>
     </ng-container>
@@ -201,10 +213,20 @@
                 <div class="pp-dash-kicker">{{ t('dailyProgressLbl') }}</div>
                 <div class="pp-dash-summary">{{ t('dosesTakenOf', { taken: takenTodayCount, total: totalTodayCount }) }}</div>
               </div>
-              <span *ngIf="nextDueTimeLabel" class="pp-dash-next-pill">
-                <ion-icon name="alarm-outline"></ion-icon>
-                <span>{{ t('nextAt', { time: nextDueTimeLabel }) }}</span>
-              </span>
+              <div class="pp-dash-badge-group">
+                <span *ngIf="streakDays > 0" class="pp-streak-pill">
+                  <ion-icon name="flame-outline"></ion-icon>
+                  <span>{{ t('streakDaysPill', { days: streakDays }) }}</span>
+                </span>
+                <span *ngIf="streakDays === 0 && totalTodayCount > 0 && takenTodayCount === totalTodayCount" class="pp-streak-pill ok">
+                  <ion-icon name="checkmark-circle-outline"></ion-icon>
+                  <span>{{ t('allOnTrackTodayPill') }}</span>
+                </span>
+                <span *ngIf="nextDueTimeLabel" class="pp-dash-next-pill">
+                  <ion-icon name="alarm-outline"></ion-icon>
+                  <span>{{ t('nextAt', { time: nextDueTimeLabel }) }}</span>
+                </span>
+              </div>
             </div>
 
             <div class="pp-dash-kpi-grid">
@@ -294,8 +316,55 @@
       </div>
     </ng-container>
 
-    <!-- EMPTY STATE -->
-    <div *ngIf="doses.length === 0" class="pp-card pp-empty">
+    <!-- FIRST-TIME 3-STEP ONBOARDING CHECKLIST -->
+    <div *ngIf="doses.length === 0 && !isReadOnly" class="pp-card pp-onboard-card">
+      <div class="pp-onboard-head">
+        <span class="pp-logo-badge teal"><ion-icon name="sparkles-outline"></ion-icon></span>
+        <div>
+          <h3>{{ t('onboardTitle') }}</h3>
+          <p>{{ t('onboardSub') }}</p>
+        </div>
+      </div>
+
+      <div class="pp-onboard-steps">
+        <div class="pp-onboard-step">
+          <span class="pp-onboard-num">1</span>
+          <div class="pp-onboard-copy">
+            <strong>{{ t('onboardStep1Title') }}</strong>
+            <span>{{ t('onboardStep1Desc', { b: formatShiftedMeal(breakfastTime, 0), l: formatShiftedMeal(lunchTime, 0), d: formatShiftedMeal(dinnerTime, 0) }) }}</span>
+          </div>
+          <button type="button" class="pp-pill-btn" (click)="showMealSettings = true">{{ t('onboardStep1Btn') }}</button>
+        </div>
+
+        <div class="pp-onboard-step">
+          <span class="pp-onboard-num">2</span>
+          <div class="pp-onboard-copy">
+            <strong>{{ t('onboardStep2Title') }}</strong>
+            <span>{{ t('onboardStep2Desc') }}</span>
+          </div>
+          <div class="pp-onboard-btns">
+            <button type="button" class="pp-pill-btn guide" (click)="openChat.emit()">
+              <ion-icon name="mic-outline"></ion-icon><span>{{ t('onboardStep2Btn') }}</span>
+            </button>
+            <button type="button" class="pp-pill-btn" (click)="openPrescriptions.emit()">{{ t('onboardStep2AltBtn') }}</button>
+          </div>
+        </div>
+
+        <div class="pp-onboard-step">
+          <span class="pp-onboard-num">3</span>
+          <div class="pp-onboard-copy">
+            <strong>{{ t('onboardStep3Title') }}</strong>
+            <span>{{ t('onboardStep3Desc') }}</span>
+          </div>
+          <button type="button" class="pp-pill-btn" (click)="ringTest()">
+            <ion-icon name="alarm-outline"></ion-icon><span>{{ t('onboardStep3Btn') }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- EMPTY STATE (Caregiver Read-Only) -->
+    <div *ngIf="doses.length === 0 && isReadOnly" class="pp-card pp-empty">
       <ion-icon name="medkit-outline"></ion-icon>
       <div>{{ t('noDosesMsg') }}</div>
     </div>

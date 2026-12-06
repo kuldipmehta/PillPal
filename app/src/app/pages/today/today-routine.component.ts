@@ -1,9 +1,18 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
 import { IonIcon } from '@ionic/angular/standalone';
 import { LANGUAGES, LanguageCode, SPEECH_LOCALES, tr } from '../../core/i18n/translations';
-import { DoseEventDto, NotificationDto, PersonDto, PillPalApiService, SafetyCheckResponse } from '../../core/services/pillpal-api.service';
+import {
+  AdherenceHistoryDto,
+  DoseEventDto,
+  NotificationDto,
+  PersonDto,
+  PillPalApiService,
+  SafetyCheckResponse,
+} from '../../core/services/pillpal-api.service';
 import { AlarmDiagnostics, OfflineAlarmService } from '../../core/services/offline-alarm.service';
 
 @Component({
@@ -26,9 +35,12 @@ export class TodayRoutineComponent implements OnChanges {
   @Output() errorOccurred = new EventEmitter<string>();
   @Output() openGuide = new EventEmitter<void>();
   @Output() openChat = new EventEmitter<void>();
+  @Output() openPrescriptions = new EventEmitter<void>();
+  @Output() openEmergency = new EventEmitter<void>();
 
   doses: DoseEventDto[] = [];
   notifications: NotificationDto[] = [];
+  history: AdherenceHistoryDto | null = null;
   safetyInput = '';
   safetyResult: SafetyCheckResponse | null = null;
   burstDoseId: string | null = null;
@@ -170,6 +182,48 @@ export class TodayRoutineComponent implements OnChanges {
   get progressPercent(): number {
     if (this.totalTodayCount === 0) return 0;
     return Math.round((this.takenTodayCount / this.totalTodayCount) * 100);
+  }
+
+  get streakDays(): number {
+    const events = this.history?.events;
+    if (!events || events.length === 0) return 0;
+
+    const nowMs = Date.now();
+    const byDay = new Map<string, { taken: number; missedOrPendingPast: number }>();
+    const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+    for (const ev of events) {
+      const dt = new Date(ev.planned_at);
+      const k = keyOf(dt);
+      const entry = byDay.get(k) || { taken: 0, missedOrPendingPast: 0 };
+      if (ev.status === 'taken') {
+        entry.taken += 1;
+      } else if (ev.status === 'missed' || ev.status === 'skipped' || (dt.getTime() < nowMs && (ev.status === 'pending' || ev.status === 'snoozed'))) {
+        entry.missedOrPendingPast += 1;
+      }
+      byDay.set(k, entry);
+    }
+
+    const cursor = new Date();
+    const todayRec = byDay.get(keyOf(cursor));
+    let streak = 0;
+    const todayComplete =
+      this.totalTodayCount > 0 && this.takenTodayCount === this.totalTodayCount && (!todayRec || todayRec.missedOrPendingPast === 0);
+    if (todayComplete) {
+      streak = 1;
+    }
+
+    for (let i = 1; i <= 30; i++) {
+      const d = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() - i);
+      const rec = byDay.get(keyOf(d));
+      if (!rec) break;
+      if (rec.taken > 0 && rec.missedOrPendingPast === 0) {
+        streak += 1;
+      } else {
+        break;
+      }
+    }
+    return streak;
   }
 
   get ringDashOffset(): number {
@@ -424,16 +478,42 @@ export class TodayRoutineComponent implements OnChanges {
 
   async refresh(): Promise<void> {
     try {
-      const [d, notifs, diag] = await Promise.all([
+      const [d, notifs, diag, hist] = await Promise.all([
         this.api.listDoses(this.token, this.personId),
         this.api.listNotifications(this.token),
         this.alarms.getDiagnostics(),
+        this.api.getHistory(this.token, this.personId).catch(() => null),
       ]);
       this.doses = d;
       this.notifications = notifs;
       this.alarmDiagnostics = diag;
+      this.history = hist;
     } catch (err: unknown) {
       this.errorOccurred.emit((err as { error?: { detail?: string } })?.error?.detail || 'Failed to load daily schedule.');
+    }
+  }
+
+  async shareTodayWhatsApp(): Promise<void> {
+    const lines = [
+      `PillPal · ${this.personName} (${this.todayFormatted})`,
+      `${this.t('dosesTakenOf', { taken: this.takenTodayCount, total: this.totalTodayCount })} (${this.progressPercent}%)`,
+    ];
+    if (this.streakDays > 0) {
+      lines.push(`🔥 ${this.t('streakDaysPill', { days: this.streakDays })}`);
+    }
+    if (this.missedTodayCount > 0) {
+      lines.push(`⚠️ ${this.t('missedCountLabel', { count: this.missedTodayCount })}`);
+    }
+    const next = this.nextDose;
+    if (next) {
+      const tm = new Date(next.snoozed_until || next.planned_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      lines.push(`⏰ ${this.t('nextDoseLabel')}: ${next.drug_name_as_written || ''} ${next.strength || ''} at ${tm}`.trim());
+    }
+    const url = `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+    if (Capacitor.isNativePlatform()) {
+      await Browser.open({ url }).catch(() => window.open(url, '_blank'));
+    } else {
+      window.open(url, '_blank');
     }
   }
 

@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, NgZone, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { App } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import {
   IonApp,
@@ -20,6 +21,7 @@ import { ApkUpdateAvailable, AppUpdateService, OtaUpdateReady } from './core/ser
 import {
   AuditLogDto,
   CareCircleMemberDto,
+  MedicationDto,
   PersonDto,
   PillPalApiService,
   UserDto,
@@ -89,6 +91,9 @@ export class AppComponent implements OnInit {
   showAddProfile = false;
   showSettings = false;
   showUserProfile = false;
+  showEmergencyCard = false;
+  emergencyMeds: MedicationDto[] = [];
+  loadingEmergency = false;
   showMedChat = false;
   medChatOcrContext: string | null = null;
   refreshSeq = 0;
@@ -361,6 +366,46 @@ export class AppComponent implements OnInit {
   openUserProfile(): void {
     this.showSettings = false;
     this.showUserProfile = true;
+  }
+
+  async openEmergencyCard(): Promise<void> {
+    this.showSettings = false;
+    this.showEmergencyCard = true;
+    if (!this.token || !this.activePersonId) return;
+    this.loadingEmergency = true;
+    try {
+      const meds = await this.api.listMedications(this.token, this.activePersonId);
+      this.emergencyMeds = meds.filter((m) => m.status === 'active');
+    } catch {
+      this.emergencyMeds = [];
+    } finally {
+      this.loadingEmergency = false;
+    }
+  }
+
+  async shareEmergencyWhatsApp(): Promise<void> {
+    const u = this.user;
+    const person = this.activePerson?.display_name || u?.full_name || 'Family';
+    const lines = [
+      `🚑 ${this.t('emergencyCardTitle')} · ${person}`,
+    ];
+    if (u?.blood_group) lines.push(`${this.t('emergencyBloodLbl')}: ${u.blood_group}`);
+    if (u?.city) lines.push(`${this.t('emergencyCityLbl')}: ${u.city}`);
+    if (u?.emergency_contact_name || u?.emergency_contact_phone) {
+      lines.push(`${this.t('emergencyContactLbl')}: ${[u.emergency_contact_name, u.emergency_contact_phone].filter(Boolean).join(' · ')}`);
+    }
+    if (this.emergencyMeds.length > 0) {
+      lines.push(`${this.t('emergencyActiveMedsLbl')}:`);
+      this.emergencyMeds.forEach((m, i) => {
+        lines.push(`${i + 1}. ${m.drug_name_as_written} ${m.strength || ''} (${m.frequency})`.trim());
+      });
+    }
+    const url = `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+    if (Capacitor.isNativePlatform()) {
+      await Browser.open({ url }).catch(() => window.open(url, '_blank'));
+    } else {
+      window.open(url, '_blank');
+    }
   }
 
   openMedChat(ocrContext: string | null = null): void {
@@ -771,6 +816,8 @@ export class AppComponent implements OnInit {
   signOut(): void {
     this.activeGuide = null;
     this.showUserProfile = false;
+    this.showEmergencyCard = false;
+    this.emergencyMeds = [];
     this.showMedChat = false;
     localStorage.removeItem('pillpal_token');
     this.token = null;

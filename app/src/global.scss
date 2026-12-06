@@ -498,6 +498,221 @@ ion-content {
   cursor: pointer;
 }
 
+/* Quick Wins: WhatsApp Share, Emergency Card, Streak Pill & 3-Step Onboarding */
+.pp-pill-btn.wa {
+  background: #ecfdf5;
+  border-color: #86efac;
+  color: #15803d;
+}
+
+.pp-pill-btn.wa ion-icon {
+  color: #16a34a;
+}
+
+.pp-pill-btn.emergency {
+  background: #fff1f2;
+  border-color: #fecdd3;
+  color: #be123c;
+}
+
+.pp-pill-btn.emergency ion-icon {
+  color: #e11d48;
+}
+
+.pp-dash-badge-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pp-streak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(254, 243, 199, 0.22);
+  border: 1px solid rgba(253, 224, 71, 0.48);
+  color: #fef08a;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.78em;
+  font-weight: 800;
+}
+
+.pp-streak-pill.ok {
+  background: rgba(167, 243, 208, 0.22);
+  border-color: rgba(110, 231, 183, 0.5);
+  color: #a7f3d0;
+}
+
+.pp-onboard-card {
+  border: 1.5px solid #99f6e4;
+  background: linear-gradient(180deg, #f0fdfa 0%, #ffffff 100%);
+}
+
+.pp-onboard-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.pp-onboard-head h3 {
+  margin: 0;
+  font-size: 1.05em;
+  color: var(--pp-text);
+}
+
+.pp-onboard-head p {
+  margin: 2px 0 0;
+  font-size: 0.84em;
+  color: var(--pp-muted);
+}
+
+.pp-onboard-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pp-onboard-step {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  background: #ffffff;
+  border: 1px solid var(--pp-border);
+  border-radius: 14px;
+  padding: 12px;
+}
+
+.pp-onboard-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: #0c625b;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.84em;
+  flex-shrink: 0;
+}
+
+.pp-onboard-copy {
+  flex: 1;
+  min-width: 170px;
+  display: flex;
+  flex-direction: column;
+}
+
+.pp-onboard-copy strong {
+  font-size: 0.92em;
+  color: var(--pp-text);
+}
+
+.pp-onboard-copy span {
+  font-size: 0.8em;
+  color: var(--pp-muted);
+}
+
+.pp-onboard-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pp-guide-badge.emergency {
+  background: #ffe4e6;
+  color: #e11d48;
+}
+
+.pp-emerg-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.pp-emerg-tile {
+  border: 1px solid var(--pp-border);
+  border-radius: 14px;
+  padding: 12px;
+  background: #f8fafc;
+}
+
+.pp-emerg-tile small {
+  display: block;
+  font-size: 0.72em;
+  font-weight: 700;
+  color: var(--pp-muted);
+  text-transform: uppercase;
+}
+
+.pp-emerg-tile strong {
+  font-size: 1.15em;
+  color: var(--pp-text);
+}
+
+.pp-emerg-contact {
+  border: 1px solid #fecdd3;
+  background: #fff1f2;
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.pp-emerg-contact-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82em;
+  font-weight: 800;
+  color: #be123c;
+  margin-bottom: 6px;
+}
+
+.pp-emerg-contact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pp-emerg-meds {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pp-emerg-med-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.pp-emerg-med-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--pp-border);
+  border-radius: 10px;
+  background: #ffffff;
+  font-size: 0.86em;
+}
+
+.pp-emerg-med-item span {
+  font-weight: 700;
+  color: #0c625b;
+  font-size: 0.9em;
+}
+
 .pp-desktop-layout {
   display: flex;
   min-height: calc(100vh - 34px);
