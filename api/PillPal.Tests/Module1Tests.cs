@@ -482,6 +482,21 @@ public sealed class Module1Tests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal("Chrome · Windows", logins[1].GetProperty("device").GetString());
     }
 
+    [Fact]
+    public async Task AppVersionEndpoint_ReturnsValidUpdateMetadataAndParsesBuild()
+    {
+        Assert.Equal(47, PillPal.Api.Endpoints.PillPalEndpoints.ParseBuildNumberFromReleaseBody("Latest automated builds from commit abc1234 · Build #47."));
+        Assert.Equal(1, PillPal.Api.Endpoints.PillPalEndpoints.ParseBuildNumberFromReleaseBody("No build tag"));
+
+        var client = _factory.CreateClient();
+        var resp = await client.GetAsync("/api/v1/app/version");
+        resp.EnsureSuccessStatusCode();
+        var json = await resp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(json.GetProperty("latest_android_version_code").GetInt32() >= 1);
+        Assert.False(string.IsNullOrWhiteSpace(json.GetProperty("android_apk_url").GetString()));
+        Assert.Contains("/ota/version.json", json.GetProperty("ota_version_url").GetString());
+    }
+
     private sealed class CapturingResetEmailSender : IPasswordResetEmailSender
     {
         public bool IsConfigured => true;

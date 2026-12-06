@@ -16,6 +16,7 @@ import { ModuleGuideModalComponent } from './core/components/module-guide-modal.
 import { UserProfileModalComponent } from './core/components/user-profile-modal.component';
 import { GuideModuleId } from './core/i18n/translations-guides';
 import { AppConfigService } from './core/services/app-config.service';
+import { ApkUpdateAvailable, AppUpdateService, OtaUpdateReady } from './core/services/app-update.service';
 import {
   AuditLogDto,
   CareCircleMemberDto,
@@ -117,6 +118,8 @@ export class AppComponent implements OnInit {
   errorMsg: string | null = null;
   statusMsg: string | null = null;
   webAlarm: ActiveWebAlarm | null = null;
+  otaReady: OtaUpdateReady | null = null;
+  apkUpdate: ApkUpdateAvailable | null = null;
 
   alarmDiagnostics: AlarmDiagnostics = {
     platform: 'web',
@@ -132,6 +135,7 @@ export class AppComponent implements OnInit {
     private readonly alarms: OfflineAlarmService,
     public readonly cfg: AppConfigService,
     public readonly oauth: OAuthService,
+    public readonly appUpdate: AppUpdateService,
     private readonly zone: NgZone,
   ) {}
 
@@ -147,6 +151,18 @@ export class AppComponent implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
+    this.appUpdate.otaReady$.subscribe((upd) => {
+      this.zone.run(() => {
+        this.otaReady = upd;
+      });
+    });
+    this.appUpdate.apkUpdate$.subscribe((apk) => {
+      this.zone.run(() => {
+        this.apkUpdate = apk;
+      });
+    });
+    void this.appUpdate.initialize();
+
     this.alarms.activeWebAlarm$.subscribe((al) => {
       this.zone.run(() => {
         this.webAlarm = al;

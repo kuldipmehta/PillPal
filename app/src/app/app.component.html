@@ -1,5 +1,30 @@
 <ion-app>
   <ion-content>
+    <!-- Non-Store Update Banners (OTA Web UI Bundle & Android APK) -->
+    <div *ngIf="otaReady || apkUpdate" class="pp-update-banner no-print">
+      <div class="pp-update-copy">
+        <ion-icon name="sparkles-outline"></ion-icon>
+        <span *ngIf="otaReady">{{ t('otaUpdateReadyMsg') }}</span>
+        <span *ngIf="!otaReady && apkUpdate">{{ t('apkUpdateAvailableMsg', { version: apkUpdate.versionName }) }}</span>
+      </div>
+      <div class="pp-update-actions">
+        <button *ngIf="otaReady" type="button" class="pp-mini-btn" (click)="appUpdate.applyOtaUpdateNow()">
+          {{ t('otaRestartApplyBtn') }}
+        </button>
+        <button *ngIf="!otaReady && apkUpdate" type="button" class="pp-mini-btn" (click)="appUpdate.openApkDownload()">
+          {{ t('apkDownloadBtn') }}
+        </button>
+        <button
+          type="button"
+          class="pp-update-close"
+          (click)="otaReady ? appUpdate.dismissOtaBanner() : appUpdate.dismissApkBanner()"
+          aria-label="Close"
+        >
+          <ion-icon name="close-outline"></ion-icon>
+        </button>
+      </div>
+    </div>
+
     <!-- ===================================================
          LOGIN & WELCOME (Matches Screenshot 6 Mobile + Desktop)
          =================================================== -->

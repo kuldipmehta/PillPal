@@ -28,6 +28,9 @@ jobs:
       - run: npm run build
       - run: npx cap sync android
       - name: Build Debug APK
+        env:
+          PILLPAL_VERSION_CODE: ${{ github.run_number }}
+          PILLPAL_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           cd android
           sed -i 's/\r$//' gradlew
@@ -100,7 +103,7 @@ jobs:
           mv release-assets/app-debug.apk release-assets/PillPal-android-debug.apk
           TAG="mobile-latest"
           TITLE="PillPal Mobile Builds (Android APK & iOS IPA)"
-          NOTES="Latest automated builds from commit ${GITHUB_SHA::7}.\n\n- **Android:** Download \`PillPal-android-debug.apk\` directly on your phone and install.\n- **iOS (iPhone):** The IPA is UNSIGNED, so tapping it on the iPhone shows "unsupported". Install it from a computer with Sideloadly or AltStore (they sign it with your Apple ID), or open \`app/ios/App/App.xcworkspace\` in Xcode on a Mac."
+          NOTES="Latest automated builds from commit ${GITHUB_SHA::7} · Build #${{ github.run_number }}.\n\n- **Android:** Download \`PillPal-android-debug.apk\` (v1.0.${{ github.run_number }}) directly on your phone and install.\n- **iOS (iPhone):** The IPA is UNSIGNED, so tapping it on the iPhone shows \"unsupported\". Install it from a computer with Sideloadly or AltStore (they sign it with your Apple ID), or open \`app/ios/App/App.xcworkspace\` in Xcode on a Mac."
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" \
               release-assets/PillPal-android-debug.apk \

@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -1866,6 +1867,70 @@ public static class PillPalEndpoints
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         }).RequireAuthorization();
+
+        api.MapGet("/app/version", async (IHttpClientFactory httpFactory, IOptions<PillPalOptions> opts, CancellationToken ct) =>
+        {
+            var frontendBase = ResolveSafeFrontendBaseUrl(null, opts.Value);
+            const string apkUrl = "https://github.com/kuldipmehta/PillPal/releases/download/mobile-latest/PillPal-android-debug.apk";
+            var otaUrl = $"{frontendBase}/ota/version.json";
+
+            var cached = CachedMobileReleaseVersion;
+            if (cached is not null && (DateTimeOffset.UtcNow - CachedMobileReleaseAt) < TimeSpan.FromMinutes(5))
+            {
+                return Results.Ok(new
+                {
+                    latest_android_version_code = cached.Value.Code,
+                    latest_android_version_name = cached.Value.Name,
+                    android_apk_url = apkUrl,
+                    ota_version_url = otaUrl,
+                });
+            }
+
+            var code = 1;
+            var name = "1.0.0";
+            try
+            {
+                using var client = httpFactory.CreateClient();
+                client.Timeout = TimeSpan.FromSeconds(5);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("PillPal-Api/1.0");
+                using var resp = await client.GetAsync("https://api.github.com/repos/kuldipmehta/PillPal/releases/tags/mobile-latest", ct);
+                if (resp.IsSuccessStatusCode)
+                {
+                    var doc = await resp.Content.ReadFromJsonAsync<JsonElement>(ct);
+                    var body = doc.TryGetProperty("body", out var bProp) ? bProp.GetString() : null;
+                    var parsed = ParseBuildNumberFromReleaseBody(body);
+                    if (parsed > 1)
+                    {
+                        code = parsed;
+                        name = $"1.0.{parsed}";
+                    }
+                    CachedMobileReleaseVersion = (code, name);
+                    CachedMobileReleaseAt = DateTimeOffset.UtcNow;
+                }
+            }
+            catch
+            {
+                // Return safe fallback when GitHub API is unreachable or offline
+            }
+
+            return Results.Ok(new
+            {
+                latest_android_version_code = code,
+                latest_android_version_name = name,
+                android_apk_url = apkUrl,
+                ota_version_url = otaUrl,
+            });
+        }).AllowAnonymous();
+    }
+
+    private static (int Code, string Name)? CachedMobileReleaseVersion;
+    private static DateTimeOffset CachedMobileReleaseAt = DateTimeOffset.MinValue;
+
+    public static int ParseBuildNumberFromReleaseBody(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body)) return 1;
+        var m = Regex.Match(body, @"Build\s*#(\d+)", RegexOptions.IgnoreCase);
+        return m.Success && int.TryParse(m.Groups[1].Value, out var code) && code > 0 ? code : 1;
     }
 
     private static string BuildRoutineAnswer(

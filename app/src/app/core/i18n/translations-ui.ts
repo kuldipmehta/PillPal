@@ -230,6 +230,10 @@ export const UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     loginDeviceLbl: 'Device',
     loginIpLbl: 'IP Address',
     noLoginHistoryMsg: 'No login history recorded yet.',
+    otaUpdateReadyMsg: 'New PillPal update downloaded and ready.',
+    otaRestartApplyBtn: 'Restart & Apply',
+    apkUpdateAvailableMsg: 'New PillPal Android app ({version}) is available.',
+    apkDownloadBtn: 'Update App',
   },
   hi: {
     appSubtitle: 'परिवार की दवा दिनचर्या',
@@ -474,6 +478,10 @@ export const UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     loginDeviceLbl: 'डिवाइस',
     loginIpLbl: 'IP पता',
     noLoginHistoryMsg: 'अभी तक कोई लॉगिन इतिहास दर्ज नहीं है।',
+    otaUpdateReadyMsg: 'PillPal का नया अपडेट डाउनलोड होकर तैयार है।',
+    otaRestartApplyBtn: 'रीस्टार्ट करें',
+    apkUpdateAvailableMsg: 'नया PillPal Android ऐप ({version}) उपलब्ध है।',
+    apkDownloadBtn: 'ऐप अपडेट करें',
   },
   gu: {
     appSubtitle: 'પરિવારની દવાની દિનચર્યા',
@@ -705,6 +713,10 @@ export const UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     loginDeviceLbl: 'ડિવાઇસ',
     loginIpLbl: 'IP સરનામું',
     noLoginHistoryMsg: 'હજુ સુધી કોઈ લૉગિન ઇતિહાસ નોંધાયો નથી.',
+    otaUpdateReadyMsg: 'PillPal નું નવું અપડેટ ડાઉનલોડ થઈ ગયું છે.',
+    otaRestartApplyBtn: 'રીસ્ટાર્ટ કરો',
+    apkUpdateAvailableMsg: 'નવું PillPal Android એપ ({version}) ઉપલબ્ધ છે.',
+    apkDownloadBtn: 'એપ અપડેટ કરો',
   },
   mr: {
     appSubtitle: 'कुटुंबाची औषध दिनचर्या',

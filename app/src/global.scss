@@ -447,6 +447,57 @@ ion-content {
   flex-shrink: 0;
 }
 
+.pp-update-banner {
+  background: linear-gradient(90deg, #064e3b 0%, #0f766e 100%);
+  color: #ecfdf5;
+  padding: calc(8px + env(safe-area-inset-top)) 14px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 0.8em;
+  font-weight: 700;
+  border-bottom: 1px solid rgba(94, 234, 212, 0.35);
+}
+
+.pp-update-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.pp-update-copy ion-icon {
+  color: #5eead4;
+  font-size: 16px;
+}
+
+.pp-update-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pp-update-banner .pp-mini-btn {
+  background: #5eead4;
+  color: #052e2b;
+  border-color: transparent;
+  font-weight: 800;
+}
+
+.pp-update-close {
+  border: 0;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
 .pp-desktop-layout {
   display: flex;
   min-height: calc(100vh - 34px);
