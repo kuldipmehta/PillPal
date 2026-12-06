@@ -265,25 +265,6 @@
         <span>{{ t('safetyBanner') }}</span>
       </div>
 
-      <button
-        *ngIf="topLastLoginInfo as li"
-        type="button"
-        class="pp-top-last-login no-print"
-        (click)="openLoginHistory()"
-      >
-        <span class="pp-tll-main">
-          <ion-icon name="time-outline"></ion-icon>
-          <strong>{{ li.isPrevious ? t('prevLoginTopLbl') : t('lastLoginTopLbl') }}:</strong>
-          <span>{{ li.at | date:'medium' }}</span>
-        </span>
-        <span class="pp-tll-chips">
-          <span class="pp-tll-chip">{{ li.provider }}</span>
-          <span class="pp-tll-chip">{{ li.device }}</span>
-          <span *ngIf="li.ip" class="pp-tll-chip">IP {{ li.ip }}</span>
-          <span class="pp-tll-more">{{ t('allLoginInfoBtn') }} &rsaquo;</span>
-        </span>
-      </button>
-
       <div class="pp-desktop-layout">
         <!-- Desktop Sidebar (Matches Screenshot 4) -->
         <aside *ngIf="activePerson" class="pp-sidebar no-print">
@@ -390,10 +371,6 @@
 
               <button type="button" class="pp-pill-btn guide full" (click)="openUserProfile()">
                 <ion-icon name="person-circle-outline"></ion-icon><span>{{ t('myProfileBtn') }}</span>
-              </button>
-
-              <button type="button" class="pp-pill-btn full" (click)="openLoginHistory()">
-                <ion-icon name="time-outline"></ion-icon><span>{{ t('allLoginInfoBtn') }}</span>
               </button>
 
               <div class="pp-field">
@@ -659,73 +636,6 @@
     (closed)="showUserProfile = false"
     (profileUpdated)="onUserProfileUpdated($event)"
   ></app-user-profile-modal>
-
-  <!-- ALL LAST LOGIN INFO & HISTORY MODAL -->
-  <div *ngIf="showLoginHistory" class="pp-guide-backdrop" (click)="showLoginHistory = false">
-    <div class="pp-guide-dialog pp-profile-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-      <div class="pp-guide-head">
-        <div class="pp-guide-head-left">
-          <span class="pp-guide-badge"><ion-icon name="time-outline"></ion-icon></span>
-          <div>
-            <h3>{{ t('loginHistoryTitle') }}</h3>
-            <p>{{ t('loginHistorySub') }}</p>
-          </div>
-        </div>
-        <button type="button" class="pp-close-btn" (click)="showLoginHistory = false" aria-label="Close">
-          <ion-icon name="close-outline"></ion-icon>
-        </button>
-      </div>
-
-      <div class="pp-login-info-cards" *ngIf="user as u">
-        <div class="pp-login-info-card current" *ngIf="u.last_login_at">
-          <div class="pp-li-head">
-            <span class="pp-li-tag current">{{ t('currentSessionLbl') }}</span>
-            <strong>{{ u.last_login_at | date:'medium' }}</strong>
-          </div>
-          <div class="pp-li-grid">
-            <div><small>{{ t('loginMethodLbl') }}</small><span>{{ loginProviderLabel(u.last_login_provider || u.auth_provider) }}</span></div>
-            <div><small>{{ t('loginDeviceLbl') }}</small><span>{{ u.last_login_device || 'PillPal App' }}</span></div>
-            <div><small>{{ t('loginIpLbl') }}</small><span>{{ u.last_login_ip || '—' }}</span></div>
-          </div>
-        </div>
-
-        <div class="pp-login-info-card" *ngIf="u.previous_login_at">
-          <div class="pp-li-head">
-            <span class="pp-li-tag prev">{{ t('previousSessionLbl') }}</span>
-            <strong>{{ u.previous_login_at | date:'medium' }}</strong>
-          </div>
-          <div class="pp-li-grid">
-            <div><small>{{ t('loginMethodLbl') }}</small><span>{{ loginProviderLabel(u.previous_login_provider || u.auth_provider) }}</span></div>
-            <div><small>{{ t('loginDeviceLbl') }}</small><span>{{ u.previous_login_device || 'PillPal App' }}</span></div>
-            <div><small>{{ t('loginIpLbl') }}</small><span>{{ u.previous_login_ip || '—' }}</span></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="pp-login-hist-section">
-        <div class="pp-profile-subhead" style="margin-top:4px;">
-          <ion-icon name="shield-checkmark-outline"></ion-icon>
-          <span>{{ t('recentLoginsLbl') }}</span>
-        </div>
-
-        <div *ngIf="loadingLoginHistory" class="pp-muted-sm">{{ t('loading') }}</div>
-        <div *ngIf="!loadingLoginHistory && loginHistory.length === 0" class="pp-muted-sm">{{ t('noLoginHistoryMsg') }}</div>
-
-        <div class="pp-login-hist-list" *ngIf="!loadingLoginHistory && loginHistory.length > 0">
-          <div *ngFor="let item of loginHistory" class="pp-login-hist-row">
-            <div class="pp-login-hist-top">
-              <strong>{{ loginProviderLabel(item.provider) }} · {{ loginActionLabel(item.action) }}</strong>
-              <span>{{ item.logged_in_at | date:'medium' }}</span>
-            </div>
-            <div class="pp-login-hist-meta">
-              <span>{{ t('loginDeviceLbl') }}: {{ item.device || 'PillPal App' }}</span>
-              <span *ngIf="item.ip_address">· {{ t('loginIpLbl') }}: {{ item.ip_address }}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <button
     *ngIf="token && activePerson && !showMedChat"

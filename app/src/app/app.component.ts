@@ -19,7 +19,6 @@ import { AppConfigService } from './core/services/app-config.service';
 import {
   AuditLogDto,
   CareCircleMemberDto,
-  LoginHistoryItemDto,
   PersonDto,
   PillPalApiService,
   UserDto,
@@ -89,9 +88,6 @@ export class AppComponent implements OnInit {
   showAddProfile = false;
   showSettings = false;
   showUserProfile = false;
-  showLoginHistory = false;
-  loginHistory: LoginHistoryItemDto[] = [];
-  loadingLoginHistory = false;
   showMedChat = false;
   medChatOcrContext: string | null = null;
   refreshSeq = 0;
@@ -344,72 +340,6 @@ export class AppComponent implements OnInit {
   onUserProfileUpdated(updated: UserDto): void {
     this.user = updated;
     this.statusMsg = this.t('profileSavedMsg');
-  }
-
-  get topLastLoginInfo(): { at: string; provider: string; device: string; ip: string | null; isPrevious: boolean } | null {
-    const u = this.user;
-    if (!u) return null;
-    if (u.previous_login_at) {
-      return {
-        at: u.previous_login_at,
-        provider: this.loginProviderLabel(u.previous_login_provider || u.auth_provider),
-        device: u.previous_login_device || 'PillPal App',
-        ip: u.previous_login_ip || null,
-        isPrevious: true,
-      };
-    }
-    if (u.last_login_at) {
-      return {
-        at: u.last_login_at,
-        provider: this.loginProviderLabel(u.last_login_provider || u.auth_provider),
-        device: u.last_login_device || 'PillPal App',
-        ip: u.last_login_ip || null,
-        isPrevious: false,
-      };
-    }
-    return null;
-  }
-
-  loginProviderLabel(provider?: string | null): string {
-    switch ((provider || '').toLowerCase()) {
-      case 'google':
-        return 'Google';
-      case 'microsoft':
-        return 'Microsoft 365';
-      case 'apple':
-        return 'Apple';
-      default:
-        return 'Email';
-    }
-  }
-
-  loginActionLabel(action?: string | null): string {
-    switch ((action || '').toLowerCase()) {
-      case 'login_sso':
-        return 'SSO Sign-In';
-      case 'register_sso':
-        return 'SSO Sign-Up';
-      case 'verify_email':
-        return 'Email Verified';
-      case 'register_email':
-        return 'Account Created';
-      default:
-        return 'Email Sign-In';
-    }
-  }
-
-  async openLoginHistory(): Promise<void> {
-    this.showSettings = false;
-    this.showLoginHistory = true;
-    if (!this.token) return;
-    this.loadingLoginHistory = true;
-    try {
-      this.loginHistory = await this.api.getLoginHistory(this.token);
-    } catch {
-      this.loginHistory = [];
-    } finally {
-      this.loadingLoginHistory = false;
-    }
   }
 
   openUserProfile(): void {
@@ -825,8 +755,6 @@ export class AppComponent implements OnInit {
   signOut(): void {
     this.activeGuide = null;
     this.showUserProfile = false;
-    this.showLoginHistory = false;
-    this.loginHistory = [];
     this.showMedChat = false;
     localStorage.removeItem('pillpal_token');
     this.token = null;
