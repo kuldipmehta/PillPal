@@ -190,13 +190,13 @@
       .hero {
         background: linear-gradient(135deg, #052e2b 0%, #0c625b 55%, #0f766e 100%);
         color: #ffffff;
-        padding: 56px 0 64px;
+        padding: 44px 0 54px;
       }
 
       .hero-grid {
         display: grid;
-        grid-template-columns: 1.25fr 0.95fr;
-        gap: 32px;
+        grid-template-columns: 1.05fr 1.05fr;
+        gap: 28px;
         align-items: center;
       }
 
@@ -216,15 +216,15 @@
 
       .hero h1 {
         margin: 0 0 14px;
-        font-size: clamp(1.9rem, 3.6vw, 2.85rem);
+        font-size: clamp(1.85rem, 3.4vw, 2.7rem);
         line-height: 1.18;
       }
 
       .hero-sub {
-        margin: 0 0 24px;
-        font-size: 1.06rem;
+        margin: 0 0 22px;
+        font-size: 1.02rem;
         color: #d6f5f0;
-        max-width: 600px;
+        max-width: 580px;
       }
 
       .hero-cta-row {
@@ -235,28 +235,373 @@
 
       .hero-stats {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 14px;
+        margin-top: 28px;
       }
 
       .stat-card {
         background: rgba(255, 255, 255, 0.1);
         border: 1px solid rgba(255, 255, 255, 0.2);
         border-radius: 18px;
-        padding: 18px;
+        padding: 16px;
         backdrop-filter: blur(8px);
       }
 
       .stat-val {
-        font-size: 1.45rem;
+        font-size: 1.3rem;
         font-weight: 800;
         color: var(--mint);
         margin-bottom: 4px;
       }
 
       .stat-lbl {
-        font-size: 0.88rem;
+        font-size: 0.84rem;
         color: #e2f8f5;
+      }
+
+      /* Animated Cartoon Hero Slider */
+      .cs-card {
+        background: rgba(4, 34, 32, 0.56);
+        border: 1px solid rgba(94, 234, 212, 0.34);
+        border-radius: 22px;
+        padding: 15px;
+        backdrop-filter: blur(10px);
+        box-shadow: 0 14px 34px rgba(2, 24, 22, 0.34);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .cs-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .cs-kicker {
+        font-size: 0.78rem;
+        font-weight: 800;
+        color: #99f6e4;
+        letter-spacing: 0.02em;
+      }
+
+      .cs-lang {
+        display: inline-flex;
+        background: rgba(255, 255, 255, 0.14);
+        border-radius: 999px;
+        padding: 2px;
+        gap: 2px;
+      }
+
+      .cs-lang button {
+        border: 0;
+        background: transparent;
+        color: #e2e8f0;
+        font-size: 0.74rem;
+        font-weight: 800;
+        padding: 4px 9px;
+        border-radius: 999px;
+        cursor: pointer;
+      }
+
+      .cs-lang button.active {
+        background: #ffffff;
+        color: var(--teal);
+      }
+
+      .cs-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+      }
+
+      .cs-tab {
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.08);
+        color: #cbd5e1;
+        border-radius: 10px;
+        padding: 6px 6px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .cs-tab.active {
+        background: rgba(94, 234, 212, 0.24);
+        border-color: var(--mint);
+        color: #ffffff;
+      }
+
+      .cs-stage {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .cs-nav {
+        width: 30px;
+        height: 30px;
+        border-radius: 999px;
+        border: 0;
+        background: rgba(255, 255, 255, 0.16);
+        color: #ffffff;
+        font-size: 1rem;
+        font-weight: 800;
+        cursor: pointer;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .cs-viewport {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .cs-act-bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .cs-act-btn {
+        flex: 1;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.08);
+        color: #cbd5e1;
+        border-radius: 999px;
+        padding: 5px 8px;
+        font-size: 0.74rem;
+        font-weight: 800;
+        cursor: pointer;
+      }
+
+      .cs-act-btn.problem.active {
+        background: #dc2626;
+        border-color: #dc2626;
+        color: #ffffff;
+      }
+
+      .cs-act-btn.solved.active {
+        background: #16a34a;
+        border-color: #16a34a;
+        color: #ffffff;
+      }
+
+      .cs-scene {
+        border-radius: 15px;
+        overflow: hidden;
+        cursor: pointer;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+      }
+
+      .cs-scene svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+
+      .cs-copy h3 {
+        margin: 4px 0 2px;
+        font-size: 0.98rem;
+        line-height: 1.3;
+        color: #ffffff;
+      }
+
+      .cs-copy p {
+        margin: 0;
+        font-size: 0.8rem;
+        color: #d6f5f0;
+      }
+
+      .cs-badge-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .cs-badge {
+        font-size: 0.68rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        padding: 2px 8px;
+        border-radius: 999px;
+      }
+
+      .cs-badge.problem {
+        background: #fee2e2;
+        color: #b91c1c;
+      }
+
+      .cs-badge.solved {
+        background: #dcfce7;
+        color: #15803d;
+      }
+
+      .cs-bubble {
+        font-size: 0.75rem;
+        font-weight: 700;
+        font-style: italic;
+        padding: 2px 8px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.13);
+        color: #fef08a;
+      }
+
+      .cs-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .cs-play {
+        border: 0;
+        border-radius: 999px;
+        padding: 7px 14px;
+        font-size: 0.78rem;
+        font-weight: 800;
+        cursor: pointer;
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        color: #ffffff;
+      }
+
+      .cs-voice,
+      .cs-replay {
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: rgba(255, 255, 255, 0.12);
+        color: #e2e8f0;
+        border-radius: 999px;
+        padding: 6px 11px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .cs-voice.on {
+        background: rgba(94, 234, 212, 0.24);
+        border-color: var(--mint);
+        color: #ffffff;
+      }
+
+      .cs-dots {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+
+      .cs-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        border: 0;
+        padding: 0;
+        background: #ffffff;
+        opacity: 0.42;
+        cursor: pointer;
+        transition: width 0.2s ease, opacity 0.2s ease;
+      }
+
+      .cs-dot.active {
+        width: 22px;
+        opacity: 1;
+      }
+
+      .cs-hint {
+        font-size: 0.72rem;
+        color: #99f6e4;
+        text-align: center;
+        opacity: 0.9;
+      }
+
+      .anim-head-shake {
+        transform-origin: 96px 86px;
+        animation: ppHeadShake 2.6s ease-in-out infinite;
+      }
+      .anim-nod-happy {
+        transform-origin: 96px 105px;
+        animation: ppNodHappy 2.2s ease-in-out infinite;
+      }
+      .anim-float-slow {
+        animation: ppFloatSlow 3.2s ease-in-out infinite;
+      }
+      .anim-bob-q {
+        animation: ppBobQ 1.8s ease-in-out infinite;
+      }
+      .anim-bob-q2 {
+        animation: ppBobQ 2.2s ease-in-out 0.4s infinite;
+      }
+      .anim-pulse-scale {
+        transform-origin: center;
+        transform-box: fill-box;
+        animation: ppPulseScale 1.7s ease-in-out infinite;
+      }
+      .anim-ring-vibrate {
+        transform-origin: 258px 85px;
+        animation: ppVibrate 0.75s ease-in-out infinite;
+      }
+      .anim-wave-ring {
+        transform-origin: 258px 85px;
+        animation: ppWaveExpand 1.9s ease-out infinite;
+      }
+      .anim-wave-ring2 {
+        transform-origin: 258px 85px;
+        animation: ppWaveExpand 1.9s ease-out 0.65s infinite;
+      }
+      .anim-sparkle {
+        animation: ppTwinkle 1.6s ease-in-out infinite;
+      }
+      .anim-sparkle2 {
+        animation: ppTwinkle 1.6s ease-in-out 0.8s infinite;
+      }
+      @keyframes ppHeadShake {
+        0%, 100% { transform: rotate(0deg); }
+        25% { transform: rotate(-3deg); }
+        75% { transform: rotate(3deg); }
+      }
+      @keyframes ppNodHappy {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-4px); }
+      }
+      @keyframes ppFloatSlow {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-5px); }
+      }
+      @keyframes ppBobQ {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-6px); }
+      }
+      @keyframes ppPulseScale {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.06); }
+      }
+      @keyframes ppVibrate {
+        0%, 100% { transform: rotate(0deg); }
+        20% { transform: rotate(-2.5deg) translateX(-1px); }
+        40% { transform: rotate(2.5deg) translateX(1px); }
+        60% { transform: rotate(-2deg); }
+        80% { transform: rotate(2deg); }
+      }
+      @keyframes ppWaveExpand {
+        0% { transform: scale(0.78); opacity: 0.7; }
+        100% { transform: scale(1.18); opacity: 0; }
+      }
+      @keyframes ppTwinkle {
+        0%, 100% { opacity: 0.3; }
+        50% { opacity: 1; }
       }
 
       /* Sections */
@@ -412,8 +757,17 @@
         .grid-2 {
           grid-template-columns: 1fr;
         }
+        .hero-stats {
+          grid-template-columns: 1fr 1fr;
+        }
         .nav-links {
           display: none;
+        }
+      }
+
+      @media (max-width: 560px) {
+        .hero-stats {
+          grid-template-columns: 1fr;
         }
       }
     </style>
@@ -449,25 +803,75 @@
     <main id="top">
       <!-- HERO -->
       <section class="hero">
-        <div class="container hero-grid">
-          <div>
-            <div class="hero-kicker" data-i18n="heroKicker">Family Medicine Routine · Public Preview</div>
-            <h1 data-i18n="heroTitle">Care for your family's daily medicines — safely &amp; effortlessly</h1>
-            <p class="hero-sub" data-i18n="heroSub">
-              PillPal turns confusing prescriptions and handwritten notes into clear reminders in your mother tongue—with full-volume lock-screen alarms, prescription photo translation, stock refill tracking, and consent-gated family alerts.
-            </p>
-            <div class="hero-cta-row">
-              <a href="https://web-production-5430aa28.up.railway.app/" class="btn btn-mint" data-i18n="ctaWeb">
-                Launch Web App
-              </a>
-              <a
-                href="https://github.com/kuldipmehta/PillPal/releases/download/mobile-latest/PillPal-android-debug.apk"
-                class="btn btn-outline"
-                data-i18n="ctaApk"
-              >
-                Download Android APK
-              </a>
-              <a href="#install-guide" class="btn btn-outline" data-i18n="ctaIos">iPhone / iPad Guide</a>
+        <div class="container">
+          <div class="hero-grid">
+            <div>
+              <div class="hero-kicker" data-i18n="heroKicker">Family Medicine Routine · Public Preview</div>
+              <h1 data-i18n="heroTitle">Care for your family's daily medicines — safely &amp; effortlessly</h1>
+              <p class="hero-sub" data-i18n="heroSub">
+                PillPal turns confusing prescriptions and handwritten notes into clear reminders in your mother tongue—with full-volume lock-screen alarms, prescription photo translation, stock refill tracking, and consent-gated family alerts.
+              </p>
+              <div class="hero-cta-row">
+                <a href="https://web-production-5430aa28.up.railway.app/" class="btn btn-mint" data-i18n="ctaWeb">
+                  Launch Web App
+                </a>
+                <a
+                  href="https://github.com/kuldipmehta/PillPal/releases/download/mobile-latest/PillPal-android-debug.apk"
+                  class="btn btn-outline"
+                  data-i18n="ctaApk"
+                >
+                  Download Android APK
+                </a>
+                <a href="#install-guide" class="btn btn-outline" data-i18n="ctaIos">iPhone / iPad Guide</a>
+              </div>
+            </div>
+
+            <!-- ANIMATED EN / GU / HI CARTOON HERO SLIDER -->
+            <div class="cs-card" id="cartoonHero" aria-label="PillPal Cartoon Story Explainer">
+              <div class="cs-top">
+                <div class="cs-kicker" id="csKicker">✨ Why PillPal · Cartoon Story</div>
+                <div class="cs-lang" role="group" aria-label="Cartoon Voice Language">
+                  <button type="button" class="active" data-clang="en">EN</button>
+                  <button type="button" data-clang="gu">ગુજ</button>
+                  <button type="button" data-clang="hi">हिन्दी</button>
+                </div>
+              </div>
+
+              <div class="cs-tabs" id="csTabs" role="tablist"></div>
+
+              <div class="cs-stage">
+                <button type="button" class="cs-nav" id="csPrev" aria-label="Previous story">&#8249;</button>
+
+                <div class="cs-viewport">
+                  <div class="cs-act-bar">
+                    <button type="button" class="cs-act-btn problem active" id="csActProblem">⚠️ Without PillPal</button>
+                    <span aria-hidden="true" style="font-weight:800;opacity:0.7;">&rarr;</span>
+                    <button type="button" class="cs-act-btn solved" id="csActSolved">✅ Solved with PillPal</button>
+                  </div>
+
+                  <div class="cs-scene" id="csScene" title="Click to Watch &amp; Listen"></div>
+
+                  <div class="cs-copy">
+                    <div class="cs-badge-row">
+                      <span class="cs-badge problem" id="csBadge">Problem Without PillPal</span>
+                      <span class="cs-bubble" id="csBubble"></span>
+                    </div>
+                    <h3 id="csHeadline"></h3>
+                    <p id="csCaption"></p>
+                  </div>
+                </div>
+
+                <button type="button" class="cs-nav" id="csNext" aria-label="Next story">&#8250;</button>
+              </div>
+
+              <div class="cs-controls">
+                <button type="button" class="cs-play" id="csPlayBtn">&#9654; Watch &amp; Listen</button>
+                <button type="button" class="cs-voice on" id="csMuteBtn">🔊 Voice On</button>
+                <div class="cs-dots" id="csDots"></div>
+                <button type="button" class="cs-replay" id="csReplayBtn" title="Replay">&#8635;</button>
+              </div>
+
+              <div class="cs-hint" id="csHint">Tap Watch &amp; Listen to hear cartoon narration in EN / ગુજ / हिन्दी</div>
             </div>
           </div>
 
@@ -852,20 +1256,523 @@
         defaults[el.getAttribute('data-i18n')] = el.textContent.trim();
       });
 
+      let currentPageLang = 'en';
+
       function setLang(code) {
-        document.documentElement.lang = code;
+        currentPageLang = code || 'en';
+        document.documentElement.lang = currentPageLang;
         document.querySelectorAll('.lang-pill button').forEach((btn) => {
-          btn.classList.toggle('active', btn.getAttribute('data-lang') === code);
+          btn.classList.toggle('active', btn.getAttribute('data-lang') === currentPageLang);
         });
         document.querySelectorAll('[data-i18n]').forEach((el) => {
           const key = el.getAttribute('data-i18n');
-          el.textContent = (I18N[code] && I18N[code][key]) || defaults[key] || el.textContent;
+          el.textContent = (I18N[currentPageLang] && I18N[currentPageLang][key]) || defaults[key] || el.textContent;
         });
+        if (typeof setCartoonLang === 'function') {
+          setCartoonLang(currentPageLang, false);
+        }
       }
 
       document.querySelectorAll('.lang-pill button').forEach((btn) => {
         btn.addEventListener('click', () => setLang(btn.getAttribute('data-lang') || 'en'));
       });
+
+      /* ========= ANIMATED EN / GU / HI CARTOON HERO SLIDER ========= */
+      const CARTOON_UI = {
+        en: {
+          kicker: '✨ Why PillPal · Cartoon Story',
+          withoutPill: '⚠️ Without PillPal',
+          withPill: '✅ Solved with PillPal',
+          watchListen: '▶ Watch & Listen',
+          pause: '⏸ Pause',
+          voiceOn: '🔊 Voice On',
+          voiceOff: '🔇 Muted',
+          hint: 'Tap Watch & Listen to hear cartoon narration in EN / ગુજ / हिन्दी',
+          stories: [
+            {
+              id: 'rx',
+              tab: '1. Prescription',
+              problem: {
+                badge: 'Problem Without PillPal',
+                headline: 'Messy "1-0-1 A/F" notes cause wrong doses',
+                bubble: '"BD? Before food or after food? Which pill at night?"',
+                spoken:
+                  'Without PillPal, elders struggle to read messy prescriptions like one-zero-one or B D. One small guess can cause a double dose or skipped medicine.',
+                caption: 'Unclear handwriting & English codes risk wrong timing or double dosing.',
+              },
+              solved: {
+                badge: 'Resolved With PillPal',
+                headline: 'Snap Photo or Speak — Confirm in Your Language',
+                bubble: '"1 tablet after breakfast & dinner. Tap Check to save!"',
+                spoken:
+                  'With PillPal, just snap the prescription photo or speak in English, Gujarati, or Hindi. Check the clear card once, tap confirm, and your safe schedule is ready.',
+                caption: 'AI Chat translates prescriptions cleanly and waits for your Check confirmation.',
+              },
+            },
+            {
+              id: 'alarm',
+              tab: '2. Night Alarm',
+              problem: {
+                badge: 'Problem Without PillPal',
+                headline: 'Tiny notifications vanish while phone is on silent',
+                bubble: '"Zzz... Oh no! My night BP pill was due 2 hours ago!"',
+                spoken:
+                  'Without PillPal, phones on silent mode drop small notifications. Parents fall asleep and miss crucial night blood pressure or sugar tablets.',
+                caption: 'Silent mode hides normal alerts — vital night doses get missed.',
+              },
+              solved: {
+                badge: 'Resolved With PillPal',
+                headline: 'Full-Volume Lock-Screen Alarm + Strong Vibration',
+                bubble: '"Time for Metformin! Tap Taken or Snooze."',
+                spoken:
+                  'With PillPal, a full-screen lock-screen alarm rings at full volume with vibration—even on silent—speaking the medicine name until you tap Taken or Snooze.',
+                caption: 'Bypassed silent mode wakes you cleanly with big Taken & Snooze buttons.',
+              },
+            },
+            {
+              id: 'stock',
+              tab: '3. Refill Stock',
+              problem: {
+                badge: 'Problem Without PillPal',
+                headline: 'Last tablet gone when the pharmacy is already closed',
+                bubble: '"Zero tablets left! How did the strip finish tonight?"',
+                spoken:
+                  'Without PillPal, nobody notices the strip running low until the last pill is gone late at night and every nearby chemist is closed.',
+                caption: 'Running out unexpectedly breaks daily treatment & panics the family.',
+              },
+              solved: {
+                badge: 'Resolved With PillPal',
+                headline: 'Auto-Count Stock & Early Refill Alerts',
+                bubble: '"4 days left — Refill Metformin on tomorrow\'s visit!"',
+                spoken:
+                  'With PillPal, every Taken tap updates your tablet count and alerts the family days before running out, with a ready Doctor Visit refill list.',
+                caption: '5-day advance low-stock alert keeps every medicine strip topped up.',
+              },
+            },
+          ],
+        },
+        gu: {
+          kicker: '✨ PillPal કેમ જરૂરી · કાર્ટૂન વાર્તા',
+          withoutPill: '⚠️ PillPal વગર',
+          withPill: '✅ PillPal થી ઉકેલ',
+          watchListen: '▶ જુઓ અને સાંભળો',
+          pause: '⏸ થોભો',
+          voiceOn: '🔊 અવાજ ચાલુ',
+          voiceOff: '🔇 મ્યૂટ',
+          hint: 'EN / ગુજ / हिन्दी અવાજ સાથે સાંભળવા "જુઓ અને સાંભળો" દબાવો',
+          stories: [
+            {
+              id: 'rx',
+              tab: '૧. પ્રિસ્ક્રિપ્શન',
+              problem: {
+                badge: 'PillPal વગરની મુશ્કેલી',
+                headline: 'અસ્પષ્ટ લખાણ અને 1-0-1 કોડથી ખોટી ગોળી લેવાઈ શકે',
+                bubble: '"BD એટલે શું? જમ્યા પહેલાં કે પછી? રાત્રે કઈ ગોળી?"',
+                spoken:
+                  'PillPal વગર દાદા-દાદીને ડૉક્ટરનું અસ્પષ્ટ લખાણ કે ૧-૦-૧ અને બીડી જેવા કોડ સમજાતા નથી. નાની ભૂલથી ખોટો ડોઝ લેવાઈ શકે છે.',
+                caption: 'અસ્પષ્ટ લખાણ અને અંગ્રેજી કોડથી ખોટો સમય કે ડબલ ડોઝનું જોખમ રહે છે.',
+              },
+              solved: {
+                badge: 'PillPal થી સરળ ઉકેલ',
+                headline: 'ફોટો પાડો અથવા બોલો — ગુજરાતીમાં સ્પષ્ટ સમજો',
+                bubble: '"નાસ્તા પછી ૧ ગોળી, જમ્યા પછી ૧. ચેક દબાવી સેવ કરો!"',
+                spoken:
+                  'PillPal માં પ્રિસ્ક્રિપ્શનનો ફોટો મૂકો અથવા ગુજરાતીમાં બોલો. એપ સાદી ભાષામાં બતાવશે — તમે ચેક બટનથી ખાતરી કરો એટલે સમયપત્રક તૈયાર!',
+                caption: 'AI ચેટ પ્રિસ્ક્રિપ્શનનો અનુવાદ કરે છે અને તમારી ખાતરી પછી જ સ્ટોક ભરે છે.',
+              },
+            },
+            {
+              id: 'alarm',
+              tab: '૨. રાત્રિ એલાર્મ',
+              problem: {
+                badge: 'PillPal વગરની મુશ્કેલી',
+                headline: 'ફોન સાયલન્ટ હોય તો નાનું નોટિફિકેશન દેખાતું નથી',
+                bubble: '"અરે! રાતની બીપીની ગોળી ૨ કલાક પહેલાં લેવાની હતી!"',
+                spoken:
+                  'PillPal વગર ફોન સાયલન્ટ પર હોય ત્યારે નાનું નોટિફિકેશન સંભળાતું નથી અને વડીલો રાતની બીપી કે સુગરની જરૂરી દવા ચૂકી જાય છે.',
+                caption: 'સાયલન્ટ મોડમાં સામાન્ય એલર્ટ સંભળાતો નથી — રાતનો ડોઝ રહી જાય છે.',
+              },
+              solved: {
+                badge: 'PillPal થી સરળ ઉકેલ',
+                headline: 'લોક-સ્ક્રીન પર ફુલ વોલ્યુમ એલાર્મ + વાઇબ્રેશન',
+                bubble: '"મેટફોર્મિનનો સમય થયો છે! Taken અથવા Snooze દબાવો."',
+                spoken:
+                  'PillPal સાયલન્ટ મોડમાં પણ ફુલ અવાજ અને વાઇબ્રેશન સાથે લોક-સ્ક્રીન પર વાગતું રહે છે અને ગુજરાતીમાં બોલે છે, જ્યાં સુધી તમે દવા લીધી તે દબાવો નહીં.',
+                caption: 'સાયલન્ટ ફોનમાં પણ મોટા Taken અને Snooze બટન સાથે જગાડે છે.',
+              },
+            },
+            {
+              id: 'stock',
+              tab: '૩. દવાનો સ્ટોક',
+              problem: {
+                badge: 'PillPal વગરની મુશ્કેલી',
+                headline: 'દુકાન બંધ હોય ત્યારે ખબર પડે કે છેલ્લી ગોળી પણ પૂરી!',
+                bubble: '"અરે, એકેય ગોળી નથી બચી! હવે અત્યારે ક્યાંથી લાવીએ?"',
+                spoken:
+                  'PillPal વગર દવા ક્યારે પૂરી થવાની છે તે ખબર નથી પડતી. અચાનક રાત્રે છેલ્લી ગોળી પૂરી થઈ જાય ત્યારે પરિવાર મુશ્કેલીમાં મુકાય છે.',
+                caption: 'અચાનક દવા ખૂટી જવાથી નિયમિત કોર્સ તૂટે છે અને ભાગદોડ થાય છે.',
+              },
+              solved: {
+                badge: 'PillPal થી સરળ ઉકેલ',
+                headline: 'ઓટો સ્ટોક ગણતરી અને સમયસર રિફિલ એલર્ટ',
+                bubble: '"૪ દિવસની દવા બાકી — કાલે મેડિકલથી નવું પત્તું લાવવું!"',
+                spoken:
+                  'PillPal માં દરેક ગોળી લેતા જ સ્ટોક ઓટોમેટિક ગણાય છે અને દવા ખૂટવાના ૫ દિવસ પહેલાં જ રિફિલ એલર્ટ તથા ડૉક્ટર વિઝિટ લિસ્ટ મળી જાય છે.',
+                caption: '૫ દિવસ પહેલાં સ્ટોક એલર્ટ મળવાથી દવા ક્યારેય ખાલી થતી નથી.',
+              },
+            },
+          ],
+        },
+        hi: {
+          kicker: '✨ PillPal क्यों ज़रूरी · कार्टून कहानी',
+          withoutPill: '⚠️ PillPal के बिना',
+          withPill: '✅ PillPal से समाधान',
+          watchListen: '▶ देखें और सुनें',
+          pause: '⏸ रोकें',
+          voiceOn: '🔊 आवाज़ चालू',
+          voiceOff: '🔇 म्यूट',
+          hint: 'EN / ગુજ / हिन्दी आवाज़ में सुनने के लिए "देखें और सुनें" दबाएं',
+          stories: [
+            {
+              id: 'rx',
+              tab: '1. पर्चा समझना',
+              problem: {
+                badge: 'PillPal के बिना परेशानी',
+                headline: 'उलझे 1-0-1 व A/F कोड से गलत दवा खाने का डर',
+                bubble: '"BD क्या है? खाने से पहले या बाद? रात को कौन-सी गोली?"',
+                spoken:
+                  'PillPal के बिना बुज़ुर्गों को डॉक्टर की लिखावट या वन-ज़ीरो-वन और बीडी जैसे कोड समझ नहीं आते। एक छोटी चूक से गलत या डबल खुराक हो सकती है।',
+                caption: 'अस्पष्ट लिखावट और अंग्रेज़ी कोड से गलत समय या डबल डोज़ का खतरा।',
+              },
+              solved: {
+                badge: 'PillPal से आसान हल',
+                headline: 'फोटो खींचें या बोलें — अपनी भाषा में पक्का करें',
+                bubble: '"नाश्ते और रात के खाने के बाद 1 गोली। चेक दबाकर सेव करें!"',
+                spoken:
+                  'PillPal में पर्चे की फोटो डालें या हिन्दी में बोलकर बताएं। साफ अनुवाद देखकर चेक बटन से पक्का करें और सुरक्षित रूटीन तुरंत तैयार हो जाएगा।',
+                caption: 'AI चैट पर्चे को सरल भाषा में बदलता है और आपकी पुष्टि के बाद स्टॉक भरता है।',
+              },
+            },
+            {
+              id: 'alarm',
+              tab: '2. रात का अलार्म',
+              problem: {
+                badge: 'PillPal के बिना परेशानी',
+                headline: 'साइलेंट फोन में छोटा नोटिफिकेशन सुनाई नहीं देता',
+                bubble: '"अरे! रात की बीपी की गोली 2 घंटे पहले लेनी थी!"',
+                spoken:
+                  'PillPal के बिना फोन साइलेंट मोड पर हो तो छोटा नोटिफिकेशन छूट जाता है और माता-पिता रात की ज़रूरी शुगर या बीपी की दवा भूल जाते हैं।',
+                caption: 'साइलेंट मोड में सामान्य अलर्ट छुप जाते हैं — रात की दवा छूट जाती है।',
+              },
+              solved: {
+                badge: 'PillPal से आसान हल',
+                headline: 'लॉक-स्क्रीन पर फुल वॉल्यूम अलार्म + तेज़ वाइब्रेशन',
+                bubble: '"मेटफॉर्मिन का समय हो गया है! Taken या Snooze दबाएं।"',
+                spoken:
+                  'PillPal साइलेंट फोन में भी फुल आवाज़ और वाइब्रेशन के साथ लॉक-स्क्रीन पर बजता व बोलता रहता है, जब तक आप ली गई या स्नूज़ न दबाएं।',
+                caption: 'साइलेंट मोड पार करके बड़े Taken और Snooze बटन से समय पर जगाता है।',
+              },
+            },
+            {
+              id: 'stock',
+              tab: '3. दवा का स्टॉक',
+              problem: {
+                badge: 'PillPal के बिना परेशानी',
+                headline: 'दुकान बंद होने पर पता चलता है कि आखिरी गोली खत्म',
+                bubble: '"ज़रा देखो, एक भी गोली नहीं बची! अभी कहाँ से लाएं?"',
+                spoken:
+                  'PillPal के बिना पता ही नहीं चलता कि पत्ता कब खाली हो गया। रात में आखिरी गोली खत्म होने पर पूरा परिवार परेशान हो जाता है।',
+                caption: 'अचानक दवा खत्म होने से रोज़ का इलाज टूटता है और घबराहट होती है।',
+              },
+              solved: {
+                badge: 'PillPal से आसान हल',
+                headline: 'ऑटो स्टॉक गिनती और समय से पहले रिफिल अलर्ट',
+                bubble: '"4 दिन की दवा बाकी — कल की विज़िट में नया पत्ता ले आएं!"',
+                spoken:
+                  'PillPal हर खुराक के साथ गोलियों की गिनती रखता है और खत्म होने से 5 दिन पहले ही परिवार को रिफिल अलर्ट और डॉक्टर विज़िट लिस्ट देता है।',
+                caption: '5 दिन पहले लो-स्टॉक अलर्ट से दवा का पत्ता कभी खाली नहीं होता।',
+              },
+            },
+          ],
+        },
+      };
+
+      const CARTOON_SVGS = {
+        'rx-problem': `<svg viewBox="0 0 360 170" aria-hidden="true"><defs><linearGradient id="wBgP1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff1f2"/><stop offset="100%" stop-color="#ffe4e6"/></linearGradient></defs><rect width="360" height="170" rx="14" fill="url(#wBgP1)"/><g class="anim-float-slow"><rect x="200" y="24" width="128" height="122" rx="10" fill="#ffffff" stroke="#fca5a5" stroke-width="2.5"/><text x="214" y="45" font-size="11" font-weight="800" fill="#b91c1c">Rx · Doctor Note</text><path d="M214 64 Q232 56 248 64 T282 62 T310 66" fill="none" stroke="#64748b" stroke-width="3" stroke-linecap="round"/><text x="214" y="88" font-size="14" font-weight="800" fill="#dc2626" font-style="italic">1-0-1 BD A/F ??</text><path d="M214 106 Q238 98 260 107 T305 104" fill="none" stroke="#94a3b8" stroke-width="2.6" stroke-linecap="round"/><circle cx="298" cy="126" r="13" fill="#fee2e2"/><text x="294" y="131" font-size="14" font-weight="900" fill="#dc2626">!</text></g><text x="155" y="42" font-size="22" font-weight="900" fill="#dc2626" class="anim-bob-q">?</text><text x="176" y="64" font-size="16" font-weight="900" fill="#ea580c" class="anim-bob-q2">?</text><g class="anim-head-shake"><path d="M44 168 C46 130 68 118 96 118 C124 118 146 130 148 168 Z" fill="#0f766e"/><path d="M84 118 L96 138 L108 118" fill="#ccfbf1"/><rect x="86" y="96" width="20" height="26" rx="8" fill="#f3c6a5"/><circle cx="96" cy="70" r="34" fill="#fcd5b5" stroke="#e5a97f" stroke-width="2"/><path d="M62 66 C62 40 80 30 96 30 C112 30 130 40 130 66 C122 50 110 46 96 46 C82 46 70 50 62 66 Z" fill="#e2e8f0"/><circle cx="83" cy="69" r="9" fill="#ffffff" stroke="#334155" stroke-width="2.2"/><circle cx="109" cy="69" r="9" fill="#ffffff" stroke="#334155" stroke-width="2.2"/><line x1="92" y1="69" x2="100" y2="69" stroke="#334155" stroke-width="2.2"/><circle cx="84" cy="69" r="3" fill="#0f172a"/><circle cx="110" cy="69" r="3" fill="#0f172a"/><path d="M83 89 Q90 83 96 89 Q102 95 109 88" fill="none" stroke="#991b1b" stroke-width="2.6" stroke-linecap="round"/><circle cx="146" cy="108" r="14" fill="rgba(255,255,255,0.7)" stroke="#475569" stroke-width="3"/><line x1="136" y1="118" x2="124" y2="132" stroke="#475569" stroke-width="4" stroke-linecap="round"/></g></svg>`,
+        'rx-solved': `<svg viewBox="0 0 360 170" aria-hidden="true"><defs><linearGradient id="wBgS1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ecfdf5"/><stop offset="100%" stop-color="#d1fae5"/></linearGradient></defs><rect width="360" height="170" rx="14" fill="url(#wBgS1)"/><g class="anim-float-slow"><rect x="192" y="16" width="140" height="138" rx="18" fill="#0f172a"/><rect x="200" y="24" width="124" height="122" rx="12" fill="#ffffff"/><rect x="200" y="24" width="124" height="24" rx="8" fill="#0c625b"/><text x="210" y="40" font-size="10" font-weight="800" fill="#ffffff">PillPal AI · Clear Rx</text><rect x="208" y="56" width="108" height="26" rx="8" fill="#f0fdfa" stroke="#99f6e4"/><text x="216" y="72" font-size="10.5" font-weight="800" fill="#0c625b">☀ 1 Tab · Breakfast</text><rect x="208" y="88" width="108" height="26" rx="8" fill="#f0fdfa" stroke="#99f6e4"/><text x="216" y="104" font-size="10.5" font-weight="800" fill="#0c625b">🌙 1 Tab · Dinner</text><g class="anim-pulse-scale"><rect x="220" y="120" width="84" height="20" rx="10" fill="#16a34a"/><path d="M254 130 L260 135 L270 125" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g></g><circle cx="176" cy="40" r="5" fill="#10b981" class="anim-sparkle"/><circle cx="164" cy="70" r="3.5" fill="#0d9488" class="anim-sparkle2"/><g class="anim-nod-happy"><path d="M44 168 C46 130 68 118 96 118 C124 118 146 130 148 168 Z" fill="#0c625b"/><path d="M84 118 L96 138 L108 118" fill="#99f6e4"/><rect x="86" y="96" width="20" height="26" rx="8" fill="#f3c6a5"/><circle cx="96" cy="70" r="34" fill="#fcd5b5" stroke="#e5a97f" stroke-width="2"/><path d="M62 66 C62 40 80 30 96 30 C112 30 130 40 130 66 C122 50 110 46 96 46 C82 46 70 50 62 66 Z" fill="#f1f5f9"/><circle cx="83" cy="69" r="9" fill="#ffffff" stroke="#0c625b" stroke-width="2.2"/><circle cx="109" cy="69" r="9" fill="#ffffff" stroke="#0c625b" stroke-width="2.2"/><line x1="92" y1="69" x2="100" y2="69" stroke="#0c625b" stroke-width="2.2"/><circle cx="84" cy="69" r="3" fill="#0f172a"/><circle cx="110" cy="69" r="3" fill="#0f172a"/><path d="M82 85 Q96 98 110 85" fill="none" stroke="#15803d" stroke-width="3" stroke-linecap="round"/><circle cx="152" cy="116" r="16" fill="#16a34a" class="anim-pulse-scale"/><path d="M145 116 L150 121 L160 111" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`,
+        'alarm-problem': `<svg viewBox="0 0 360 170" aria-hidden="true"><defs><linearGradient id="wBgP2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e1b4b"/><stop offset="100%" stop-color="#312e81"/></linearGradient></defs><rect width="360" height="170" rx="14" fill="url(#wBgP2)"/><circle cx="52" cy="36" r="14" fill="#fde047"/><circle cx="58" cy="32" r="12" fill="#1e1b4b"/><circle cx="96" cy="24" r="2.2" fill="#fef08a" class="anim-sparkle"/><circle cx="136" cy="34" r="1.8" fill="#fef08a" class="anim-sparkle2"/><rect x="26" y="122" width="166" height="36" rx="12" fill="#334155"/><rect x="34" y="106" width="44" height="22" rx="10" fill="#e2e8f0"/><circle cx="64" cy="96" r="24" fill="#f3c6a5"/><path d="M44 90 C46 72 62 68 78 74 C70 80 56 80 44 90 Z" fill="#e2e8f0"/><path d="M56 96 Q61 100 66 96" fill="none" stroke="#334155" stroke-width="2" stroke-linecap="round"/><path d="M70 96 Q75 100 80 96" fill="none" stroke="#334155" stroke-width="2" stroke-linecap="round"/><path d="M84 114 Q140 108 188 122 L188 152 L76 152 Z" fill="#6366f1"/><text x="98" y="64" font-size="16" font-weight="800" fill="#c7d2fe" class="anim-bob-q">Z</text><text x="116" y="48" font-size="20" font-weight="800" fill="#a5b4fc" class="anim-bob-q2">z</text><rect x="220" y="42" width="108" height="106" rx="16" fill="#0f172a" stroke="#475569" stroke-width="2"/><rect x="230" y="54" width="88" height="82" rx="10" fill="#1e293b"/><text x="242" y="76" font-size="14" font-weight="800" fill="#94a3b8">10:30 PM</text><rect x="236" y="88" width="76" height="34" rx="8" fill="#450a0a" stroke="#dc2626"/><text x="243" y="109" font-size="10.5" font-weight="800" fill="#fca5a5">🔕 SILENT · MISSED</text></svg>`,
+        'alarm-solved': `<svg viewBox="0 0 360 170" aria-hidden="true"><defs><linearGradient id="wBgS2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#064e3b"/><stop offset="100%" stop-color="#0c625b"/></linearGradient></defs><rect width="360" height="170" rx="14" fill="url(#wBgS2)"/><circle cx="258" cy="85" r="56" fill="none" stroke="#5eead4" stroke-width="2" opacity="0.45" class="anim-wave-ring"/><circle cx="258" cy="85" r="74" fill="none" stroke="#5eead4" stroke-width="1.8" opacity="0.25" class="anim-wave-ring2"/><g class="anim-nod-happy"><path d="M36 168 C38 128 60 116 90 116 C120 116 142 128 144 168 Z" fill="#0f766e"/><circle cx="90" cy="68" r="32" fill="#fcd5b5"/><path d="M58 64 C58 38 76 30 90 30 C104 30 122 38 122 64 C112 48 102 46 90 46 C78 46 68 48 58 64 Z" fill="#f1f5f9"/><circle cx="78" cy="66" r="4" fill="#0f172a"/><circle cx="102" cy="66" r="4" fill="#0f172a"/><path d="M77 83 Q90 95 103 83" fill="none" stroke="#14532d" stroke-width="3" stroke-linecap="round"/><rect x="134" y="108" width="22" height="28" rx="4" fill="#bae6fd" stroke="#ffffff" stroke-width="2"/></g><g class="anim-ring-vibrate"><rect x="192" y="16" width="132" height="138" rx="18" fill="#0f172a" stroke="#5eead4" stroke-width="2.5"/><rect x="200" y="24" width="116" height="122" rx="12" fill="#062c28"/><circle cx="258" cy="48" r="13" fill="#14b8a6"/><text x="251" y="53" font-size="14">🔔</text><text x="218" y="76" font-size="11" font-weight="800" fill="#ffffff">Metformin 500</text><text x="220" y="90" font-size="9" font-weight="700" fill="#99f6e4">🔊 FULL VOLUME</text><rect x="210" y="102" width="96" height="18" rx="9" fill="#16a34a"/><text x="234" y="114" font-size="9.5" font-weight="800" fill="#ffffff">✓ TAKEN</text><rect x="210" y="124" width="96" height="16" rx="8" fill="rgba(255,255,255,0.16)"/><text x="231" y="135" font-size="9" font-weight="700" fill="#e2e8f0">⏰ SNOOZE</text></g></svg>`,
+        'stock-problem': `<svg viewBox="0 0 360 170" aria-hidden="true"><defs><linearGradient id="wBgP3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff7ed"/><stop offset="100%" stop-color="#ffedd5"/></linearGradient></defs><rect width="360" height="170" rx="14" fill="url(#wBgP3)"/><g class="anim-head-shake"><rect x="196" y="34" width="132" height="84" rx="12" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2.5"/><circle cx="222" cy="60" r="11" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="3 2" stroke-width="2"/><circle cx="262" cy="60" r="11" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="3 2" stroke-width="2"/><circle cx="302" cy="60" r="11" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="3 2" stroke-width="2"/><circle cx="222" cy="92" r="11" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="3 2" stroke-width="2"/><circle cx="262" cy="92" r="11" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="3 2" stroke-width="2"/><circle cx="302" cy="92" r="11" fill="#fee2e2" stroke="#ef4444" stroke-width="2"/><text x="298" y="96" font-size="11" font-weight="900" fill="#dc2626">0</text></g><rect x="210" y="128" width="104" height="26" rx="8" fill="#dc2626"/><text x="220" y="145" font-size="10.5" font-weight="800" fill="#ffffff">PHARMACY CLOSED</text><g class="anim-bob-q"><path d="M44 168 C46 130 68 118 96 118 C124 118 146 130 148 168 Z" fill="#b45309"/><circle cx="96" cy="70" r="34" fill="#fcd5b5" stroke="#e5a97f" stroke-width="2"/><path d="M62 66 C62 40 80 30 96 30 C112 30 130 40 130 66 C122 50 110 46 96 46 C82 46 70 50 62 66 Z" fill="#e2e8f0"/><path d="M132 52 C137 60 137 66 132 68 C127 66 127 60 132 52 Z" fill="#38bdf8"/><circle cx="83" cy="69" r="3.8" fill="#0f172a"/><circle cx="109" cy="69" r="3.8" fill="#0f172a"/><ellipse cx="96" cy="89" rx="8" ry="6" fill="#991b1b"/></g></svg>`,
+        'stock-solved': `<svg viewBox="0 0 360 170" aria-hidden="true"><defs><linearGradient id="wBgS3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f0fdfa"/><stop offset="100%" stop-color="#ccfbf1"/></linearGradient></defs><rect width="360" height="170" rx="14" fill="url(#wBgS3)"/><g class="anim-float-slow"><rect x="190" y="20" width="144" height="130" rx="16" fill="#ffffff" stroke="#14b8a6" stroke-width="2.5"/><rect x="202" y="32" width="120" height="26" rx="8" fill="#fef3c7" stroke="#f59e0b"/><text x="211" y="49" font-size="10.5" font-weight="800" fill="#92400e">🔔 Refill Alert · 4d left</text><rect x="206" y="68" width="112" height="44" rx="9" fill="#ecfdf5" stroke="#16a34a" stroke-width="2"/><circle cx="226" cy="82" r="6" fill="#16a34a"/><circle cx="248" cy="82" r="6" fill="#16a34a"/><circle cx="270" cy="82" r="6" fill="#16a34a"/><circle cx="292" cy="82" r="6" fill="#16a34a"/><circle cx="226" cy="99" r="6" fill="#16a34a"/><circle cx="248" cy="99" r="6" fill="#16a34a"/><circle cx="270" cy="99" r="6" fill="#bbf7d0"/><circle cx="292" cy="99" r="6" fill="#bbf7d0"/><rect x="206" y="120" width="112" height="20" rx="10" fill="#0c625b" class="anim-pulse-scale"/><text x="220" y="133" font-size="9.5" font-weight="800" fill="#ffffff">✓ Auto-Stock Ready</text></g><g class="anim-nod-happy"><path d="M44 168 C46 130 68 118 96 118 C124 118 146 130 148 168 Z" fill="#0c625b"/><circle cx="96" cy="70" r="34" fill="#fcd5b5" stroke="#e5a97f" stroke-width="2"/><path d="M62 66 C62 40 80 30 96 30 C112 30 130 40 130 66 C122 50 110 46 96 46 C82 46 70 50 62 66 Z" fill="#f1f5f9"/><circle cx="83" cy="69" r="3.8" fill="#0f172a"/><circle cx="109" cy="69" r="3.8" fill="#0f172a"/><path d="M82 85 Q96 98 110 85" fill="none" stroke="#15803d" stroke-width="3" stroke-linecap="round"/><circle cx="152" cy="116" r="16" fill="#16a34a" class="anim-pulse-scale"/><text x="145" y="121" font-size="14" font-weight="900" fill="#ffffff">✓</text></g></svg>`,
+      };
+
+      const SPEECH_MAP = { en: 'en-US', gu: 'gu-IN', hi: 'hi-IN' };
+      let cLang = 'en';
+      let cIndex = 0;
+      let cAct = 'problem';
+      let cPlaying = false;
+      let cMuted = false;
+      let cSpokenOnce = false;
+      let cGen = 0;
+      let cTimer = null;
+      let cTouchX = null;
+
+      function stopWebSpeech() {
+        cGen += 1;
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+      }
+
+      function speakCartoonLine(text, langCode, fallbackText) {
+        const myGen = cGen;
+        if (!('speechSynthesis' in window)) {
+          return new Promise((res) => setTimeout(() => res(myGen === cGen ? 'done' : 'stop'), 4800));
+        }
+        return new Promise((resolve) => {
+          try {
+            window.speechSynthesis.cancel();
+            const targetLocale = SPEECH_MAP[langCode] || 'en-US';
+            const voices = typeof window.speechSynthesis.getVoices === 'function' ? window.speechSynthesis.getVoices() : [];
+            const prefix = targetLocale.split('-')[0].toLowerCase();
+            const matched =
+              voices.find((v) => v.lang.toLowerCase() === targetLocale.toLowerCase()) ||
+              voices.find((v) => v.lang.toLowerCase().startsWith(prefix + '-')) ||
+              voices.find((v) => v.lang.toLowerCase() === prefix);
+
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = targetLocale;
+            if (matched) utter.voice = matched;
+            utter.rate = 0.9;
+
+            let settled = false;
+            const done = (status) => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(guard);
+              resolve(status);
+            };
+            const guard = setTimeout(() => done(myGen === cGen ? 'done' : 'stop'), 32000);
+            utter.onend = () => done(myGen === cGen ? 'done' : 'stop');
+            utter.onerror = () => {
+              if (myGen === cGen && langCode !== 'en' && fallbackText) {
+                const fb = new SpeechSynthesisUtterance(fallbackText);
+                fb.lang = 'en-US';
+                fb.rate = 0.9;
+                fb.onend = () => done(myGen === cGen ? 'done' : 'stop');
+                fb.onerror = () => done('stop');
+                try {
+                  window.speechSynthesis.speak(fb);
+                  return;
+                } catch {}
+              }
+              done('stop');
+            };
+            window.speechSynthesis.speak(utter);
+          } catch {
+            resolve('stop');
+          }
+        });
+      }
+
+      function renderCartoonSlide() {
+        const ui = CARTOON_UI[cLang] || CARTOON_UI.en;
+        const story = ui.stories[cIndex] || ui.stories[0];
+        const actObj = story[cAct];
+
+        document.getElementById('csKicker').textContent = ui.kicker;
+        const actP = document.getElementById('csActProblem');
+        const actS = document.getElementById('csActSolved');
+        actP.textContent = ui.withoutPill;
+        actS.textContent = ui.withPill;
+        actP.classList.toggle('active', cAct === 'problem');
+        actS.classList.toggle('active', cAct === 'solved');
+
+        document.querySelectorAll('[data-clang]').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-clang') === cLang);
+        });
+
+        const tabsEl = document.getElementById('csTabs');
+        tabsEl.innerHTML = '';
+        ui.stories.forEach((s, i) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'cs-tab' + (i === cIndex ? ' active' : '');
+          btn.textContent = s.tab;
+          btn.addEventListener('click', () => goCartoonSlide(i));
+          tabsEl.appendChild(btn);
+        });
+
+        const dotsEl = document.getElementById('csDots');
+        dotsEl.innerHTML = '';
+        ui.stories.forEach((s, i) => {
+          const dot = document.createElement('button');
+          dot.type = 'button';
+          dot.className = 'cs-dot' + (i === cIndex ? ' active' : '');
+          dot.setAttribute('aria-label', s.tab);
+          dot.addEventListener('click', () => goCartoonSlide(i));
+          dotsEl.appendChild(dot);
+        });
+
+        document.getElementById('csScene').innerHTML = CARTOON_SVGS[story.id + '-' + cAct];
+        const badgeEl = document.getElementById('csBadge');
+        badgeEl.textContent = actObj.badge;
+        badgeEl.className = 'cs-badge ' + cAct;
+        document.getElementById('csBubble').textContent = actObj.bubble;
+        document.getElementById('csHeadline').textContent = actObj.headline;
+        document.getElementById('csCaption').textContent = actObj.caption;
+
+        document.getElementById('csPlayBtn').textContent = cPlaying ? ui.pause : ui.watchListen;
+        const muteBtn = document.getElementById('csMuteBtn');
+        muteBtn.textContent = cMuted ? ui.voiceOff : ui.voiceOn;
+        muteBtn.classList.toggle('on', !cMuted);
+        const hintEl = document.getElementById('csHint');
+        hintEl.textContent = ui.hint;
+        hintEl.style.display = cSpokenOnce ? 'none' : 'block';
+      }
+
+      function scheduleSilentPreview() {
+        clearTimeout(cTimer);
+        if (cPlaying) return;
+        cTimer = setTimeout(() => {
+          if (cPlaying) return;
+          if (cAct === 'problem') {
+            cAct = 'solved';
+          } else {
+            cIndex = (cIndex + 1) % 3;
+            cAct = 'problem';
+          }
+          renderCartoonSlide();
+          scheduleSilentPreview();
+        }, 5200);
+      }
+
+      async function playCartoonLoop() {
+        clearTimeout(cTimer);
+        const loopGen = ++cGen;
+        while (cPlaying && loopGen === cGen) {
+          renderCartoonSlide();
+          const ui = CARTOON_UI[cLang] || CARTOON_UI.en;
+          const story = ui.stories[cIndex];
+          const enStory = CARTOON_UI.en.stories[cIndex];
+          const spoken = story[cAct].spoken;
+          const enFallback = enStory[cAct].spoken;
+
+          if (!cMuted) {
+            const res = await speakCartoonLine(spoken, cLang, enFallback);
+            if (!cPlaying || loopGen !== cGen || res === 'stop') break;
+          } else {
+            await new Promise((r) => setTimeout(r, 4800));
+            if (!cPlaying || loopGen !== cGen) break;
+          }
+
+          await new Promise((r) => setTimeout(r, 420));
+          if (!cPlaying || loopGen !== cGen) break;
+
+          if (cAct === 'problem') {
+            cAct = 'solved';
+          } else {
+            cIndex = (cIndex + 1) % 3;
+            cAct = 'problem';
+          }
+        }
+      }
+
+      function setCartoonLang(code, syncPage = true) {
+        cLang = CARTOON_UI[code] ? code : 'en';
+        if (syncPage && code !== currentPageLang) {
+          setLang(cLang);
+          return;
+        }
+        renderCartoonSlide();
+        if (cPlaying) {
+          playCartoonLoop();
+        }
+      }
+
+      function goCartoonSlide(index) {
+        cIndex = ((index % 3) + 3) % 3;
+        cAct = 'problem';
+        renderCartoonSlide();
+        if (cPlaying) {
+          playCartoonLoop();
+        } else {
+          scheduleSilentPreview();
+        }
+      }
+
+      document.querySelectorAll('[data-clang]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const code = btn.getAttribute('data-clang') || 'en';
+          cSpokenOnce = true;
+          cMuted = false;
+          cPlaying = true;
+          setCartoonLang(code, true);
+        });
+      });
+
+      document.getElementById('csPrev').addEventListener('click', () => goCartoonSlide(cIndex - 1));
+      document.getElementById('csNext').addEventListener('click', () => goCartoonSlide(cIndex + 1));
+      document.getElementById('csActProblem').addEventListener('click', () => {
+        cAct = 'problem';
+        renderCartoonSlide();
+        if (cPlaying) playCartoonLoop();
+        else scheduleSilentPreview();
+      });
+      document.getElementById('csActSolved').addEventListener('click', () => {
+        cAct = 'solved';
+        renderCartoonSlide();
+        if (cPlaying) playCartoonLoop();
+        else scheduleSilentPreview();
+      });
+
+      function toggleCartoonPlay() {
+        if (cPlaying) {
+          cPlaying = false;
+          stopWebSpeech();
+          renderCartoonSlide();
+          scheduleSilentPreview();
+        } else {
+          cSpokenOnce = true;
+          cPlaying = true;
+          playCartoonLoop();
+        }
+      }
+
+      document.getElementById('csPlayBtn').addEventListener('click', toggleCartoonPlay);
+      document.getElementById('csScene').addEventListener('click', toggleCartoonPlay);
+      document.getElementById('csMuteBtn').addEventListener('click', () => {
+        cMuted = !cMuted;
+        if (cMuted) {
+          stopWebSpeech();
+        } else {
+          cSpokenOnce = true;
+        }
+        renderCartoonSlide();
+        if (!cMuted && cPlaying) playCartoonLoop();
+      });
+      document.getElementById('csReplayBtn').addEventListener('click', () => {
+        cAct = 'problem';
+        cSpokenOnce = true;
+        cPlaying = true;
+        playCartoonLoop();
+      });
+
+      const heroCard = document.getElementById('cartoonHero');
+      heroCard.addEventListener('touchstart', (e) => {
+        cTouchX = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : null;
+      });
+      heroCard.addEventListener('touchend', (e) => {
+        if (cTouchX === null) return;
+        const endX = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : cTouchX;
+        const delta = endX - cTouchX;
+        cTouchX = null;
+        if (Math.abs(delta) < 42) return;
+        goCartoonSlide(delta < 0 ? cIndex + 1 : cIndex - 1);
+      });
+
+      renderCartoonSlide();
+      scheduleSilentPreview();
     </script>
   </body>
 </html>

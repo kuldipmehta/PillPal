@@ -5,12 +5,11 @@ import { IonIcon } from '@ionic/angular/standalone';
 import { LANGUAGES, LanguageCode, SPEECH_LOCALES, tr } from '../../core/i18n/translations';
 import { DoseEventDto, NotificationDto, PersonDto, PillPalApiService, SafetyCheckResponse } from '../../core/services/pillpal-api.service';
 import { AlarmDiagnostics, OfflineAlarmService } from '../../core/services/offline-alarm.service';
-import { CartoonHeroSliderComponent } from '../../core/components/cartoon-hero-slider.component';
 
 @Component({
   selector: 'app-today-routine',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonIcon, CartoonHeroSliderComponent],
+  imports: [CommonModule, FormsModule, IonIcon],
   templateUrl: './today-routine.component.html',
 })
 export class TodayRoutineComponent implements OnChanges {
@@ -27,7 +26,6 @@ export class TodayRoutineComponent implements OnChanges {
   @Output() errorOccurred = new EventEmitter<string>();
   @Output() openGuide = new EventEmitter<void>();
   @Output() openChat = new EventEmitter<void>();
-  @Output() langChange = new EventEmitter<LanguageCode>();
 
   doses: DoseEventDto[] = [];
   notifications: NotificationDto[] = [];
