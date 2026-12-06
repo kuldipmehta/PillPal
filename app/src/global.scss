@@ -3480,6 +3480,77 @@ textarea.pp-input {
     grid-template-columns: 1fr;
   }
 
+  .pp-report-card {
+    padding: 16px 14px;
+  }
+
+  .pp-report-actions {
+    width: 100%;
+  }
+
+  .pp-report-actions .pp-pill-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .pp-stat-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .pp-stat-accent-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    text-align: left;
+    border-bottom-width: 1px;
+    border-left-width: 5px;
+  }
+
+  .pp-stat-accent-card.accent-teal {
+    border-bottom-color: var(--pp-border);
+    border-left-color: #0c625b;
+  }
+
+  .pp-stat-accent-card.accent-green {
+    border-bottom-color: var(--pp-border);
+    border-left-color: #16a34a;
+  }
+
+  .pp-stat-accent-card.accent-coral {
+    border-bottom-color: var(--pp-border);
+    border-left-color: #ef4444;
+  }
+
+  .pp-stat-top-ico {
+    grid-column: 1;
+    grid-row: 1;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    font-size: 21px;
+    margin-bottom: 0;
+  }
+
+  .pp-stat-lbl {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: 0;
+    font-size: 0.94em;
+    font-weight: 700;
+    color: var(--pp-text);
+    line-height: 1.3;
+  }
+
+  .pp-stat-val {
+    grid-column: 3;
+    grid-row: 1;
+    font-size: 1.75em;
+    text-align: right;
+  }
+
   .pp-report-row {
     grid-template-columns: 1fr auto;
     gap: 6px;
