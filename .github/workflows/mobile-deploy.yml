@@ -33,6 +33,12 @@ jobs:
           PILLPAL_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           cd android
+          if [ "$(keytool -list -keystore app/pillpal-debug.keystore -storepass android -storetype PKCS12 2>/dev/null | grep -c 'androiddebugkey')" -eq 0 ]; then
+            openssl pkcs12 -in app/pillpal-debug.keystore -passin pass:android -nodes -out /tmp/pp_dbg.pem
+            openssl pkcs12 -export -in /tmp/pp_dbg.pem -out app/pillpal-debug.keystore -name androiddebugkey -passout pass:android
+            rm -f /tmp/pp_dbg.pem
+          fi
+          keytool -list -keystore app/pillpal-debug.keystore -storepass android -storetype PKCS12
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace --no-daemon
