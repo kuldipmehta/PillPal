@@ -20,10 +20,12 @@ export class TodayRoutineComponent implements OnChanges {
   @Input() isReadOnly = false;
   @Input() seniorMode = false;
   @Input() lang: LanguageCode = 'en';
+  @Input() refreshSeq = 0;
   @Output() personUpdated = new EventEmitter<PersonDto>();
   @Output() statusChanged = new EventEmitter<string>();
   @Output() errorOccurred = new EventEmitter<string>();
   @Output() openGuide = new EventEmitter<void>();
+  @Output() openChat = new EventEmitter<void>();
 
   doses: DoseEventDto[] = [];
   notifications: NotificationDto[] = [];

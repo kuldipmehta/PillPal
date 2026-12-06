@@ -13,7 +13,7 @@
     </button>
   </div>
 
-  <div class="pp-action-tiles">
+  <div class="pp-action-tiles pp-action-tiles-3">
     <button type="button" class="pp-action-tile" [class.active]="mode === 'manual'" (click)="openMode('manual')">
       <ion-icon name="create-outline"></ion-icon>
       <span class="pp-action-title">{{ t('addManualBtn') }}</span>
@@ -23,6 +23,11 @@
       <ion-icon name="camera-outline"></ion-icon>
       <span class="pp-action-title">{{ t('scanRxBtn') }}</span>
       <span class="pp-action-sub">{{ t('scanRxSub') }}</span>
+    </button>
+    <button type="button" class="pp-action-tile pp-tile-chat" (click)="openChat.emit(null)">
+      <ion-icon name="chatbubbles-outline"></ion-icon>
+      <span class="pp-action-title">{{ t('chatAddTileBtn') }}</span>
+      <span class="pp-action-sub">{{ t('chatAddTileSub') }}</span>
     </button>
   </div>
 
@@ -186,12 +191,20 @@
     <div>
       <div *ngIf="rx.status === 'draft'" class="pp-draft-banner">
         <ion-icon name="warning-outline"></ion-icon>
-        <span>{{ t('draftWarning') }}</span>
+        <span style="flex:1;">{{ t('draftWarning') }}</span>
+        <button *ngIf="!isReadOnly" type="button" class="pp-mini-btn" (click)="openChat.emit(rx.raw_ocr_text || null)">
+          <ion-icon name="chatbubbles-outline"></ion-icon> {{ t('fixWithChatBtn') }}
+        </button>
       </div>
 
       <div *ngIf="rx.medications.length === 0" class="pp-empty">
         {{ t('scanNoMeds') }}
-        <button *ngIf="!isReadOnly" type="button" class="pp-link-btn" (click)="mode = 'manual'">{{ t('addManualBtn') }}</button>
+        <div class="pp-inline" style="justify-content:center;margin-top:8px;">
+          <button *ngIf="!isReadOnly" type="button" class="pp-link-btn" (click)="mode = 'manual'">{{ t('addManualBtn') }}</button>
+          <button *ngIf="!isReadOnly" type="button" class="pp-pill-btn guide" (click)="openChat.emit(rx.raw_ocr_text || null)">
+            <ion-icon name="chatbubbles-outline"></ion-icon><span>{{ t('fixWithChatBtn') }}</span>
+          </button>
+        </div>
       </div>
 
       <div *ngFor="let m of rx.medications" class="pp-med-card" [class.stopped]="m.status === 'stopped'">

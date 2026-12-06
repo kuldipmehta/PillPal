@@ -892,7 +892,7 @@ public static class PillPalEndpoints
                 SourceType = "manual",
                 DoctorName = req.DoctorName,
                 PrescriptionDate = req.PrescriptionDate,
-                ExtractionProvider = "manual",
+                ExtractionProvider = string.IsNullOrWhiteSpace(req.ExtractionProvider) ? "manual" : req.ExtractionProvider.Trim(),
                 Status = req.ActivateImmediately ? "confirmed" : "draft",
                 ConfirmedByUserId = req.ActivateImmediately ? uid : null,
                 ConfirmedAt = req.ActivateImmediately ? DateTimeOffset.UtcNow : null
@@ -1357,5 +1357,142 @@ public static class PillPalEndpoints
 
         api.MapPost("/safety/check", (SafetyCheckRequest req) =>
             Results.Ok(SafetyGuardrailService.Evaluate(req.Text))).RequireAuthorization();
+
+        api.MapPost("/persons/{personId}/assistant/chat", async (
+            string personId,
+            AssistantChatRequest req,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            ExtractionClient extractor,
+            CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, uid, requireWrite: false, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var (writePerson, _, _, _) = await access.ResolveAccessAsync(db, personId, uid, requireWrite: true, ct: ct);
+            var canWrite = writePerson is not null;
+
+            var safety = SafetyGuardrailService.Evaluate(req.Message);
+            if (safety.Blocked)
+            {
+                return Results.Ok(new AssistantChatResponse(
+                    Intent: "safety_blocked",
+                    Provider: "safety_guardrail",
+                    Blocked: true,
+                    SafetyCategory: safety.Category,
+                    Reply: safety.Message,
+                    CanCommitStock: false,
+                    NeedsUserConfirmation: false,
+                    Medications: new(),
+                    MissingFields: new(),
+                    SuggestedChips: new()));
+            }
+
+            var activeMeds = await db.Medications
+                .AsNoTracking()
+                .Where(m => m.PersonId == personId && m.Status == "active")
+                .ToListAsync(ct);
+
+            var parsed = await extractor.ParseAssistantAsync(
+                req.Message,
+                string.IsNullOrWhiteSpace(req.Language) ? person.PreferredLanguage : req.Language,
+                activeMeds.Select(m => (m.Id, m.DrugNameAsWritten, m.Strength)),
+                req.OcrContext,
+                ct);
+
+            if (string.Equals(parsed.Intent, "routine_question", StringComparison.OrdinalIgnoreCase))
+            {
+                var tz = DoseSchedulerService.ResolveTimeZone(person.Timezone);
+                var nowLocal = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz);
+                var todayStartUtc = new DateTimeOffset(nowLocal.Date, tz.GetUtcOffset(nowLocal)).ToUniversalTime();
+                var todayEndUtc = todayStartUtc.AddDays(1);
+
+                var todayDoses = (await db.DoseEvents
+                    .AsNoTracking()
+                    .Where(d => d.PersonId == personId)
+                    .ToListAsync(ct))
+                    .Where(d => d.PlannedAt >= todayStartUtc && d.PlannedAt < todayEndUtc)
+                    .OrderBy(d => d.PlannedAt)
+                    .ToList();
+
+                var medLookup = activeMeds.ToDictionary(m => m.Id, m => m);
+                var pendingLines = todayDoses
+                    .Where(d => d.Status is "pending" or "snoozed")
+                    .Select(d =>
+                    {
+                        var localDt = TimeZoneInfo.ConvertTime(d.SnoozedUntil ?? d.PlannedAt, tz);
+                        var mName = medLookup.TryGetValue(d.MedicationId, out var med)
+                            ? $"{med.DrugNameAsWritten} {med.Strength}".Trim()
+                            : "Medicine";
+                        return $"{localDt:h:mm tt} · {mName}";
+                    })
+                    .ToList();
+
+                var lowStock = activeMeds
+                    .Select(m => (Med: m, RefillDays: DoseSchedulerService.EstimateDaysUntilRefill(m)))
+                    .Where(x => x.RefillDays is <= 7)
+                    .Select(x => $"{x.Med.DrugNameAsWritten} ({x.RefillDays}d)")
+                    .ToList();
+
+                var lang = (req.Language ?? person.PreferredLanguage ?? "en").ToLowerInvariant();
+                var answer = BuildRoutineAnswer(lang, person.DisplayName, activeMeds.Count, pendingLines, lowStock);
+
+                return Results.Ok(new AssistantChatResponse(
+                    Intent: "routine_question",
+                    Provider: parsed.Provider,
+                    Blocked: false,
+                    SafetyCategory: null,
+                    Reply: answer,
+                    CanCommitStock: canWrite,
+                    NeedsUserConfirmation: false,
+                    Medications: new(),
+                    MissingFields: new(),
+                    SuggestedChips: new()));
+            }
+
+            return Results.Ok(new AssistantChatResponse(
+                Intent: parsed.Intent,
+                Provider: parsed.Provider,
+                Blocked: false,
+                SafetyCategory: null,
+                Reply: parsed.Reply,
+                CanCommitStock: canWrite,
+                NeedsUserConfirmation: parsed.NeedsUserConfirmation,
+                Medications: parsed.Medications,
+                MissingFields: parsed.MissingFields,
+                SuggestedChips: parsed.SuggestedChips));
+        }).RequireAuthorization();
+    }
+
+    private static string BuildRoutineAnswer(
+        string lang,
+        string personName,
+        int activeCount,
+        List<string> pendingToday,
+        List<string> lowStock)
+    {
+        var pendingText = pendingToday.Count > 0 ? string.Join("; ", pendingToday.Take(5)) : null;
+        var refillText = lowStock.Count > 0 ? string.Join(", ", lowStock) : null;
+
+        if (lang == "gu")
+        {
+            var baseMsg = pendingText is not null
+                ? $"{personName} માટે આજની બાકી દવાઓ ({pendingToday.Count}): {pendingText}."
+                : $"{personName} માટે આજની બધી દવાઓ પૂર્ણ થઈ ગઈ છે (કુલ {activeCount} ચાલુ દવાઓ).";
+            return refillText is not null ? $"{baseMsg} ઓછો સ્ટોક: {refillText}." : baseMsg;
+        }
+        if (lang == "hi")
+        {
+            var baseMsg = pendingText is not null
+                ? $"{personName} की आज की बाकी दवाइयाँ ({pendingToday.Count}): {pendingText}।"
+                : $"{personName} की आज की सभी दवाइयाँ पूरी हो चुकी हैं (कुल {activeCount} सक्रिय दवाइयाँ)।";
+            return refillText is not null ? $"{baseMsg} कम स्टॉक: {refillText}।" : baseMsg;
+        }
+        var enMsg = pendingText is not null
+            ? $"Upcoming today for {personName} ({pendingToday.Count} due): {pendingText}."
+            : $"All scheduled doses for {personName} today are completed ({activeCount} active medicines).";
+        return refillText is not null ? $"{enMsg} Low stock: {refillText}." : enMsg;
     }
 }

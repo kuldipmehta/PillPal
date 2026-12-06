@@ -52,6 +52,9 @@
       <button type="button" class="pp-pill-btn guide" (click)="openGuide.emit()">
         <ion-icon name="play-circle-outline"></ion-icon><span>{{ t('watchGuideBtn') }}</span>
       </button>
+      <button *ngIf="!isReadOnly" type="button" class="pp-pill-btn" (click)="openChat.emit()">
+        <ion-icon name="mic-outline"></ion-icon><span>{{ t('chatOpenBtn') }}</span>
+      </button>
     </div>
 
     <button type="button" class="pp-senior-voice-btn" (click)="speakDose(seniorTargetDose || undefined)">

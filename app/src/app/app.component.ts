@@ -11,6 +11,7 @@ import {
 } from '@ionic/angular/standalone';
 import { LANGUAGES, LanguageCode, tr } from './core/i18n/translations';
 import { PillPalSelectComponent, SelectOption } from './core/components/pillpal-select.component';
+import { MedChatAssistantModalComponent } from './core/components/med-chat-assistant-modal.component';
 import { ModuleGuideModalComponent } from './core/components/module-guide-modal.component';
 import { UserProfileModalComponent } from './core/components/user-profile-modal.component';
 import { GuideModuleId } from './core/i18n/translations-guides';
@@ -40,6 +41,7 @@ import { TodayRoutineComponent } from './pages/today/today-routine.component';
     IonButton,
     IonIcon,
     PillPalSelectComponent,
+    MedChatAssistantModalComponent,
     ModuleGuideModalComponent,
     UserProfileModalComponent,
     TodayRoutineComponent,
@@ -86,6 +88,9 @@ export class AppComponent implements OnInit {
   showAddProfile = false;
   showSettings = false;
   showUserProfile = false;
+  showMedChat = false;
+  medChatOcrContext: string | null = null;
+  refreshSeq = 0;
   showInviteForm = false;
   submittingAuth = false;
   resendingVerification = false;
@@ -307,6 +312,18 @@ export class AppComponent implements OnInit {
   openUserProfile(): void {
     this.showSettings = false;
     this.showUserProfile = true;
+  }
+
+  openMedChat(ocrContext: string | null = null): void {
+    this.showSettings = false;
+    this.medChatOcrContext = ocrContext;
+    this.showMedChat = true;
+  }
+
+  async onMedChatSaved(msg: string): Promise<void> {
+    this.statusMsg = msg;
+    this.refreshSeq += 1;
+    await this.loadCareCircle();
   }
 
   private shouldFallbackOffline(err: unknown): boolean {
@@ -705,6 +722,7 @@ export class AppComponent implements OnInit {
   signOut(): void {
     this.activeGuide = null;
     this.showUserProfile = false;
+    this.showMedChat = false;
     localStorage.removeItem('pillpal_token');
     this.token = null;
     this.user = null;

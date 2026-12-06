@@ -49,6 +49,10 @@
 	<string>PillPal uses the camera so you can photograph prescriptions to draft your medicine schedule.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>PillPal accesses your photo library so you can attach prescription photos.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>PillPal uses the microphone so you can speak medicine names and timings to draft your schedule.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>PillPal converts your spoken medicine details into a draft for your review before filling stock.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

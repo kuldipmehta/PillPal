@@ -253,6 +253,97 @@ public sealed class Module1Tests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(tinyPng, updated.GetProperty("avatar_url").GetString());
     }
 
+    [Fact]
+    public async Task AssistantChat_DraftsGujaratiMedicineWithoutFillingStock_UntilConfirmed_AndEnforcesSafety()
+    {
+        var regClient = _factory.CreateClient();
+        var regResp = await regClient.PostAsJsonAsync("/api/v1/auth/sso/google", new
+        {
+            email = $"assistant_{Guid.NewGuid():N}@gmail.com",
+            full_name = "Assistant Tester",
+            preferred_language = "gu",
+            timezone = "Asia/Kolkata"
+        });
+        regResp.EnsureSuccessStatusCode();
+        var regToken = (await regResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", regToken);
+        var personResp = await client.PostAsJsonAsync("/api/v1/persons", new { display_name = "Assistant Tester", preferred_language = "gu", timezone = "Asia/Kolkata" });
+        personResp.EnsureSuccessStatusCode();
+        var personId = (await personResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+
+        // 1. Medical advice questions are blocked deterministically by SafetyGuardrailService
+        var unsafeResp = await client.PostAsJsonAsync($"/api/v1/persons/{personId}/assistant/chat", new
+        {
+            message = "Should I double my dose?",
+            language = "en"
+        });
+        unsafeResp.EnsureSuccessStatusCode();
+        var unsafeDoc = await unsafeResp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(unsafeDoc.GetProperty("blocked").GetBoolean());
+        Assert.Equal("safety_blocked", unsafeDoc.GetProperty("intent").GetString());
+
+        // 2. Spoken Gujarati medicine entry returns preview draft ONLY — stock remains empty until user confirms
+        var chatResp = await client.PostAsJsonAsync($"/api/v1/persons/{personId}/assistant/chat", new
+        {
+            message = "સવારે જમ્યા પહેલા પૅન-ડી ૪૦ ૧૫ દિવસ માટે ઉમેરો",
+            language = "gu"
+        });
+        chatResp.EnsureSuccessStatusCode();
+        var chatDoc = await chatResp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(chatDoc.GetProperty("blocked").GetBoolean());
+        Assert.True(chatDoc.GetProperty("needs_user_confirmation").GetBoolean());
+        Assert.Equal("add_medication", chatDoc.GetProperty("intent").GetString());
+        var firstDraft = chatDoc.GetProperty("medications")[0];
+        Assert.Equal("40 mg", firstDraft.GetProperty("strength").GetString());
+        Assert.Equal("before_food", firstDraft.GetProperty("food_timing").GetString());
+        Assert.Equal(15, firstDraft.GetProperty("duration_days").GetInt32());
+        Assert.Equal(15, firstDraft.GetProperty("quantity").GetDouble());
+
+        // Verify zero medications exist in DB before user confirms
+        var medsBefore = await client.GetFromJsonAsync<List<JsonElement>>($"/api/v1/persons/{personId}/medications");
+        Assert.Empty(medsBefore!);
+
+        // 3. After user confirms, manual endpoint fills stock and creates active schedule
+        var confirmResp = await client.PostAsJsonAsync($"/api/v1/persons/{personId}/prescriptions/manual", new
+        {
+            medications = new[]
+            {
+                new
+                {
+                    drug_name_as_written = "Pan-D",
+                    strength = "40 mg",
+                    form = "tablet",
+                    frequency = "1-0-0",
+                    schedule_times = new[] { "08:00" },
+                    food_timing = "before_food",
+                    duration_days = 15,
+                    quantity = 15.0,
+                    dose_units_per_intake = 1.0
+                }
+            },
+            activate_immediately = true,
+            extraction_provider = "voice_chat_confirmed"
+        });
+        confirmResp.EnsureSuccessStatusCode();
+
+        var medsAfter = await client.GetFromJsonAsync<List<JsonElement>>($"/api/v1/persons/{personId}/medications");
+        Assert.Single(medsAfter!);
+        Assert.Equal(15.0, medsAfter![0].GetProperty("quantity_remaining").GetDouble());
+
+        // 4. Routine question answers from saved schedule
+        var qResp = await client.PostAsJsonAsync($"/api/v1/persons/{personId}/assistant/chat", new
+        {
+            message = "What medicines do I take tonight?",
+            language = "en"
+        });
+        qResp.EnsureSuccessStatusCode();
+        var qDoc = await qResp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("routine_question", qDoc.GetProperty("intent").GetString());
+        Assert.False(qDoc.GetProperty("blocked").GetBoolean());
+    }
+
     private sealed class CapturingResetEmailSender : IPasswordResetEmailSender
     {
         public bool IsConfigured => true;

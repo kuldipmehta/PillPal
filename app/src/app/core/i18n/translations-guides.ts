@@ -127,9 +127,9 @@ export const MODULE_GUIDES: Record<string, Record<GuideModuleId, ModuleGuide>> =
       scenes: [
         {
           id: 'rx-add',
-          title: '1. Choose Add Medicine or Scan',
-          caption: 'Open the Rx tab at the bottom. Pick "Add medicine" to type tablets yourself, or "Scan prescription" to read a photo or PDF.',
-          speech: 'Step one. Open the Rx tab at the bottom. Tap Add medicine if you want to type tablet details yourself, or tap Scan prescription to upload a doctor photo or PDF.',
+          title: '1. Add by Form, Scan, or Voice / Chat',
+          caption: 'Open the Rx tab at the bottom. Pick "Add medicine" to type, "Scan prescription" for photos, or "Add by Voice / Chat" to speak in English/Hindi/Gujarati and confirm before filling stock.',
+          speech: 'Step one. Open the Rx tab at the bottom. Tap Add medicine to type details, Scan prescription for a photo or PDF, or Add by Voice and Chat to speak your medicine, confirm what PillPal heard, and fill stock.',
         },
         {
           id: 'rx-manual-form',
@@ -302,9 +302,9 @@ export const MODULE_GUIDES: Record<string, Record<GuideModuleId, ModuleGuide>> =
       scenes: [
         {
           id: 'rx-add',
-          title: '1. "दवा जोड़ें" या "पर्चा स्कैन करें" चुनें',
-          caption: 'नीचे "पर्चा / Rx" टैब खोलें। खुद नाम लिखने के लिए "दवा जोड़ें" चुनें, या फोटो व PDF से पढ़ने के लिए "पर्चा स्कैन करें" पर टैप करें।',
-          speech: 'पहला कदम। नीचे Rx या पर्चा टैब खोलें। खुद दवा लिखने के लिए दवा जोड़ें दबाएँ, या डॉक्टर के पर्चे की फोटो या पीडीएफ अपलोड करने के लिए पर्चा स्कैन करें चुनें।',
+          title: '1. दवा जोड़ें, स्कैन करें या बोलकर जोड़ें',
+          caption: 'नीचे "पर्चा / Rx" खोलें। खुद लिखने के लिए "दवा जोड़ें", फोटो के लिए "पर्चा स्कैन करें", या हिन्दी/गुजराती/अंग्रेज़ी में बोलकर पुष्टि के बाद स्टॉक भरने के लिए "बोलकर / चैट से जोड़ें" चुनें।',
+          speech: 'पहला कदम। नीचे Rx या पर्चा टैब खोलें। खुद लिखने के लिए दवा जोड़ें, फोटो के लिए पर्चा स्कैन करें, या बोलकर दवा जोड़ने के लिए वॉइस चैट चुनें और बोली गई बात की पुष्टि करके स्टॉक भरें।',
         },
         {
           id: 'rx-manual-form',
@@ -477,9 +477,9 @@ export const MODULE_GUIDES: Record<string, Record<GuideModuleId, ModuleGuide>> =
       scenes: [
         {
           id: 'rx-add',
-          title: '1. "દવા ઉમેરો" કે "પ્રિસ્ક્રિપ્શન સ્કેન કરો" પસંદ કરો',
-          caption: 'નીચે "દવા / Rx" ટેબ ખોલો. જાતે નામ લખવા "દવા ઉમેરો" દબાવો, અથવા ફોટો કે PDF વાંચવા "પ્રિસ્ક્રિપ્શન સ્કેન કરો" પસંદ કરો.',
-          speech: 'પગલું એક. નીચે દવા અથવા Rx ટેબ ખોલો. જાતે ગોળી લખવા દવા ઉમેરો દબાવો, અથવા ડૉક્ટરના પ્રિસ્ક્રિપ્શનનો ફોટો કે પીડીએફ અપલોડ કરવા પ્રિસ્ક્રિપ્શન સ્કેન કરો પસંદ કરો.',
+          title: '1. ફોર્મ, સ્કેન અથવા વૉઇસ / ચૅટથી ઉમેરો',
+          caption: 'નીચે "દવા / Rx" ખોલો. જાતે લખવા "દવા ઉમેરો", ફોટો માટે "પ્રિસ્ક્રિપ્શન સ્કેન કરો", અથવા ગુજરાતી/હિન્દી/અંગ્રેજીમાં બોલી ખાતરી કર્યા પછી સ્ટોક ભરવા "બોલીને / ચૅટથી ઉમેરો" પસંદ કરો.',
+          speech: 'પગલું એક. નીચે દવા અથવા Rx ટેબ ખોલો. જાતે લખવા દવા ઉમેરો, ફોટો માટે પ્રિસ્ક્રિપ્શન સ્કેન કરો, અથવા બોલીને ઉમેરવા વૉઇસ ચૅટ પસંદ કરી અવાજની ખાતરી પછી સ્ટોક ભરો.',
         },
         {
           id: 'rx-manual-form',

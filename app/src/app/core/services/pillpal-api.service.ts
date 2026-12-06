@@ -122,6 +122,40 @@ export interface ManualPrescriptionPayload {
   doctor_name?: string | null;
   medications: ManualMedicationInput[];
   activate_immediately: boolean;
+  extraction_provider?: string | null;
+}
+
+export interface AssistantMedicationDraftDto {
+  drug_name_as_written: string;
+  strength: string;
+  form: string;
+  frequency: string;
+  morning: boolean;
+  noon: boolean;
+  night: boolean;
+  schedule_times: string[];
+  food_timing: 'before_food' | 'after_food' | 'with_food' | 'unspecified';
+  duration_days?: number | null;
+  quantity?: number | null;
+  dose_units_per_intake: number;
+  matched_existing_med_id?: string | null;
+  matched_existing_med_name?: string | null;
+  action_mode: 'add' | 'refill';
+  missing_fields: string[];
+  confidence: number;
+}
+
+export interface AssistantChatResponse {
+  intent: 'add_medication' | 'refill' | 'routine_question' | 'clarify' | 'safety_blocked';
+  provider: string;
+  blocked: boolean;
+  safety_category?: string | null;
+  reply: string;
+  can_commit_stock: boolean;
+  needs_user_confirmation: boolean;
+  medications: AssistantMedicationDraftDto[];
+  missing_fields: string[];
+  suggested_chips: string[];
 }
 
 export interface PrescriptionDto {
@@ -699,6 +733,25 @@ export class PillPalApiService {
       token,
       () => this.store.safetyCheck(text),
       (headers) => firstValueFrom(this.http.post<SafetyCheckResponse>(this.cfg.endpoint('/api/v1/safety/check'), { text }, { headers })),
+    );
+  }
+
+  assistantChat(
+    token: string,
+    personId: string,
+    payload: { message: string; language: string; ocr_context?: string | null },
+  ): Promise<AssistantChatResponse> {
+    return this.dispatch(
+      token,
+      () => this.store.assistantChat(personId, payload),
+      (headers) =>
+        firstValueFrom(
+          this.http.post<AssistantChatResponse>(
+            this.cfg.endpoint(`/api/v1/persons/${personId}/assistant/chat`),
+            payload,
+            { headers },
+          ),
+        ),
     );
   }
 }

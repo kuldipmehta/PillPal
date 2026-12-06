@@ -243,7 +243,8 @@ public sealed record ManualPrescriptionCreateRequest(
     string? DoctorName,
     DateOnly? PrescriptionDate,
     List<ManualMedicationInput> Medications,
-    bool ActivateImmediately = false);
+    bool ActivateImmediately = false,
+    string? ExtractionProvider = null);
 
 public sealed record PrescriptionDto(
     string Id,
@@ -346,3 +347,52 @@ public sealed record SafetyCheckResponse(
     bool Blocked,
     string Message,
     List<string> MatchedRules);
+
+public sealed record AssistantChatRequest(
+    string Message,
+    string Language = "en",
+    string? OcrContext = null);
+
+public sealed class AssistantMedicationDraftDto
+{
+    [JsonPropertyName("drug_name_as_written")] public string DrugNameAsWritten { get; set; } = string.Empty;
+    [JsonPropertyName("strength")] public string Strength { get; set; } = string.Empty;
+    [JsonPropertyName("form")] public string Form { get; set; } = "tablet";
+    [JsonPropertyName("frequency")] public string Frequency { get; set; } = "OD";
+    [JsonPropertyName("morning")] public bool Morning { get; set; } = true;
+    [JsonPropertyName("noon")] public bool Noon { get; set; }
+    [JsonPropertyName("night")] public bool Night { get; set; }
+    [JsonPropertyName("schedule_times")] public List<string> ScheduleTimes { get; set; } = new() { "08:00" };
+    [JsonPropertyName("food_timing")] public string FoodTiming { get; set; } = "after_food";
+    [JsonPropertyName("duration_days")] public int? DurationDays { get; set; }
+    [JsonPropertyName("quantity")] public double? Quantity { get; set; }
+    [JsonPropertyName("dose_units_per_intake")] public double DoseUnitsPerIntake { get; set; } = 1.0;
+    [JsonPropertyName("matched_existing_med_id")] public string? MatchedExistingMedId { get; set; }
+    [JsonPropertyName("matched_existing_med_name")] public string? MatchedExistingMedName { get; set; }
+    [JsonPropertyName("action_mode")] public string ActionMode { get; set; } = "add";
+    [JsonPropertyName("missing_fields")] public List<string> MissingFields { get; set; } = new();
+    [JsonPropertyName("confidence")] public double Confidence { get; set; } = 0.85;
+}
+
+public sealed class FastApiAssistantParseResult
+{
+    [JsonPropertyName("intent")] public string Intent { get; set; } = "add_medication";
+    [JsonPropertyName("provider")] public string Provider { get; set; } = "multilingual_rule_assistant";
+    [JsonPropertyName("reply")] public string Reply { get; set; } = string.Empty;
+    [JsonPropertyName("medications")] public List<AssistantMedicationDraftDto> Medications { get; set; } = new();
+    [JsonPropertyName("missing_fields")] public List<string> MissingFields { get; set; } = new();
+    [JsonPropertyName("suggested_chips")] public List<string> SuggestedChips { get; set; } = new();
+    [JsonPropertyName("needs_user_confirmation")] public bool NeedsUserConfirmation { get; set; } = true;
+}
+
+public sealed record AssistantChatResponse(
+    string Intent,
+    string Provider,
+    bool Blocked,
+    string? SafetyCategory,
+    string Reply,
+    bool CanCommitStock,
+    bool NeedsUserConfirmation,
+    List<AssistantMedicationDraftDto> Medications,
+    List<string> MissingFields,
+    List<string> SuggestedChips);

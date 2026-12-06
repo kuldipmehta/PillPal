@@ -58,3 +58,61 @@ def test_extract_natural_rx_strips_verbs_and_parses_bare_strength():
     assert meds[1]["frequency"] == "OD"
     assert meds[1]["food_timing"] == "before_food"
     assert meds[1]["quantity"] == 6
+
+
+def test_assistant_parses_gujarati_and_gujlish_with_stock_and_slots():
+    resp = client.post(
+        "/api/v1/assistant/parse",
+        json={
+            "message": "સવારે જમ્યા પહેલા પૅન-ડી ૪૦ ૧૫ દિવસ માટે ઉમેરો",
+            "language": "gu",
+            "existing_medications": [],
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["intent"] == "add_medication"
+    assert data["needs_user_confirmation"] is True
+    assert len(data["medications"]) == 1
+    med = data["medications"][0]
+    assert med["strength"] == "40 mg"
+    assert med["morning"] is True
+    assert med["noon"] is False
+    assert med["night"] is False
+    assert med["food_timing"] == "before_food"
+    assert med["duration_days"] == 15
+    assert med["quantity"] == 15.0
+
+
+def test_assistant_matches_existing_medicine_for_refill_draft():
+    resp = client.post(
+        "/api/v1/assistant/parse",
+        json={
+            "message": "Refill Dolo 650 15 tablets",
+            "language": "en",
+            "existing_medications": [
+                {"id": "med-1", "drug_name_as_written": "Dolo", "strength": "650 mg"}
+            ],
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["intent"] == "refill"
+    assert data["medications"][0]["matched_existing_med_id"] == "med-1"
+    assert data["medications"][0]["quantity"] == 15.0
+    assert data["medications"][0]["action_mode"] == "refill"
+
+
+def test_assistant_detects_routine_question_without_creating_draft():
+    resp = client.post(
+        "/api/v1/assistant/parse",
+        json={
+            "message": "What medicines do I take tonight?",
+            "language": "en",
+            "existing_medications": [],
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["intent"] == "routine_question"
+    assert data["medications"] == []

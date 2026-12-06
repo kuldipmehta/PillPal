@@ -39,9 +39,11 @@ export class PrescriptionVerifyComponent implements OnChanges {
   @Input() person: PersonDto | null = null;
   @Input() isReadOnly = false;
   @Input() lang: LanguageCode = 'en';
+  @Input() refreshSeq = 0;
   @Output() statusChanged = new EventEmitter<string>();
   @Output() errorOccurred = new EventEmitter<string>();
   @Output() openGuide = new EventEmitter<void>();
+  @Output() openChat = new EventEmitter<string | null>();
 
   readonly forms = ['tablet', 'capsule', 'syrup', 'drops', 'injection', 'inhaler', 'other'];
 
@@ -418,6 +420,8 @@ export class PrescriptionVerifyComponent implements OnChanges {
     switch ((provider || '').toLowerCase()) {
       case 'fastapi_extractor':
         return { icon: 'sparkles-outline', label: this.t('providerAuto') };
+      case 'voice_chat_confirmed':
+        return { icon: 'chatbubbles-outline', label: this.t('providerVoiceChat') };
       case 'rule_fallback':
       case 'dotnet_fallback_parser':
       case 'local_parser':

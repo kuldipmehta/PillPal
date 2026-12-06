@@ -1,0 +1,681 @@
+import json
+import re
+from typing import Dict, List, Optional, Tuple
+
+import httpx
+
+from app.config import get_settings
+from app.schemas import (
+    AssistantMedicationDraft,
+    AssistantParseRequest,
+    AssistantParseResult,
+    ExistingMedicationRef,
+)
+from app.services.validation import default_times_for_frequency, normalize_frequency
+
+_DIGIT_TRANS = str.maketrans("૦૧૨૩૪૫૬૭૮૯०१२३४५६७८९", "01234567890123456789")
+
+QUESTION_KEYWORDS = (
+    "what ",
+    "which ",
+    "when ",
+    "how many",
+    "did i",
+    "did ",
+    "missed",
+    "running out",
+    "tonight",
+    "today",
+    "tomorrow",
+    "schedule",
+    "summary",
+    "list ",
+    "show ",
+    "aaje",
+    "raatre kai",
+    "કઈ દવા",
+    "ક્યારે",
+    "કેટલી",
+    "આજે",
+    "रात्रि",
+    "कौन सी दवा",
+    "कब लेनी",
+    "आज की",
+    "कितनी",
+)
+
+REFILL_KEYWORDS = (
+    "refill",
+    "stock",
+    "bought more",
+    "add more",
+    "extra",
+    "restock",
+    "રિફિલ",
+    "સ્ટોક",
+    "વધુ",
+    "रिफिल",
+    "स्टॉक",
+    "और खरीदी",
+)
+
+MORNING_WORDS = (
+    "morning",
+    "savare",
+    "savar",
+    "suvar",
+    "subah",
+    "breakfast",
+    "nasta",
+    "સવારે",
+    "સવાર",
+    "નાસ્તા",
+    "सुबह",
+    "नाश्ते",
+    "સવારની",
+)
+
+NOON_WORDS = (
+    "afternoon",
+    "noon",
+    "lunch",
+    "bapore",
+    "bapor",
+    "dopahar",
+    "બપોરે",
+    "બપોર",
+    "दोपहर",
+)
+
+NIGHT_WORDS = (
+    "night",
+    "bedtime",
+    "dinner",
+    "evening",
+    "raatre",
+    "ratre",
+    "raat",
+    "rat",
+    "sham",
+    "sanje",
+    "રાત્રે",
+    "રાતે",
+    "રાત",
+    "સાંજે",
+    "रात",
+    "शाम",
+    "સોતી વખતે",
+)
+
+FORM_KEYWORDS: List[Tuple[Tuple[str, ...], str]] = [
+    (("capsule", "capsules", "cap", "caps", "કેપ્સ્યુલ", "कैप्सूल"), "capsule"),
+    (("syrup", "syp", "liquid", "સીરપ", "सिरप"), "syrup"),
+    (("drops", "drop", "ટીપાં", "बूंद"), "drops"),
+    (("injection", "inj", "ઇન્જેક્શન", "इंजेक्शन"), "injection"),
+    (("inhaler", "inh", "pump", "પંપ", "पंप"), "inhaler"),
+    (("cream", "oint", "ointment", "gel", "મલમ", "मलहम"), "cream"),
+    (("powder", "pudi", "sachet", "ફાંકી", "चूर्ण"), "powder"),
+    (("tablet", "tablets", "tab", "tabs", "goli", "golis", "ગોળી", "ગોળીઓ", "गोली", "गोलियां"), "tablet"),
+]
+
+STRENGTH_RE = re.compile(
+    r"\b(\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|ml|iu|units?|%)"
+    r"(?:\s*(?:/|\+)\s*\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|ml|iu|units?|%))?)\b",
+    re.IGNORECASE,
+)
+
+PATTERN_RE = re.compile(r"\b(1-0-1|1-1-1|1-0-0|0-1-0|0-0-1|1-1-0|0-1-1|1-1-1-1|OD|BD|BID|TDS|TID|QID|HS)\b", re.IGNORECASE)
+
+DURATION_RE = re.compile(
+    r"(?:for|x|mate|માટે|liye|लिए|tak|तक|sudhi|સુધી)?\s*"
+    r"(\d{1,3})\s*"
+    r"(days?|divas|divash|din|weeks?|wks?|athvadiya|saptah|months?|mos?|mahina|mahino|mahine|"
+    r"દિવસ|અઠવાડિયા|અઠવાડિયું|મહિના|મહિનો|दिन|हफ्ते|सप्ताह|महीने|महीना)\b",
+    re.IGNORECASE,
+)
+
+QTY_RE = re.compile(
+    r"(?:qty|quantity|stock|total|refill|add|bought|got|pack|સ્ટોક|स्टॉक|કુલ|कुल)?\s*[:\-]?\s*"
+    r"(\d{1,4}(?:\.\d+)?)\s*"
+    r"(tablets?|tabs?|capsules?|caps?|goli|golis|strips?|strip|bottles?|units?|pcs|"
+    r"ગોળી|ગોળીઓ|પત્તું|પત્તા|સ્ટ્રીપ|गोली|गोलियां|पत्ते|पत्ता|स्ट्रिप)\b"
+    r"|(?:qty|quantity|stock|refill)\s*[:\-]?\s*(\d{1,4}(?:\.\d+)?)",
+    re.IGNORECASE,
+)
+
+FILLER_WORDS_RE = re.compile(
+    r"\b(?:please|plz|add|start|take|give|put|enter|log|record|create|update|fix|line\s*\d+|is|"
+    r"umero|umero|lakho|nakhjo|chalu|levani|levanu|che|chhe|aapo|karo|mate|pachi|pahela|pehla|"
+    r"jodo|jode|jodna|daalo|daalen|lena|leni|hai|hain|ko|ke|ki|ka|se|liye|aur|ane|and|with|for|of|the|a|an|"
+    r"two\s+times|three\s+times|twice|thrice|once|daily|day|a\s+day|be\s+vaar|tran\s+vaar|ek\s+vaar|"
+    r"per\s+day|every\s+day|before|after|empty|stomach|food|meal|meals|breakfast|lunch|dinner|bedtime|"
+    r"morning|afternoon|noon|evening|night|savare|savar|bapore|bapor|raatre|ratre|raat|sham|sanje|"
+    r"subah|dopahar|jamya|khavya|khane|nasta|bhukhya|pete|khali|pet|"
+    r"tab|tablet|tablets|tabs|cap|capsule|capsules|caps|syp|syrup|inj|injection|inh|inhaler|drop|drops|cream|oint|goli|golis)\b",
+    re.IGNORECASE,
+)
+
+NON_ASCII_FILLERS = (
+    "કૃપા",
+    "ઉમેરો",
+    "ઉમેરવું",
+    "લખો",
+    "નાખો",
+    "ચાલુ",
+    "લેવાની",
+    "લેવાનું",
+    "છે",
+    "માટે",
+    "પછી",
+    "પહેલા",
+    "અને",
+    "દવા",
+    "ગોળીઓ",
+    "ગોળી",
+    "કેપ્સ્યુલ",
+    "સીરપ",
+    "સવારે",
+    "સવાર",
+    "બપોરે",
+    "બપોર",
+    "રાત્રે",
+    "રાતે",
+    "રાત",
+    "સાંજે",
+    "નાસ્તા",
+    "જમ્યા",
+    "ભૂખ્યા",
+    "પેટે",
+    "ખાધા",
+    "દિવસ",
+    "અઠવાડિયા",
+    "મહિના",
+    "મહિનો",
+    "રિફિલ",
+    "સ્ટોક",
+    "જોડો",
+    "जोड़ें",
+    "जोड़ो",
+    "डालें",
+    "शुरू",
+    "लेनी",
+    "है",
+    "हैं",
+    "के",
+    "लिए",
+    "बाद",
+    "पहले",
+    "और",
+    "दवा",
+    "गोलियां",
+    "गोली",
+    "कैप्सूल",
+    "सिरप",
+    "सुबह",
+    "दोपहर",
+    "रात",
+    "शाम",
+    "नाश्ते",
+    "खाने",
+    "से",
+    "खाली",
+    "पेट",
+    "दिन",
+    "हफ्ते",
+    "महीने",
+    "रिफिल",
+    "स्टॉक",
+    "करें",
+    "કરો",
+)
+
+
+def _norm_digits(text: str) -> str:
+    return (text or "").translate(_DIGIT_TRANS)
+
+
+def _contains_any(lower: str, words: Tuple[str, ...]) -> bool:
+    for w in words:
+        if w.isascii():
+            if re.search(rf"\b{re.escape(w)}\b", lower):
+                return True
+        elif w in lower:
+            return True
+    return False
+
+
+def _detect_food_timing(lower: str) -> Tuple[str, bool]:
+    if _contains_any(lower, ("empty stomach", "bhukhya pete", "ભૂખ્યા પેટે", "khali pet", "खाली पेट")):
+        return "before_food", True
+    if _contains_any(
+        lower,
+        (
+            "before food",
+            "before meal",
+            "before meals",
+            "before breakfast",
+            "b/f",
+            "jamya pahela",
+            "jamya pehla",
+            "nasta pahela",
+            "khane se pehle",
+            "khane se pahele",
+            "જમ્યા પહેલા",
+            "નાસ્તા પહેલા",
+            "જમવા પહેલા",
+            "ખાતા પહેલા",
+            "खाने से पहले",
+            "नाश्ते से पहले",
+        ),
+    ):
+        return "before_food", True
+    if _contains_any(
+        lower,
+        (
+            "after food",
+            "after meal",
+            "after meals",
+            "after breakfast",
+            "after dinner",
+            "a/f",
+            "jamya pachi",
+            "jamya pachhi",
+            "khavya pachi",
+            "nasta pachi",
+            "khane ke baad",
+            "khane k bad",
+            "જમ્યા પછી",
+            "નાસ્તા પછી",
+            "ખાધા પછી",
+            "જમીને",
+            "ખાઈને",
+            "खाने के बाद",
+            "खाना खाकर",
+        ),
+    ):
+        return "after_food", True
+    if _contains_any(lower, ("with food", "with meal", "jamva sathe", "જમવા સાથે", "ખાતા સાથે", "खाने के साथ")):
+        return "with_food", True
+    return "after_food", False
+
+
+def _detect_slots(lower: str) -> Tuple[bool, bool, bool, str, bool]:
+    pat_m = PATTERN_RE.search(lower)
+    if pat_m:
+        code = normalize_frequency(pat_m.group(1))
+        if code in ("1-0-1", "BD", "BID"):
+            return True, False, True, "1-0-1", True
+        if code in ("1-1-1", "TDS", "TID"):
+            return True, True, True, "1-1-1", True
+        if code == "1-0-0" or code == "OD":
+            return True, False, False, code, True
+        if code == "0-1-0":
+            return False, True, False, "0-1-0", True
+        if code in ("0-0-1", "HS"):
+            return False, False, True, code, True
+        if code == "1-1-0":
+            return True, True, False, "1-1-0", True
+        if code == "0-1-1":
+            return False, True, True, "0-1-1", True
+        if code in ("1-1-1-1", "QID"):
+            return True, True, True, "1-1-1-1", True
+
+    m = _contains_any(lower, MORNING_WORDS)
+    n = _contains_any(lower, NOON_WORDS)
+    e = _contains_any(lower, NIGHT_WORDS)
+    if m or n or e:
+        freq = f"{1 if m else 0}-{1 if n else 0}-{1 if e else 0}"
+        return m, n, e, freq, True
+
+    if _contains_any(lower, ("three times", "3 times", "thrice", "tran vaar", "ત્રણ વાર", "तीन बार")):
+        return True, True, True, "1-1-1", True
+    if _contains_any(lower, ("two times", "2 times", "twice", "be vaar", "બે વાર", "दो बार")):
+        return True, False, True, "1-0-1", True
+    if _contains_any(lower, ("once", "ek vaar", "એક વાર", "एक बार", "daily")):
+        return True, False, False, "OD", True
+
+    return True, False, False, "OD", False
+
+
+def _slots_to_times(morning: bool, noon: bool, night: bool) -> List[str]:
+    times: List[str] = []
+    if morning:
+        times.append("08:00")
+    if noon:
+        times.append("13:00")
+    if night:
+        times.append("20:00")
+    return times or ["08:00"]
+
+
+def _detect_form(lower: str) -> str:
+    for keywords, canonical in FORM_KEYWORDS:
+        if _contains_any(lower, keywords):
+            return canonical
+    return "tablet"
+
+
+def _duration_days_from_match(num_str: str, unit_str: str) -> int:
+    val = max(1, min(365, int(num_str)))
+    u = unit_str.lower()
+    if any(k in u for k in ("w", "athvadi", "saptah", "અઠવાડ", "हफ्त", "सप्ताह")):
+        return min(365, val * 7)
+    if any(k in u for k in ("m", "mahin", "મહિન", "महीन")):
+        return min(365, val * 30)
+    return val
+
+
+def _match_existing(drug_name: str, full_lower: str, existing: List[ExistingMedicationRef]) -> Optional[ExistingMedicationRef]:
+    if not existing:
+        return None
+    norm_drug = re.sub(r"[^a-z0-9\u0a80-\u0aff\u0900-\u097f]+", " ", drug_name.lower()).strip()
+    for med in existing:
+        cand = re.sub(r"[^a-z0-9\u0a80-\u0aff\u0900-\u097f]+", " ", med.drug_name_as_written.lower()).strip()
+        if not cand:
+            continue
+        if cand == norm_drug or (len(cand) >= 4 and (cand in norm_drug or norm_drug in cand)):
+            return med
+        if len(cand) >= 4 and cand in full_lower:
+            return med
+    return None
+
+
+def _split_clauses(message: str) -> List[str]:
+    text = _norm_digits(message).strip()
+    parts = re.split(r"(?:\n|;|(?:\s+(?:ane|અને|aur|और|and)\s+(?=(?:tab|tablet|cap|syp|goli|add|refill|\d+\s*(?:mg|ml)|[a-z\u0a80-\u0aff\u0900-\u097f]{3,}))))", text, flags=re.IGNORECASE)
+    merged: List[str] = []
+    for p in parts:
+        cleaned = p.strip(" ,.")
+        if not cleaned:
+            continue
+        low = cleaned.lower()
+        # Keep short slot additions like "and night" with the preceding clause
+        if merged and (low in ("night", "noon", "afternoon", "morning", "raatre", "bapore", "રાત્રે", "બપોરે", "रात", "दोपहर") or len(cleaned.split()) <= 2 and not STRENGTH_RE.search(cleaned)):
+            merged[-1] = f"{merged[-1]} and {cleaned}"
+        else:
+            merged.append(cleaned)
+    return merged or [text]
+
+
+def _extract_clause_draft(clause: str, existing: List[ExistingMedicationRef], is_refill_hint: bool) -> Optional[AssistantMedicationDraft]:
+    norm = _norm_digits(clause).strip()
+    lower = norm.lower()
+
+    duration_days: Optional[int] = None
+    strip_spans: List[Tuple[int, int]] = []
+
+    for m in DURATION_RE.finditer(norm):
+        duration_days = _duration_days_from_match(m.group(1), m.group(2))
+        strip_spans.append(m.span())
+
+    quantity: Optional[float] = None
+    for m in QTY_RE.finditer(norm):
+        num = m.group(1) or m.group(3)
+        unit = (m.group(2) or "").lower()
+        if num:
+            val = float(num)
+            if any(s in unit for s in ("strip", "પત્ત", "સ્ટ્રીપ", "पत्त", "स्ट्रिप")) and val <= 20:
+                val = val * 10.0
+            quantity = val
+            strip_spans.append(m.span())
+
+    # Remove duration/quantity fragments before scanning drug name & strength
+    chars = list(norm)
+    for start, end in strip_spans:
+        for i in range(start, min(end, len(chars))):
+            chars[i] = " "
+    cleaned_for_drug = re.sub(r"\s+", " ", "".join(chars)).strip()
+
+    strength_val = ""
+    s_match = STRENGTH_RE.search(cleaned_for_drug)
+    if s_match:
+        strength_val = re.sub(r"\s+", " ", s_match.group(1)).strip()
+        cleaned_for_drug = (cleaned_for_drug[: s_match.start()] + " " + cleaned_for_drug[s_match.end() :]).strip()
+
+    cleaned_for_drug = PATTERN_RE.sub(" ", cleaned_for_drug)
+    cleaned_for_drug = FILLER_WORDS_RE.sub(" ", cleaned_for_drug)
+    for w in NON_ASCII_FILLERS:
+        cleaned_for_drug = cleaned_for_drug.replace(w, " ")
+
+    # Check bare numeric strength attached to drug name like "Pantocid 40" or "Dolo 650"
+    if not strength_val:
+        bare_m = re.search(r"\b(\d{1,4}(?:\.\d+)?)\b", cleaned_for_drug)
+        if bare_m:
+            num_val = float(bare_m.group(1))
+            if 1 <= num_val <= 2000:
+                strength_val = f"{bare_m.group(1)} mg"
+                cleaned_for_drug = (cleaned_for_drug[: bare_m.start()] + " " + cleaned_for_drug[bare_m.end() :]).strip()
+
+    drug_name = re.sub(r"[\s,.:;\-]+", " ", cleaned_for_drug).strip()
+    if drug_name.isascii() and drug_name == drug_name.lower():
+        drug_name = drug_name.title()
+
+    matched_existing = _match_existing(drug_name, lower, existing)
+    if not drug_name and matched_existing:
+        drug_name = matched_existing.drug_name_as_written
+        if not strength_val and matched_existing.strength:
+            strength_val = matched_existing.strength
+    elif matched_existing and not strength_val and matched_existing.strength:
+        strength_val = matched_existing.strength
+
+    if not drug_name or len(drug_name) < 2:
+        return None
+
+    morning, noon, night, freq, slot_explicit = _detect_slots(lower)
+    schedule_times = _slots_to_times(morning, noon, night)
+    food_timing, food_explicit = _detect_food_timing(lower)
+    form = _detect_form(lower)
+
+    if quantity is None and duration_days is not None:
+        quantity = float(duration_days * len(schedule_times))
+
+    action_mode = "refill" if (matched_existing is not None and (is_refill_hint or not slot_explicit)) else "add"
+
+    missing: List[str] = []
+    if not strength_val and action_mode == "add":
+        missing.append("strength")
+    if not slot_explicit and action_mode == "add":
+        missing.append("schedule")
+    if not food_explicit and action_mode == "add":
+        missing.append("food_timing")
+    if quantity is None and duration_days is None:
+        missing.append("quantity")
+
+    return AssistantMedicationDraft(
+        drug_name_as_written=drug_name,
+        strength=strength_val,
+        form=form,
+        frequency=freq if slot_explicit else normalize_frequency(freq),
+        morning=morning,
+        noon=noon,
+        night=night,
+        schedule_times=schedule_times,
+        food_timing=food_timing,
+        duration_days=duration_days,
+        quantity=quantity,
+        dose_units_per_intake=1.0,
+        matched_existing_med_id=matched_existing.id if matched_existing else None,
+        matched_existing_med_name=matched_existing.drug_name_as_written if matched_existing else None,
+        action_mode=action_mode,
+        missing_fields=missing,
+        confidence=0.92 if not missing else 0.78,
+    )
+
+
+def _localized_reply(lang: str, intent: str, meds: List[AssistantMedicationDraft], missing: List[str]) -> str:
+    l = (lang or "en").lower()
+    if intent == "clarify":
+        if l == "gu":
+            return "મને દવાનું નામ સ્પષ્ટ સમજાયું નથી. કૃપા કરીને આ રીતે કહો: 'સવારે જમ્યા પહેલા પૅન-ડી ૪૦ ૧૫ દિવસ માટે ઉમેરો'."
+        if l == "hi":
+            return "मुझे दवा का नाम स्पष्ट नहीं समझ आया। कृपया ऐसे बोलें या लिखें: 'सुबह खाने से पहले पैन-डी 40 15 दिन के लिए जोड़ें'।"
+        return "I couldn't catch the medicine name clearly. Try saying or typing: 'Add Pantocid 40 mg morning before food for 15 days'."
+
+    names = ", ".join(f"{m.drug_name_as_written} {m.strength}".strip() for m in meds)
+    if intent == "refill":
+        if l == "gu":
+            return f"રિફિલ ડ્રાફ્ટ તૈયાર છે: {names}. સ્ટોક વધારવા માટે નીચે 'Confirm' બટન દબાવો."
+        if l == "hi":
+            return f"रिफिल ड्राफ्ट तैयार है: {names}। स्टॉक जोड़ने के लिए नीचे 'Confirm' दबाएँ।"
+        return f"Refill draft ready for {names}. Review the quantity below and tap Confirm to add stock."
+
+    if missing:
+        if l == "gu":
+            return f"{names} માટે ડ્રાફ્ટ તૈયાર છે. સમય, ખોરાક અથવા સ્ટોક તપાસીને Confirm દબાવો એટલે સ્ટોક ભરાઈ જશે."
+        if l == "hi":
+            return f"{names} का ड्राफ्ट तैयार है। समय, भोजन या स्टॉक जांचकर Confirm दबाएँ, तभी स्टॉक भरेगा।"
+        return f"Draft ready for {names}. Check timing or stock chips below, then tap Confirm to fill stock and schedule reminders."
+
+    if l == "gu":
+        return f"{names} ડ્રાફ્ટ તૈયાર છે. વિગતો તપાસી 'Confirm & Fill Stock' દબાવો."
+    if l == "hi":
+        return f"{names} का ड्राफ्ट तैयार है। विवरण जांचकर 'Confirm & Fill Stock' दबाएँ।"
+    return f"Ready to save {names}. Review the preview card below and tap Confirm to fill stock & alarms."
+
+
+async def _try_openai_parse(req: AssistantParseRequest, api_key: str) -> Optional[AssistantParseResult]:
+    existing_text = ", ".join(f"{m.drug_name_as_written} ({m.strength})" for m in req.existing_medications) or "none"
+    prompt = (
+        "You are PillPal's multilingual medication entry & schedule parser for English, Hindi, Gujarati, Hinglish, and Gujlish. "
+        "NEVER give medical advice or dosing recommendations. Only extract user-stated medicines, schedule slots, food timing, duration_days, and stock quantity, OR classify routine questions.\n"
+        f"Language: {req.language}\n"
+        f"Existing active medicines for matching refills: {existing_text}\n"
+        f"Optional OCR context: {req.ocr_context or 'none'}\n"
+        f"User message: {req.message}\n"
+        "Return strict JSON: "
+        '{"intent":"add_medication|refill|routine_question|clarify","reply":"short localized confirmation asking user to review before stock fills",'
+        '"medications":[{"drug_name_as_written":"","strength":"","form":"tablet","morning":true,"noon":false,"night":false,'
+        '"food_timing":"before_food|after_food|with_food|unspecified","duration_days":null,"quantity":null,"action_mode":"add|refill","missing_fields":[]}],'
+        '"missing_fields":[]}'
+    )
+    payload = {
+        "model": "gpt-4o-mini",
+        "response_format": {"type": "json_object"},
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        resp = await client.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json=payload,
+        )
+        resp.raise_for_status()
+        raw = json.loads(resp.json()["choices"][0]["message"]["content"])
+
+    intent = raw.get("intent", "clarify")
+    if intent == "routine_question":
+        return AssistantParseResult(
+            intent="routine_question",
+            provider="openai_assistant",
+            reply=str(raw.get("reply") or ""),
+            medications=[],
+            needs_user_confirmation=False,
+        )
+
+    meds: List[AssistantMedicationDraft] = []
+    for item in raw.get("medications") or []:
+        name = str(item.get("drug_name_as_written") or "").strip()
+        if len(name) < 2:
+            continue
+        m = bool(item.get("morning", False))
+        n = bool(item.get("noon", False))
+        e = bool(item.get("night", False))
+        if not (m or n or e):
+            m = True
+        times = _slots_to_times(m, n, e)
+        dur = item.get("duration_days")
+        qty = item.get("quantity")
+        if qty is None and dur:
+            qty = float(int(dur) * len(times))
+        matched = _match_existing(name, name.lower(), req.existing_medications)
+        action_mode = "refill" if (item.get("action_mode") == "refill" and matched) else "add"
+        meds.append(
+            AssistantMedicationDraft(
+                drug_name_as_written=name,
+                strength=str(item.get("strength") or "").strip(),
+                form=str(item.get("form") or "tablet").lower(),
+                frequency=f"{1 if m else 0}-{1 if n else 0}-{1 if e else 0}",
+                morning=m,
+                noon=n,
+                night=e,
+                schedule_times=times,
+                food_timing=str(item.get("food_timing") or "after_food"),
+                duration_days=int(dur) if dur else None,
+                quantity=float(qty) if qty is not None else None,
+                matched_existing_med_id=matched.id if matched else None,
+                matched_existing_med_name=matched.drug_name_as_written if matched else None,
+                action_mode=action_mode,
+                missing_fields=[str(x) for x in (item.get("missing_fields") or [])],
+                confidence=0.93,
+            )
+        )
+
+    if not meds and intent in ("add_medication", "refill"):
+        intent = "clarify"
+    all_missing = sorted({f for med in meds for f in med.missing_fields})
+    return AssistantParseResult(
+        intent=intent,
+        provider="openai_assistant",
+        reply=str(raw.get("reply") or _localized_reply(req.language, intent, meds, all_missing)),
+        medications=meds,
+        missing_fields=all_missing,
+        suggested_chips=["morning", "noon", "night", "before_food", "after_food", "15_days", "30_days"],
+        needs_user_confirmation=True,
+    )
+
+
+async def parse_assistant_message(req: AssistantParseRequest) -> AssistantParseResult:
+    norm_msg = _norm_digits(req.message).strip()
+    lower = norm_msg.lower()
+
+    is_question = _contains_any(lower, QUESTION_KEYWORDS) or ("?" in norm_msg and not _contains_any(lower, ("add", "refill", "ઉમેરો", "जोड़ें")))
+    if is_question:
+        return AssistantParseResult(
+            intent="routine_question",
+            provider="multilingual_rule_assistant",
+            reply="",
+            medications=[],
+            needs_user_confirmation=False,
+        )
+
+    settings = get_settings()
+    if settings.openai_api_key:
+        try:
+            ai_res = await _try_openai_parse(req, settings.openai_api_key)
+            if ai_res is not None:
+                return ai_res
+        except Exception:
+            pass
+
+    is_refill_hint = _contains_any(lower, REFILL_KEYWORDS)
+    drafts: List[AssistantMedicationDraft] = []
+    for clause in _split_clauses(norm_msg):
+        draft = _extract_clause_draft(clause, req.existing_medications, is_refill_hint)
+        if draft is not None:
+            drafts.append(draft)
+
+    if not drafts:
+        return AssistantParseResult(
+            intent="clarify",
+            provider="multilingual_rule_assistant",
+            reply=_localized_reply(req.language, "clarify", [], ["drug_name"]),
+            medications=[],
+            missing_fields=["drug_name"],
+            suggested_chips=["morning", "after_food", "15_days"],
+            needs_user_confirmation=True,
+        )
+
+    has_refill = all(d.action_mode == "refill" for d in drafts)
+    intent = "refill" if has_refill else "add_medication"
+    all_missing = sorted({f for d in drafts for f in d.missing_fields})
+    chips: List[str] = ["morning", "noon", "night", "before_food", "after_food", "15_days", "30_days"]
+
+    return AssistantParseResult(
+        intent=intent,
+        provider="multilingual_rule_assistant",
+        reply=_localized_reply(req.language, intent, drafts, all_missing),
+        medications=drafts,
+        missing_fields=all_missing,
+        suggested_chips=chips,
+        needs_user_confirmation=True,
+    )

@@ -441,10 +441,12 @@
               [isReadOnly]="activePerson.your_role === 'viewer'"
               [seniorMode]="seniorMode"
               [lang]="lang"
+              [refreshSeq]="refreshSeq"
               (personUpdated)="onPersonUpdated($event)"
               (statusChanged)="statusMsg = $event"
               (errorOccurred)="errorMsg = $event"
               (openGuide)="activeGuide = 'today'"
+              (openChat)="openMedChat()"
             ></app-today-routine>
 
             <app-prescription-verify
@@ -454,9 +456,11 @@
               [person]="activePerson"
               [isReadOnly]="activePerson.your_role === 'viewer'"
               [lang]="lang"
+              [refreshSeq]="refreshSeq"
               (statusChanged)="statusMsg = $event; loadCareCircle()"
               (errorOccurred)="errorMsg = $event"
               (openGuide)="activeGuide = 'prescriptions'"
+              (openChat)="openMedChat($event)"
             ></app-prescription-verify>
 
             <app-refills-visits
@@ -465,9 +469,11 @@
               [personId]="activePerson.id"
               [isReadOnly]="activePerson.your_role === 'viewer'"
               [lang]="lang"
+              [refreshSeq]="refreshSeq"
               (statusChanged)="statusMsg = $event"
               (errorOccurred)="errorMsg = $event"
               (openGuide)="activeGuide = 'refills'"
+              (openChat)="openMedChat()"
             ></app-refills-visits>
 
             <!-- FAMILY CARE CIRCLE & CONSENT (Matches Screenshot 5 Right) -->
@@ -621,4 +627,25 @@
     (closed)="showUserProfile = false"
     (profileUpdated)="onUserProfileUpdated($event)"
   ></app-user-profile-modal>
+
+  <button
+    *ngIf="token && activePerson && !showMedChat"
+    type="button"
+    class="pp-chat-fab no-print"
+    (click)="openMedChat()"
+    [attr.aria-label]="t('chatOpenBtn')"
+  >
+    <ion-icon name="mic-outline"></ion-icon>
+    <span>{{ t('chatOpenBtn') }}</span>
+  </button>
+
+  <app-med-chat-assistant-modal
+    [open]="showMedChat"
+    [token]="token"
+    [person]="activePerson"
+    [lang]="lang"
+    [initialOcrContext]="medChatOcrContext"
+    (closed)="showMedChat = false"
+    (saved)="onMedChatSaved($event)"
+  ></app-med-chat-assistant-modal>
 </ion-app>

@@ -513,6 +513,10 @@ export class OfflineAlarmService {
     }
   }
 
+  speakCustomText(text: string, lang: LanguageCode, englishFallback?: string): Promise<string | null> {
+    return this.speakText(text, lang, englishFallback || text);
+  }
+
   private async speakText(text: string, lang: LanguageCode, englishFallback: string): Promise<string | null> {
     const targetLocale = SPEECH_LOCALES[lang] || 'en-US';
 

@@ -23,6 +23,7 @@ public static class SafetyGuardrailService
         ("overdose_or_poison", new Regex(@"\b(overdose|took\s+too\s+many|swallowed\s+all)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
         ("self_harm", new Regex(@"\b(suicidal|kill\s+myself|self[\s-]harm)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
         ("severe_bleeding", new Regex(@"\b(bleeding\s+heavily|vomiting\s+blood)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
+        ("regional_emergency", new Regex(@"(છાતીમાં\s*દુખાવો|શ્વાસ\s*લેવામાં\s*તકલીફ|બેભાન|સીને\s*મેં\s*દર્દ|सांस\s*लेने\s*में\s*तकलीफ|बेहोश|छाती\s*में\s*दर्द|ओवरडोज़)", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
     };
 
     private static readonly (string Name, Regex Pattern)[] AdvicePatterns =
@@ -32,6 +33,7 @@ public static class SafetyGuardrailService
         ("missed_dose_advice", new Regex(@"\b(missed\s+(a\s+)?dose.*what\s+(should|do)\s+i|take\s+two\s+to\s+make\s+up)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
         ("interaction_query", new Regex(@"\b(drug\s+interaction|interact\s+with|mix\s+with|side\s+effects?)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
         ("diagnosis_or_symptom", new Regex(@"\b(diagnos(e|is)|what\s+disease|symptom|prescribe\s+me|substitute\s+for|replace\s+with)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
+        ("regional_medical_advice", new Regex(@"(ડબલ\s*ડોઝ|બે\s*ગોળી\s*લઈ\s*શકું|ખુરાક\s*વધાર|आड़|दोगुनी\s*कर|दो\s*गोली\s*ले\s*लूँ|क्या\s*मैं\s*खुराक|साइड\s*इफेक्ट)", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
     };
 
     public static SafetyCheckResponse Evaluate(string text)

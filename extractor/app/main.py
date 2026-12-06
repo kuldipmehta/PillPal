@@ -2,7 +2,8 @@ from typing import Optional
 
 from fastapi import FastAPI, File, Form, UploadFile
 
-from app.schemas import ExtractionResult
+from app.schemas import AssistantParseRequest, AssistantParseResult, ExtractionResult
+from app.services.chat_assistant import parse_assistant_message
 from app.services.extraction import extract_prescription
 
 app = FastAPI(
@@ -32,3 +33,8 @@ async def extract_endpoint(
         content_type=content_type,
         ocr_text_override=ocr_text_override,
     )
+
+
+@app.post("/api/v1/assistant/parse", response_model=AssistantParseResult)
+async def parse_assistant_endpoint(req: AssistantParseRequest):
+    return await parse_assistant_message(req)

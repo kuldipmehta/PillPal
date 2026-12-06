@@ -17,9 +17,11 @@ export class RefillsVisitsComponent implements OnChanges {
   @Input({ required: true }) personId!: string;
   @Input() isReadOnly = false;
   @Input() lang: LanguageCode = 'en';
+  @Input() refreshSeq = 0;
   @Output() statusChanged = new EventEmitter<string>();
   @Output() errorOccurred = new EventEmitter<string>();
   @Output() openGuide = new EventEmitter<void>();
+  @Output() openChat = new EventEmitter<void>();
 
   medications: MedicationDto[] = [];
   appointments: AppointmentDto[] = [];

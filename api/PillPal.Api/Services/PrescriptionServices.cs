@@ -227,6 +227,212 @@ public sealed class ExtractionClient
         return ParseFallback(text);
     }
 
+    public async Task<FastApiAssistantParseResult> ParseAssistantAsync(
+        string message,
+        string language,
+        IEnumerable<(string Id, string Name, string Strength)> existingMeds,
+        string? ocrContext,
+        CancellationToken ct = default)
+    {
+        var existingList = existingMeds.Select(m => new { id = m.Id, drug_name_as_written = m.Name, strength = m.Strength }).ToList();
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(_baseUrl))
+            {
+                var body = JsonSerializer.Serialize(new
+                {
+                    message,
+                    language,
+                    existing_medications = existingList,
+                    ocr_context = ocrContext
+                });
+                using var content = new StringContent(body, Encoding.UTF8, "application/json");
+                var resp = await _http.PostAsync($"{_baseUrl}/api/v1/assistant/parse", content, ct);
+                if (resp.IsSuccessStatusCode)
+                {
+                    var json = await resp.Content.ReadAsStringAsync(ct);
+                    var parsed = JsonSerializer.Deserialize<FastApiAssistantParseResult>(json);
+                    if (parsed is not null) return parsed;
+                }
+            }
+        }
+        catch
+        {
+            // Fall through to local deterministic .NET assistant parser
+        }
+
+        return ParseAssistantFallback(message, language, existingMeds.ToList());
+    }
+
+    private static string NormalizeIndicDigits(string input)
+    {
+        if (string.IsNullOrEmpty(input)) return string.Empty;
+        var sb = new StringBuilder(input.Length);
+        foreach (var ch in input)
+        {
+            if (ch is >= '૦' and <= '૯') sb.Append((char)('0' + (ch - '૦')));
+            else if (ch is >= '०' and <= '९') sb.Append((char)('0' + (ch - '०')));
+            else sb.Append(ch);
+        }
+        return sb.ToString();
+    }
+
+    private static FastApiAssistantParseResult ParseAssistantFallback(
+        string message,
+        string language,
+        List<(string Id, string Name, string Strength)> existingMeds)
+    {
+        var norm = NormalizeIndicDigits(message).Trim();
+        var lower = norm.ToLowerInvariant();
+        var isQuestion = lower.Contains('?') ||
+                         Regex.IsMatch(lower, @"\b(what|which|when|how many|missed|running out|tonight|today|tomorrow|schedule|summary)\b") ||
+                         lower.Contains("કઈ દવા") || lower.Contains("આજે") || lower.Contains("ક્યારે") ||
+                         lower.Contains("कौन सी दवा") || lower.Contains("आज") || lower.Contains("कब");
+
+        if (isQuestion)
+        {
+            return new FastApiAssistantParseResult
+            {
+                Intent = "routine_question",
+                Provider = "dotnet_fallback_assistant",
+                Reply = string.Empty,
+                NeedsUserConfirmation = false
+            };
+        }
+
+        var isRefill = Regex.IsMatch(lower, @"\b(refill|stock|add more|bought|restock)\b") ||
+                       lower.Contains("રિફિલ") || lower.Contains("સ્ટોક") ||
+                       lower.Contains("रिफिल") || lower.Contains("स्टॉक");
+
+        var morning = Regex.IsMatch(lower, @"\b(morning|savare|savar|subah|breakfast|1-0-0|1-0-1|1-1-1|1-1-0|od|bd|bid|tds|tid)\b") ||
+                      lower.Contains("સવારે") || lower.Contains("સવાર") || lower.Contains("सुबह");
+        var noon = Regex.IsMatch(lower, @"\b(noon|afternoon|bapore|bapor|dopahar|lunch|0-1-0|1-1-1|1-1-0|0-1-1|tds|tid)\b") ||
+                   lower.Contains("બપોરે") || lower.Contains("બપોર") || lower.Contains("दोपहर");
+        var night = Regex.IsMatch(lower, @"\b(night|bedtime|dinner|evening|raatre|ratre|raat|sham|0-0-1|1-0-1|1-1-1|0-1-1|bd|bid|tds|tid|hs)\b") ||
+                    lower.Contains("રાત્રે") || lower.Contains("રાતે") || lower.Contains("રાત") || lower.Contains("સાંજે") ||
+                    lower.Contains("रात") || lower.Contains("शाम");
+        var slotExplicit = morning || noon || night;
+        if (!slotExplicit) morning = true;
+
+        var times = new List<string>();
+        if (morning) times.Add("08:00");
+        if (noon) times.Add("13:00");
+        if (night) times.Add("20:00");
+
+        var food = (Regex.IsMatch(lower, @"\b(before\s+food|before\s+breakfast|before\s+meal|empty\s+stomach|b/f|jamya\s+pahela|jamya\s+pehla|khane\s+se\s+pehle|bhukhya\s+pete|khali\s+pet)\b") ||
+                    lower.Contains("જમ્યા પહેલા") || lower.Contains("નાસ્તા પહેલા") || lower.Contains("ભૂખ્યા પેટે") ||
+                    lower.Contains("खाने से पहले") || lower.Contains("खाली पेट"))
+            ? "before_food"
+            : (Regex.IsMatch(lower, @"\b(with\s+food|with\s+meal)\b") || lower.Contains("જમવા સાથે") || lower.Contains("खाने के साथ"))
+                ? "with_food"
+                : "after_food";
+
+        int? durDays = null;
+        var dm = Regex.Match(norm, @"\b(\d{1,3})\s*(days?|divas|din|weeks?|wks?|months?|mos?|દિવસ|दिन|અઠવાડિયા|हफ्ते|મહિના|महीने)", RegexOptions.IgnoreCase);
+        if (dm.Success && int.TryParse(dm.Groups[1].Value, out var dVal))
+        {
+            var u = dm.Groups[2].Value.ToLowerInvariant();
+            durDays = u.StartsWith('w') || u.Contains("અઠવાડ") || u.Contains("हफ्त") ? dVal * 7
+                : u.StartsWith('m') || u.Contains("મહિન") || u.Contains("महीन") ? dVal * 30
+                : dVal;
+        }
+
+        double? qty = null;
+        var qm = Regex.Match(norm, @"(?:qty|quantity|stock|total|refill|add)?\s*[:\-]?\s*(\d{1,4}(?:\.\d+)?)\s*(tablets?|tabs?|capsules?|caps?|goli|golis|strips?|units?|ગોળી|ગોળીઓ|गोली|गोलियां)", RegexOptions.IgnoreCase);
+        if (qm.Success && double.TryParse(qm.Groups[1].Value, out var qVal))
+        {
+            qty = qm.Groups[2].Value.ToLowerInvariant().Contains("strip") ? qVal * 10 : qVal;
+        }
+        else if (durDays.HasValue)
+        {
+            qty = durDays.Value * times.Count;
+        }
+
+        var stripped = norm;
+        if (dm.Success) stripped = stripped.Replace(dm.Value, " ");
+        if (qm.Success) stripped = stripped.Replace(qm.Value, " ");
+
+        var sm = Regex.Match(stripped, @"\b(\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|ml|iu|units?|%))\b", RegexOptions.IgnoreCase);
+        var strength = sm.Success ? sm.Groups[1].Value.Trim() : "";
+        if (sm.Success) stripped = stripped.Replace(sm.Value, " ");
+
+        stripped = Regex.Replace(stripped, @"\b(please|add|start|take|refill|stock|umero|lakho|jodo|che|chhe|hai|hain|mate|liye|for|with|and|ane|aur|tab|tablet|tablets|cap|capsule|syp|syrup|goli|golis|morning|afternoon|noon|night|evening|savare|bapore|raatre|raat|subah|dopahar|sham|before|after|food|meal|meals|breakfast|dinner|jamya|pahela|pachi|pehle|baad|od|bd|bid|tds|tid|hs|1-0-1|1-1-1|1-0-0|0-1-0|0-0-1)\b", " ", RegexOptions.IgnoreCase);
+        foreach (var gu in new[] { "સવારે", "બપોરે", "રાત્રે", "રાતે", "જમ્યા", "પહેલા", "પછી", "દિવસ", "માટે", "ઉમેરો", "ગોળી", "રિફિલ", "સ્ટોક", "સુબહ", "सुबह", "दोपहर", "रात", "खाने", "से", "पहले", "बाद", "दिन", "के", "लिए", "जोड़ें", "रिफिल", "स्टॉक" })
+            stripped = stripped.Replace(gu, " ");
+
+        if (string.IsNullOrEmpty(strength))
+        {
+            var bare = Regex.Match(stripped, @"\b(\d{1,4}(?:\.\d+)?)\b");
+            if (bare.Success && double.TryParse(bare.Groups[1].Value, out var bv) && bv is >= 1 and <= 2000)
+            {
+                strength = $"{bare.Groups[1].Value} mg";
+                stripped = stripped.Replace(bare.Value, " ");
+            }
+        }
+
+        var drugName = Regex.Replace(stripped, @"[\s,.:;\-]+", " ").Trim();
+        var matched = existingMeds.FirstOrDefault(m =>
+            !string.IsNullOrWhiteSpace(m.Name) &&
+            (string.Equals(m.Name, drugName, StringComparison.OrdinalIgnoreCase) ||
+             (m.Name.Length >= 4 && lower.Contains(m.Name.ToLowerInvariant()))));
+
+        if (string.IsNullOrWhiteSpace(drugName) && matched != default)
+            drugName = matched.Name;
+
+        if (string.IsNullOrWhiteSpace(drugName) || drugName.Length < 2)
+        {
+            return new FastApiAssistantParseResult
+            {
+                Intent = "clarify",
+                Provider = "dotnet_fallback_assistant",
+                Reply = language == "gu"
+                    ? "કૃપા કરીને દવાનું નામ, સમય (સવાર/રાત) અને દિવસ લખો અથવા બોલો."
+                    : language == "hi"
+                        ? "कृपया दवा का नाम, समय (सुबह/रात) और दिन लिखें या बोलें।"
+                        : "Please say or type the medicine name, timing, and days.",
+                MissingFields = new() { "drug_name" },
+                SuggestedChips = new() { "morning", "after_food", "15_days" },
+                NeedsUserConfirmation = true
+            };
+        }
+
+        if (drugName == drugName.ToLowerInvariant())
+            drugName = char.ToUpperInvariant(drugName[0]) + drugName[1..];
+
+        var mode = matched != default && (isRefill || !slotExplicit) ? "refill" : "add";
+        var draft = new AssistantMedicationDraftDto
+        {
+            DrugNameAsWritten = drugName,
+            Strength = string.IsNullOrEmpty(strength) && matched != default ? matched.Strength : strength,
+            Form = lower.Contains("syrup") || lower.Contains("syp") || lower.Contains("સીરપ") || lower.Contains("सिरप") ? "syrup" : "tablet",
+            Frequency = $"{(morning ? 1 : 0)}-{(noon ? 1 : 0)}-{(night ? 1 : 0)}",
+            Morning = morning,
+            Noon = noon,
+            Night = night,
+            ScheduleTimes = times,
+            FoodTiming = food,
+            DurationDays = durDays,
+            Quantity = qty,
+            MatchedExistingMedId = matched != default ? matched.Id : null,
+            MatchedExistingMedName = matched != default ? matched.Name : null,
+            ActionMode = mode
+        };
+
+        return new FastApiAssistantParseResult
+        {
+            Intent = mode == "refill" ? "refill" : "add_medication",
+            Provider = "dotnet_fallback_assistant",
+            Reply = language == "gu"
+                ? $"{draft.DrugNameAsWritten} {draft.Strength} માટે ડ્રાફ્ટ તૈયાર છે. Confirm દબાવશો ત્યારે જ સ્ટોક ભરાશે."
+                : language == "hi"
+                    ? $"{draft.DrugNameAsWritten} {draft.Strength} का ड्राफ्ट तैयार है। Confirm दबाने पर ही स्टॉक भरेगा।"
+                    : $"Draft ready for {draft.DrugNameAsWritten} {draft.Strength}. Review below and tap Confirm to fill stock.",
+            Medications = new() { draft },
+            SuggestedChips = new() { "morning", "noon", "night", "before_food", "after_food", "15_days", "30_days" },
+            NeedsUserConfirmation = true
+        };
+    }
+
     private static FastApiExtractionResult ParseFallback(string rawText)
     {
         var result = new FastApiExtractionResult { RawText = rawText ?? string.Empty, Provider = "dotnet_fallback_parser" };

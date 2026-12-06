@@ -1,6 +1,8 @@
 import { Injectable } from '@angular/core';
 import {
   AdherenceHistoryDto,
+  AssistantChatResponse,
+  AssistantMedicationDraftDto,
   AppointmentDto,
   AuditLogDto,
   CareCircleMemberDto,
@@ -662,6 +664,152 @@ export class StandaloneStoreService {
       };
     }
     return { category: 'ok', blocked: false, message: 'Recorded as a reminder/note.', matched_rules: [] };
+  }
+
+  assistantChat(
+    personId: string,
+    payload: { message: string; language: string; ocr_context?: string | null },
+  ): AssistantChatResponse {
+    const raw = (payload.message || '')
+      .replace(/[૦-૯]/g, (c) => String(c.charCodeAt(0) - '૦'.charCodeAt(0)))
+      .replace(/[०-९]/g, (c) => String(c.charCodeAt(0) - '०'.charCodeAt(0)))
+      .trim();
+    const safety = this.safetyCheck(raw);
+    if (safety.blocked) {
+      return {
+        intent: 'safety_blocked',
+        provider: 'safety_guardrail',
+        blocked: true,
+        safety_category: safety.category,
+        reply: safety.message,
+        can_commit_stock: false,
+        needs_user_confirmation: false,
+        medications: [],
+        missing_fields: [],
+        suggested_chips: [],
+      };
+    }
+
+    const lower = raw.toLowerCase();
+    const activeMeds = this.listMedications(personId).filter((m) => m.status === 'active');
+    const isQuestion =
+      lower.includes('?') ||
+      /\b(what|which|when|missed|running out|tonight|today|tomorrow|schedule|summary)\b/i.test(lower) ||
+      /કઈ દવા|આજે|ક્યારે|कौन सी दवा|आज|कब/.test(lower);
+
+    if (isQuestion) {
+      const todayPrefix = new Date().toDateString();
+      const pending = this.listDoses(personId)
+        .filter((d) => (d.status === 'pending' || d.status === 'snoozed') && new Date(d.planned_at).toDateString() === todayPrefix)
+        .map((d) => `${d.drug_name_as_written || 'Medicine'} ${d.strength || ''}`.trim());
+      const reply =
+        pending.length > 0
+          ? `Upcoming today (${pending.length}): ${pending.slice(0, 5).join(', ')}.`
+          : `All scheduled doses today are completed (${activeMeds.length} active medicines).`;
+      return {
+        intent: 'routine_question',
+        provider: 'offline_assistant',
+        blocked: false,
+        reply,
+        can_commit_stock: true,
+        needs_user_confirmation: false,
+        medications: [],
+        missing_fields: [],
+        suggested_chips: [],
+      };
+    }
+
+    const morning = /\b(morning|savare|savar|subah|1-0-0|1-0-1|1-1-1|od|bd|tds)\b/i.test(lower) || /સવારે|સવાર|सुबह/.test(lower);
+    const noon = /\b(noon|afternoon|bapore|dopahar|0-1-0|1-1-1|tds)\b/i.test(lower) || /બપોરે|બપોર|दोपहर/.test(lower);
+    const night = /\b(night|raatre|ratre|raat|sham|dinner|0-0-1|1-0-1|1-1-1|bd|tds|hs)\b/i.test(lower) || /રાત્રે|રાતે|रात|शाम/.test(lower);
+    const hasSlot = morning || noon || night;
+    const m = hasSlot ? morning : true;
+    const n = hasSlot ? noon : false;
+    const e = hasSlot ? night : false;
+    const times = [...(m ? ['08:00'] : []), ...(n ? ['13:00'] : []), ...(e ? ['20:00'] : [])];
+
+    const food: AssistantMedicationDraftDto['food_timing'] =
+      /\b(before\s*food|before\s*breakfast|empty\s*stomach|jamya\s*pahela|khane\s*se\s*pehle|khali\s*pet)\b/i.test(lower) ||
+      /જમ્યા પહેલા|નાસ્તા પહેલા|ભૂખ્યા પેટે|खाने से पहले|खाली पेट/.test(lower)
+        ? 'before_food'
+        : /\bwith\s*(food|meal)\b/i.test(lower)
+          ? 'with_food'
+          : 'after_food';
+
+    const dm = raw.match(/\b(\d{1,3})\s*(days?|divas|din|દિવસ|दिन|weeks?|wks?|months?|mos?)/i);
+    const dur = dm
+      ? /w/i.test(dm[2])
+        ? Number(dm[1]) * 7
+        : /m/i.test(dm[2])
+          ? Number(dm[1]) * 30
+          : Number(dm[1])
+      : null;
+    const qm = raw.match(/(\d{1,4})\s*(tablets?|tabs?|goli|golis|strips?|ગોળી|गोली)/i);
+    const qty = qm ? (/strip/i.test(qm[2]) ? Number(qm[1]) * 10 : Number(qm[1])) : dur ? dur * times.length : null;
+
+    let clean = raw;
+    if (dm) clean = clean.replace(dm[0], ' ');
+    if (qm) clean = clean.replace(qm[0], ' ');
+    const sm = clean.match(/\b(\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|%))\b/i);
+    let strength = sm ? sm[1].trim() : '';
+    if (sm) clean = clean.replace(sm[0], ' ');
+    clean = clean
+      .replace(/\b(please|add|start|refill|stock|umero|lakho|jodo|che|chhe|hai|mate|liye|for|and|ane|aur|tab|tablet|morning|noon|afternoon|night|savare|bapore|raatre|subah|before|after|food|jamya|pahela|pachi|pehle|baad)\b/gi, ' ')
+      .replace(/સવારે|બપોરે|રાત્રે|રાતે|જમ્યા|પહેલા|પછી|દિવસ|માટે|ઉમેરો|ગોળી|રિફિલ|સ્ટોક|સુબહ|सुबह|दोपहर|रात|खाने|से|पहले|बाद|दिन|के|लिए|जोड़ें/g, ' ');
+    if (!strength) {
+      const bm = clean.match(/\b(\d{1,4})\b/);
+      if (bm && Number(bm[1]) >= 1 && Number(bm[1]) <= 2000) {
+        strength = `${bm[1]} mg`;
+        clean = clean.replace(bm[0], ' ');
+      }
+    }
+    const drug = clean.replace(/[\s,.:;\-]+/g, ' ').trim();
+    if (drug.length < 2) {
+      return {
+        intent: 'clarify',
+        provider: 'offline_assistant',
+        blocked: false,
+        reply: 'Please type or speak the medicine name, timing, and days.',
+        can_commit_stock: true,
+        needs_user_confirmation: true,
+        medications: [],
+        missing_fields: ['drug_name'],
+        suggested_chips: ['morning', 'after_food', '15_days'],
+      };
+    }
+    const matched = activeMeds.find((x) => x.drug_name_as_written.toLowerCase().includes(drug.toLowerCase()) || drug.toLowerCase().includes(x.drug_name_as_written.toLowerCase()));
+    const isRefill = Boolean(matched && (/\b(refill|stock|add more)\b|રિફિલ|સ્ટોક|रिफिल|स्टॉक/i.test(lower) || !hasSlot));
+    const draft: AssistantMedicationDraftDto = {
+      drug_name_as_written: drug === drug.toLowerCase() ? drug.charAt(0).toUpperCase() + drug.slice(1) : drug,
+      strength: strength || matched?.strength || '',
+      form: /syrup|syp|સીરપ|सिरप/i.test(lower) ? 'syrup' : 'tablet',
+      frequency: `${m ? 1 : 0}-${n ? 1 : 0}-${e ? 1 : 0}`,
+      morning: m,
+      noon: n,
+      night: e,
+      schedule_times: times,
+      food_timing: food,
+      duration_days: dur,
+      quantity: qty,
+      dose_units_per_intake: 1,
+      matched_existing_med_id: matched?.id || null,
+      matched_existing_med_name: matched?.drug_name_as_written || null,
+      action_mode: isRefill ? 'refill' : 'add',
+      missing_fields: [],
+      confidence: 0.86,
+    };
+
+    return {
+      intent: isRefill ? 'refill' : 'add_medication',
+      provider: 'offline_assistant',
+      blocked: false,
+      reply: `Draft ready for ${draft.drug_name_as_written} ${draft.strength}. Confirm below to fill stock & schedule.`,
+      can_commit_stock: true,
+      needs_user_confirmation: true,
+      medications: [draft],
+      missing_fields: [],
+      suggested_chips: ['morning', 'noon', 'night', 'before_food', 'after_food', '15_days', '30_days'],
+    };
   }
 
   private calcRefillDays(m: MedicationDto): number | undefined {
