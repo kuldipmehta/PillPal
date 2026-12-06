@@ -588,9 +588,17 @@ export class OfflineAlarmService {
     return new Promise<'completed' | 'cancelled'>((resolve) => {
       try {
         window.speechSynthesis.cancel();
+        const voices = typeof window.speechSynthesis.getVoices === 'function' ? window.speechSynthesis.getVoices() : [];
+        const langPrefix = targetLocale.split('-')[0].toLowerCase();
+        const matchedVoice =
+          voices.find((v) => v.lang.toLowerCase() === targetLocale.toLowerCase()) ||
+          voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix + '-')) ||
+          voices.find((v) => v.lang.toLowerCase() === langPrefix);
+
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = targetLocale;
-        utter.rate = 0.84;
+        if (matchedVoice) utter.voice = matchedVoice;
+        utter.rate = 0.88;
         this.activeUtterance = utter;
 
         let settled = false;
@@ -604,7 +612,23 @@ export class OfflineAlarmService {
 
         const guard = setTimeout(() => finish(gen === this.speechGeneration ? 'completed' : 'cancelled'), 35000);
         utter.onend = () => finish(gen === this.speechGeneration ? 'completed' : 'cancelled');
-        utter.onerror = () => finish('cancelled');
+        utter.onerror = () => {
+          if (gen === this.speechGeneration && lang !== 'en' && englishFallback && englishFallback !== text) {
+            const fbUtter = new SpeechSynthesisUtterance(englishFallback);
+            fbUtter.lang = 'en-US';
+            fbUtter.rate = 0.88;
+            this.activeUtterance = fbUtter;
+            fbUtter.onend = () => finish(gen === this.speechGeneration ? 'completed' : 'cancelled');
+            fbUtter.onerror = () => finish('cancelled');
+            try {
+              window.speechSynthesis.speak(fbUtter);
+              return;
+            } catch {
+              /* fall through */
+            }
+          }
+          finish('cancelled');
+        };
         window.speechSynthesis.speak(utter);
       } catch {
         resolve('cancelled');

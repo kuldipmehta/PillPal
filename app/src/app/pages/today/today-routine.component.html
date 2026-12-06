@@ -34,6 +34,13 @@
   </button>
 </div>
 
+<app-cartoon-hero-slider
+  [lang]="lang"
+  theme="light"
+  [collapsible]="true"
+  (langChange)="langChange.emit($event)"
+></app-cartoon-hero-slider>
+
 <!-- =========================================================
      SENIOR MODE HIGH-CONTRAST VIEW (Matches Screenshot 3 Right)
      ========================================================= -->

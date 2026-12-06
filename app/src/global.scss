@@ -100,10 +100,10 @@ ion-content {
 
 .pp-login-grid {
   width: 100%;
-  max-width: 1020px;
+  max-width: 1080px;
   margin: auto;
   display: grid;
-  grid-template-columns: 1.05fr 1fr;
+  grid-template-columns: 1.12fr 0.96fr;
   border-radius: 24px;
   overflow: hidden;
   border: 1px solid var(--pp-border);
@@ -116,11 +116,11 @@ ion-content {
   overflow: hidden;
   background: var(--pp-hero);
   color: #ffffff;
-  padding: 36px 34px;
+  padding: 28px 30px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 24px;
+  gap: 16px;
 }
 
 .pp-hero-watermark {
@@ -248,9 +248,9 @@ ion-content {
 .pp-login-hero h1 {
   position: relative;
   z-index: 1;
-  font-size: 1.9em;
-  line-height: 1.2;
-  margin: 26px 0 12px;
+  font-size: 1.72em;
+  line-height: 1.18;
+  margin: 16px 0 8px;
   font-weight: 800;
   letter-spacing: -0.025em;
 }

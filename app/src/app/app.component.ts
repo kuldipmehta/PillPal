@@ -11,6 +11,7 @@ import {
 } from '@ionic/angular/standalone';
 import { LANGUAGES, LanguageCode, tr } from './core/i18n/translations';
 import { PillPalSelectComponent, SelectOption } from './core/components/pillpal-select.component';
+import { CartoonHeroSliderComponent } from './core/components/cartoon-hero-slider.component';
 import { MedChatAssistantModalComponent } from './core/components/med-chat-assistant-modal.component';
 import { ModuleGuideModalComponent } from './core/components/module-guide-modal.component';
 import { UserProfileModalComponent } from './core/components/user-profile-modal.component';
@@ -41,6 +42,7 @@ import { TodayRoutineComponent } from './pages/today/today-routine.component';
     IonButton,
     IonIcon,
     PillPalSelectComponent,
+    CartoonHeroSliderComponent,
     MedChatAssistantModalComponent,
     ModuleGuideModalComponent,
     UserProfileModalComponent,

@@ -46,6 +46,8 @@
             <p class="pp-hero-desc">{{ t('heroSub') }}</p>
           </div>
 
+          <app-cartoon-hero-slider [lang]="lang" theme="dark" (langChange)="setLanguage($event)"></app-cartoon-hero-slider>
+
           <div class="pp-trust-row">
             <span class="pp-trust-pill"><ion-icon name="checkmark-circle-outline"></ion-icon> {{ t('trustSourceTruth') }}</span>
             <span class="pp-trust-pill"><ion-icon name="lock-closed-outline"></ion-icon> {{ t('trustConsentGated') }}</span>
@@ -456,6 +458,7 @@
               (errorOccurred)="errorMsg = $event"
               (openGuide)="activeGuide = 'today'"
               (openChat)="openMedChat()"
+              (langChange)="setLanguage($event)"
             ></app-today-routine>
 
             <app-prescription-verify
