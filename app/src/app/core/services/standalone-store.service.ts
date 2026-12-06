@@ -8,6 +8,7 @@ import {
   AuditLogDto,
   CareCircleMemberDto,
   DoseEventDto,
+  LoginHistoryItemDto,
   ManualMedicationInput,
   ManualPrescriptionPayload,
   MedicationDto,
@@ -28,6 +29,7 @@ interface StandaloneDb {
   appointments: AppointmentDto[];
   notifications: NotificationDto[];
   auditLogs: Array<AuditLogDto & { person_id?: string }>;
+  loginLogs?: Array<LoginHistoryItemDto & { user_id: string }>;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -48,12 +50,39 @@ export class StandaloneStoreService {
           appointments: parsed.appointments || [],
           notifications: parsed.notifications || [],
           auditLogs: parsed.auditLogs || [],
+          loginLogs: parsed.loginLogs || [],
         };
       }
     } catch {
       // ignore corrupted local storage
     }
-    return { users: [], persons: [], members: {}, prescriptions: [], doses: [], appointments: [], notifications: [], auditLogs: [] };
+    return { users: [], persons: [], members: {}, prescriptions: [], doses: [], appointments: [], notifications: [], auditLogs: [], loginLogs: [] };
+  }
+
+  private recordOfflineLogin(db: StandaloneDb, user: UserDto, provider: string, action: string): void {
+    if (user.last_login_at) {
+      user.previous_login_at = user.last_login_at;
+      user.previous_login_provider = user.last_login_provider;
+      user.previous_login_device = user.last_login_device;
+      user.previous_login_ip = user.last_login_ip;
+    }
+    const now = new Date().toISOString();
+    const device = 'Offline App';
+    user.last_login_at = now;
+    user.last_login_provider = provider;
+    user.last_login_device = device;
+    user.last_login_ip = 'local';
+    if (!db.loginLogs) db.loginLogs = [];
+    db.loginLogs.unshift({
+      id: this.uid(),
+      user_id: user.id,
+      action,
+      provider,
+      device,
+      ip_address: 'local',
+      logged_in_at: now,
+    });
+    if (db.loginLogs.length > 50) db.loginLogs = db.loginLogs.slice(0, 50);
   }
 
   private save(db: StandaloneDb): void {
@@ -92,6 +121,7 @@ export class StandaloneStoreService {
       password: payload.password,
     };
     db.users.push(user);
+    this.recordOfflineLogin(db, user, 'email', 'register_email');
     this.save(db);
     return { access_token: `local_${user.id}`, token_type: 'bearer', user, requires_verification: false, message: null };
   }
@@ -101,6 +131,8 @@ export class StandaloneStoreService {
     const email = payload.email.trim().toLowerCase();
     const user = db.users.find((u) => u.email === email && u.password === payload.password);
     if (!user) throw { error: { detail: 'Invalid email or password.' } };
+    this.recordOfflineLogin(db, user, 'email', 'login_email');
+    this.save(db);
     return { access_token: `local_${user.id}`, user };
   }
 
@@ -108,6 +140,7 @@ export class StandaloneStoreService {
     const db = this.load();
     const email = (payload.email || `${provider}.family@pillpal.local`).trim().toLowerCase();
     let user = db.users.find((u) => u.email === email);
+    let action = 'login_sso';
     if (!user) {
       user = {
         id: this.uid(),
@@ -118,9 +151,17 @@ export class StandaloneStoreService {
         timezone: payload.timezone,
       };
       db.users.push(user);
-      this.save(db);
+      action = 'register_sso';
     }
+    this.recordOfflineLogin(db, user, provider, action);
+    this.save(db);
     return { access_token: `local_${user.id}`, user };
+  }
+
+  getLoginHistory(token: string): LoginHistoryItemDto[] {
+    const db = this.load();
+    const userId = token.replace(/^local_/, '');
+    return (db.loginLogs || []).filter((l) => l.user_id === userId).slice(0, 20);
   }
 
   me(token: string): UserDto {

@@ -22,6 +22,23 @@ export interface UserDto {
   emergency_contact_name?: string | null;
   emergency_contact_phone?: string | null;
   avatar_url?: string | null;
+  last_login_at?: string | null;
+  last_login_provider?: string | null;
+  last_login_device?: string | null;
+  last_login_ip?: string | null;
+  previous_login_at?: string | null;
+  previous_login_provider?: string | null;
+  previous_login_device?: string | null;
+  previous_login_ip?: string | null;
+}
+
+export interface LoginHistoryItemDto {
+  id: string;
+  action: string;
+  provider: string;
+  device?: string | null;
+  ip_address?: string | null;
+  logged_in_at: string;
 }
 
 export interface RegisterResponse {
@@ -409,6 +426,14 @@ export class PillPalApiService {
       token,
       () => this.store.updateProfile(token, payload),
       (headers) => firstValueFrom(this.http.patch<UserDto>(this.cfg.endpoint('/api/v1/auth/me'), payload, { headers })),
+    );
+  }
+
+  getLoginHistory(token: string) {
+    return this.dispatch<LoginHistoryItemDto[]>(
+      token,
+      () => this.store.getLoginHistory(token),
+      (headers) => firstValueFrom(this.http.get<LoginHistoryItemDto[]>(this.cfg.endpoint('/api/v1/auth/logins'), { headers })),
     );
   }
 

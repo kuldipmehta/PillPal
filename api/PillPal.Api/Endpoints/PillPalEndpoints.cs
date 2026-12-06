@@ -74,7 +74,97 @@ public static class PillPalEndpoints
             u.City,
             u.EmergencyContactName,
             u.EmergencyContactPhone,
-            u.AvatarDataUrl);
+            u.AvatarDataUrl,
+            u.LastLoginAt,
+            u.LastLoginProvider,
+            u.LastLoginDevice,
+            u.LastLoginIp,
+            u.PreviousLoginAt,
+            u.PreviousLoginProvider,
+            u.PreviousLoginDevice,
+            u.PreviousLoginIp);
+
+    private static string? ResolveClientIp(HttpContext http)
+    {
+        var forwarded = http.Request.Headers["X-Forwarded-For"].FirstOrDefault();
+        var raw = !string.IsNullOrWhiteSpace(forwarded)
+            ? forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault()
+            : http.Request.Headers["X-Real-IP"].FirstOrDefault() ?? http.Connection.RemoteIpAddress?.ToString();
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        if (raw == "::1") raw = "127.0.0.1";
+        return CleanOptionalText(raw, 64);
+    }
+
+    private static string ResolveClientDevice(HttpContext http)
+    {
+        var ua = http.Request.Headers.UserAgent.FirstOrDefault() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(ua)) return "PillPal App";
+
+        var os = ua.Contains("Android", StringComparison.OrdinalIgnoreCase) ? "Android"
+            : ua.Contains("iPhone", StringComparison.OrdinalIgnoreCase) ? "iPhone"
+            : ua.Contains("iPad", StringComparison.OrdinalIgnoreCase) ? "iPad"
+            : ua.Contains("Windows", StringComparison.OrdinalIgnoreCase) ? "Windows"
+            : ua.Contains("Mac OS X", StringComparison.OrdinalIgnoreCase) || ua.Contains("Macintosh", StringComparison.OrdinalIgnoreCase) ? "macOS"
+            : ua.Contains("Linux", StringComparison.OrdinalIgnoreCase) ? "Linux"
+            : string.Empty;
+
+        if (ua.Contains("PillPal", StringComparison.OrdinalIgnoreCase) || ua.Contains("Capacitor", StringComparison.OrdinalIgnoreCase) || ua.Contains("wv)", StringComparison.OrdinalIgnoreCase))
+            return string.IsNullOrEmpty(os) ? "Mobile App" : $"{os} App";
+
+        var browser = ua.Contains("Edg/", StringComparison.OrdinalIgnoreCase) ? "Edge"
+            : ua.Contains("OPR/", StringComparison.OrdinalIgnoreCase) || ua.Contains("Opera", StringComparison.OrdinalIgnoreCase) ? "Opera"
+            : ua.Contains("Chrome/", StringComparison.OrdinalIgnoreCase) || ua.Contains("CriOS/", StringComparison.OrdinalIgnoreCase) ? "Chrome"
+            : ua.Contains("Firefox/", StringComparison.OrdinalIgnoreCase) || ua.Contains("FxiOS/", StringComparison.OrdinalIgnoreCase) ? "Firefox"
+            : ua.Contains("Safari/", StringComparison.OrdinalIgnoreCase) ? "Safari"
+            : string.Empty;
+
+        if (!string.IsNullOrEmpty(browser) && !string.IsNullOrEmpty(os))
+            return $"{browser} · {os}";
+        if (!string.IsNullOrEmpty(browser)) return browser;
+        if (!string.IsNullOrEmpty(os)) return os;
+        return CleanOptionalText(ua, 60) ?? "Web Browser";
+    }
+
+    private static void RecordUserLogin(
+        User user,
+        string provider,
+        string auditAction,
+        HttpContext http,
+        PillPalDbContext db)
+    {
+        if (user.LastLoginAt is not null)
+        {
+            user.PreviousLoginAt = user.LastLoginAt;
+            user.PreviousLoginProvider = user.LastLoginProvider;
+            user.PreviousLoginDevice = user.LastLoginDevice;
+            user.PreviousLoginIp = user.LastLoginIp;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var device = ResolveClientDevice(http);
+        var ip = ResolveClientIp(http);
+
+        user.LastLoginAt = now;
+        user.LastLoginProvider = CleanOptionalText(provider, 32) ?? "email";
+        user.LastLoginDevice = device;
+        user.LastLoginIp = ip;
+
+        CareAccessService.RecordAudit(
+            db,
+            null,
+            user.Id,
+            "user",
+            user.Id,
+            auditAction,
+            new
+            {
+                provider = user.LastLoginProvider,
+                device,
+                ip_address = ip,
+                email = user.Email,
+                logged_in_at = now,
+            });
+    }
 
     private static string? CleanOptionalText(string? value, int maxLen = 120)
     {
@@ -184,6 +274,7 @@ public static class PillPalEndpoints
         // =================================================================
         api.MapPost("/auth/register", async (
             RegisterRequest req,
+            HttpContext http,
             PillPalDbContext db,
             AuthTokenService tokens,
             IOptions<PillPalOptions> opts,
@@ -222,7 +313,14 @@ public static class PillPalEndpoints
                 Timezone = req.Timezone
             };
             db.Users.Add(user);
-            CareAccessService.RecordAudit(db, null, user.Id, "user", user.Id, "register_email", new { email, requireVerify });
+            if (!requireVerify)
+            {
+                RecordUserLogin(user, "email", "register_email", http, db);
+            }
+            else
+            {
+                CareAccessService.RecordAudit(db, null, user.Id, "user", user.Id, "register_email", new { email, requireVerify });
+            }
             await db.SaveChangesAsync(ct);
 
             if (requireVerify)
@@ -242,22 +340,22 @@ public static class PillPalEndpoints
             return Results.Created("/api/v1/auth/me", new RegisterResponse(tokens.CreateAccessToken(user.Id), "bearer", ToUserDto(user), false, null));
         });
 
-        api.MapPost("/auth/login", async (LoginRequest req, PillPalDbContext db, AuthTokenService tokens, CancellationToken ct) =>
+        api.MapPost("/auth/login", async (LoginRequest req, HttpContext http, PillPalDbContext db, AuthTokenService tokens, CancellationToken ct) =>
         {
             var email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
-            var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email, ct);
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
             if (user is null || !AuthTokenService.VerifyPassword(req.Password, user.HashedPassword))
                 return Error("Invalid email or password.", 401);
 
             if (!user.EmailVerified)
                 return Error("Please verify your email address first. Check your inbox (and spam folder) or resend the verification link.", 403);
 
-            CareAccessService.RecordAudit(db, null, user.Id, "user", user.Id, "login_email");
+            RecordUserLogin(user, "email", "login_email", http, db);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new TokenResponse(tokens.CreateAccessToken(user.Id), "bearer", ToUserDto(user)));
         });
 
-        api.MapPost("/auth/verify-email", async (VerifyEmailRequest req, PillPalDbContext db, AuthTokenService tokens, CancellationToken ct) =>
+        api.MapPost("/auth/verify-email", async (VerifyEmailRequest req, HttpContext http, PillPalDbContext db, AuthTokenService tokens, CancellationToken ct) =>
         {
             var rawToken = (req.Token ?? string.Empty).Trim();
             if (string.IsNullOrWhiteSpace(rawToken))
@@ -273,7 +371,7 @@ public static class PillPalEndpoints
 
             record.User.EmailVerified = true;
             record.UsedAt = now;
-            CareAccessService.RecordAudit(db, null, record.User.Id, "user", record.User.Id, "verify_email");
+            RecordUserLogin(record.User, "email", "verify_email", http, db);
             await db.SaveChangesAsync(ct);
 
             return Results.Ok(new TokenResponse(tokens.CreateAccessToken(record.User.Id), "bearer", ToUserDto(record.User)));
@@ -329,6 +427,7 @@ public static class PillPalEndpoints
         api.MapPost("/auth/sso/{provider}", async (
             string provider,
             SsoLoginRequest req,
+            HttpContext http,
             PillPalDbContext db,
             ExternalSsoService sso,
             AuthTokenService tokens,
@@ -376,7 +475,7 @@ public static class PillPalEndpoints
                 });
             }
 
-            CareAccessService.RecordAudit(db, null, user.Id, "user", user.Id, action, new { identity.Provider, identity.Email });
+            RecordUserLogin(user, identity.Provider, action, http, db);
             await db.SaveChangesAsync(ct);
 
             return Results.Ok(new TokenResponse(tokens.CreateAccessToken(user.Id), "bearer", ToUserDto(user)));
@@ -510,6 +609,42 @@ public static class PillPalEndpoints
             CareAccessService.RecordAudit(db, null, user.Id, "user", user.Id, "update_user_profile");
             await db.SaveChangesAsync(ct);
             return Results.Ok(ToUserDto(user));
+        }).RequireAuthorization();
+
+        api.MapGet("/auth/logins", async (ClaimsPrincipal principal, PillPalDbContext db, CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var loginActions = new[] { "login_email", "login_sso", "register_sso", "verify_email", "register_email" };
+            var rows = (await db.AuditLogs
+                .AsNoTracking()
+                .Where(a => a.ActorUserId == uid && loginActions.Contains(a.Action))
+                .ToListAsync(ct))
+                .OrderByDescending(a => a.CreatedAt)
+                .Take(20)
+                .Select(a =>
+                {
+                    var prov = "email";
+                    string? dev = null;
+                    string? ip = null;
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(a.ChangesJson) ? "{}" : a.ChangesJson);
+                        var root = doc.RootElement;
+                        if (root.TryGetProperty("provider", out var p) && p.ValueKind == JsonValueKind.String)
+                            prov = p.GetString() ?? "email";
+                        if (root.TryGetProperty("device", out var d) && d.ValueKind == JsonValueKind.String)
+                            dev = d.GetString();
+                        if (root.TryGetProperty("ip_address", out var ipEl) && ipEl.ValueKind == JsonValueKind.String)
+                            ip = ipEl.GetString();
+                    }
+                    catch
+                    {
+                        /* ignore malformed legacy JSON */
+                    }
+                    return new LoginHistoryItemDto(a.Id, a.Action, prov, dev, ip, a.CreatedAt);
+                })
+                .ToList();
+            return Results.Ok(rows);
         }).RequireAuthorization();
 
         api.MapDelete("/auth/account", async (ClaimsPrincipal principal, PillPalDbContext db, PrivateBlobStorageService blobs, CancellationToken ct) =>

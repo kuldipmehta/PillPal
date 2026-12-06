@@ -431,6 +431,57 @@ public sealed class Module1Tests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Single(rxList!);
     }
 
+    [Fact]
+    public async Task LoginHistory_TracksCurrentPreviousAndAllLogins()
+    {
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36");
+        client.DefaultRequestHeaders.Add("X-Forwarded-For", "203.0.113.42");
+
+        var email = $"loginhist_{Guid.NewGuid():N}@example.com";
+        var regResp = await client.PostAsJsonAsync("/api/v1/auth/register", new
+        {
+            email,
+            full_name = "Harish Patel",
+            password = "StrongPassword123"
+        });
+        regResp.EnsureSuccessStatusCode();
+        var regJson = await regResp.Content.ReadFromJsonAsync<JsonElement>();
+        var firstLoginAt = regJson.GetProperty("user").GetProperty("last_login_at").GetDateTimeOffset();
+        Assert.Equal("email", regJson.GetProperty("user").GetProperty("last_login_provider").GetString());
+        Assert.Equal("Chrome · Windows", regJson.GetProperty("user").GetProperty("last_login_device").GetString());
+        Assert.Equal("203.0.113.42", regJson.GetProperty("user").GetProperty("last_login_ip").GetString());
+        Assert.Equal(JsonValueKind.Null, regJson.GetProperty("user").GetProperty("previous_login_at").ValueKind);
+
+        var secondClient = _factory.CreateClient();
+        secondClient.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Linux; Android 14) PillPal/1.0 Capacitor");
+        secondClient.DefaultRequestHeaders.Add("X-Forwarded-For", "198.51.100.7");
+
+        var loginResp = await secondClient.PostAsJsonAsync("/api/v1/auth/login", new
+        {
+            email,
+            password = "StrongPassword123"
+        });
+        loginResp.EnsureSuccessStatusCode();
+        var loginJson = await loginResp.Content.ReadFromJsonAsync<JsonElement>();
+        var user = loginJson.GetProperty("user");
+        var token = loginJson.GetProperty("access_token").GetString()!;
+
+        Assert.Equal("Android App", user.GetProperty("last_login_device").GetString());
+        Assert.Equal("198.51.100.7", user.GetProperty("last_login_ip").GetString());
+        Assert.Equal(firstLoginAt, user.GetProperty("previous_login_at").GetDateTimeOffset());
+        Assert.Equal("Chrome · Windows", user.GetProperty("previous_login_device").GetString());
+        Assert.Equal("203.0.113.42", user.GetProperty("previous_login_ip").GetString());
+
+        secondClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var logins = await secondClient.GetFromJsonAsync<List<JsonElement>>("/api/v1/auth/logins");
+        Assert.NotNull(logins);
+        Assert.Equal(2, logins!.Count);
+        Assert.Equal("Android App", logins[0].GetProperty("device").GetString());
+        Assert.Equal("198.51.100.7", logins[0].GetProperty("ip_address").GetString());
+        Assert.Equal("Chrome · Windows", logins[1].GetProperty("device").GetString());
+    }
+
     private sealed class CapturingResetEmailSender : IPasswordResetEmailSender
     {
         public bool IsConfigured => true;

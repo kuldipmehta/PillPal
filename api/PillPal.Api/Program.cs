@@ -153,6 +153,14 @@ static void EnsurePersonMealColumns(PillPalDbContext db)
             "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"EmergencyContactName\" text NULL;",
             "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"EmergencyContactPhone\" text NULL;",
             "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"AvatarDataUrl\" text NULL;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"LastLoginAt\" timestamp with time zone NULL;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"LastLoginProvider\" text NULL;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"LastLoginDevice\" text NULL;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"LastLoginIp\" text NULL;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"PreviousLoginAt\" timestamp with time zone NULL;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"PreviousLoginProvider\" text NULL;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"PreviousLoginDevice\" text NULL;",
+            "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"PreviousLoginIp\" text NULL;",
             """
             CREATE TABLE IF NOT EXISTS "EmailVerificationTokens" (
                 "Id" text PRIMARY KEY,
@@ -236,6 +244,14 @@ static void EnsurePersonMealColumns(PillPalDbContext db)
         ("EmergencyContactName", "ALTER TABLE \"Users\" ADD COLUMN \"EmergencyContactName\" TEXT NULL;"),
         ("EmergencyContactPhone", "ALTER TABLE \"Users\" ADD COLUMN \"EmergencyContactPhone\" TEXT NULL;"),
         ("AvatarDataUrl", "ALTER TABLE \"Users\" ADD COLUMN \"AvatarDataUrl\" TEXT NULL;"),
+        ("LastLoginAt", "ALTER TABLE \"Users\" ADD COLUMN \"LastLoginAt\" TEXT NULL;"),
+        ("LastLoginProvider", "ALTER TABLE \"Users\" ADD COLUMN \"LastLoginProvider\" TEXT NULL;"),
+        ("LastLoginDevice", "ALTER TABLE \"Users\" ADD COLUMN \"LastLoginDevice\" TEXT NULL;"),
+        ("LastLoginIp", "ALTER TABLE \"Users\" ADD COLUMN \"LastLoginIp\" TEXT NULL;"),
+        ("PreviousLoginAt", "ALTER TABLE \"Users\" ADD COLUMN \"PreviousLoginAt\" TEXT NULL;"),
+        ("PreviousLoginProvider", "ALTER TABLE \"Users\" ADD COLUMN \"PreviousLoginProvider\" TEXT NULL;"),
+        ("PreviousLoginDevice", "ALTER TABLE \"Users\" ADD COLUMN \"PreviousLoginDevice\" TEXT NULL;"),
+        ("PreviousLoginIp", "ALTER TABLE \"Users\" ADD COLUMN \"PreviousLoginIp\" TEXT NULL;"),
     };
     foreach (var (col, sql) in userAlters)
     {

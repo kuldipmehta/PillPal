@@ -62,7 +62,23 @@ public sealed record UserDto(
     string? City = null,
     string? EmergencyContactName = null,
     string? EmergencyContactPhone = null,
-    string? AvatarUrl = null);
+    string? AvatarUrl = null,
+    DateTimeOffset? LastLoginAt = null,
+    string? LastLoginProvider = null,
+    string? LastLoginDevice = null,
+    string? LastLoginIp = null,
+    DateTimeOffset? PreviousLoginAt = null,
+    string? PreviousLoginProvider = null,
+    string? PreviousLoginDevice = null,
+    string? PreviousLoginIp = null);
+
+public sealed record LoginHistoryItemDto(
+    string Id,
+    string Action,
+    string Provider,
+    string? Device,
+    string? IpAddress,
+    DateTimeOffset LoggedInAt);
 
 public sealed record TokenResponse(string AccessToken, string TokenType, UserDto User);
 

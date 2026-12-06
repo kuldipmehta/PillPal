@@ -20,6 +20,14 @@ public sealed class User
     public string? EmergencyContactName { get; set; }
     public string? EmergencyContactPhone { get; set; }
     public string? AvatarDataUrl { get; set; }
+    public DateTimeOffset? LastLoginAt { get; set; }
+    public string? LastLoginProvider { get; set; }
+    public string? LastLoginDevice { get; set; }
+    public string? LastLoginIp { get; set; }
+    public DateTimeOffset? PreviousLoginAt { get; set; }
+    public string? PreviousLoginProvider { get; set; }
+    public string? PreviousLoginDevice { get; set; }
+    public string? PreviousLoginIp { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public List<ExternalLogin> ExternalLogins { get; set; } = new();
