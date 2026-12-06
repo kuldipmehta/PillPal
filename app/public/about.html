@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PillPal — Family Medicine Routine, Vision & Benefits</title>
+    <meta
+      name="description"
+      content="PillPal helps families and seniors take daily medicines safely with prescription photo translation (EN/HI/GU), voice entry, full-volume lock-screen alarms, refill tracking, and consent-gated caregiver check-ins."
+    />
+    <meta property="og:title" content="PillPal — Care for Your Family's Daily Medicines Safely" />
+    <meta
+      property="og:description"
+      content="Multilingual medicine reminders, prescription photo translation, full-volume lock-screen alarms, and consent-gated family care."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/png" sizes="192x192" href="https://web-production-5430aa28.up.railway.app/icon-192.png" />
+    <style>
+      :root {
+        --bg: #f4f7f7;
+        --surface: #ffffff;
+        --ink: #0f1f24;
+        --muted: #4b6169;
+        --border: #dce5e6;
+        --teal: #0c625b;
+        --teal-dark: #063935;
+        --mint: #5eead4;
+        --green: #16a34a;
+        --amber-bg: #fffbeb;
+        --amber-border: #fde68a;
+        --amber-ink: #92400e;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans Gujarati', 'Noto Sans Devanagari', sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.6;
+      }
+
+      a {
+        color: var(--teal);
+        text-decoration: none;
+      }
+
+      .container {
+        width: 100%;
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 0 18px;
+      }
+
+      /* Top Navigation */
+      .nav-wrap {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        background: rgba(255, 255, 255, 0.94);
+        backdrop-filter: blur(10px);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 66px;
+        flex-wrap: wrap;
+        padding: 8px 0;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 1.2rem;
+        color: var(--teal);
+      }
+
+      .brand-badge {
+        width: 36px;
+        height: 36px;
+        border-radius: 11px;
+        background: linear-gradient(135deg, #0c625b 0%, #0d9488 100%);
+        color: #fff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+      }
+
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        font-weight: 600;
+        font-size: 0.94rem;
+      }
+
+      .nav-links a {
+        color: var(--muted);
+      }
+
+      .nav-links a:hover {
+        color: var(--teal);
+      }
+
+      .nav-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .lang-pill {
+        display: inline-flex;
+        background: #eaf1f1;
+        border-radius: 999px;
+        padding: 3px;
+        gap: 2px;
+      }
+
+      .lang-pill button {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font-weight: 700;
+        font-size: 0.8rem;
+        padding: 5px 10px;
+        border-radius: 999px;
+        cursor: pointer;
+      }
+
+      .lang-pill button.active {
+        background: var(--teal);
+        color: #ffffff;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 11px 18px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 0.94rem;
+        border: 1.5px solid transparent;
+        cursor: pointer;
+        transition: transform 0.14s ease, filter 0.14s ease;
+      }
+
+      .btn:hover {
+        transform: translateY(-1px);
+      }
+
+      .btn-primary {
+        background: linear-gradient(135deg, #0c625b 0%, #0f766e 100%);
+        color: #ffffff;
+      }
+
+      .btn-mint {
+        background: var(--mint);
+        color: var(--teal-dark);
+      }
+
+      .btn-outline {
+        border-color: rgba(255, 255, 255, 0.35);
+        background: rgba(255, 255, 255, 0.1);
+        color: #ffffff;
+      }
+
+      .btn-light {
+        border-color: var(--border);
+        background: #ffffff;
+        color: var(--teal);
+      }
+
+      /* Hero */
+      .hero {
+        background: linear-gradient(135deg, #052e2b 0%, #0c625b 55%, #0f766e 100%);
+        color: #ffffff;
+        padding: 56px 0 64px;
+      }
+
+      .hero-grid {
+        display: grid;
+        grid-template-columns: 1.25fr 0.95fr;
+        gap: 32px;
+        align-items: center;
+      }
+
+      .hero-kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: rgba(94, 234, 212, 0.16);
+        border: 1px solid rgba(94, 234, 212, 0.38);
+        color: #99f6e4;
+        font-size: 0.84rem;
+        font-weight: 700;
+        margin-bottom: 14px;
+      }
+
+      .hero h1 {
+        margin: 0 0 14px;
+        font-size: clamp(1.9rem, 3.6vw, 2.85rem);
+        line-height: 1.18;
+      }
+
+      .hero-sub {
+        margin: 0 0 24px;
+        font-size: 1.06rem;
+        color: #d6f5f0;
+        max-width: 600px;
+      }
+
+      .hero-cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      .hero-stats {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+
+      .stat-card {
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 18px;
+        padding: 18px;
+        backdrop-filter: blur(8px);
+      }
+
+      .stat-val {
+        font-size: 1.45rem;
+        font-weight: 800;
+        color: var(--mint);
+        margin-bottom: 4px;
+      }
+
+      .stat-lbl {
+        font-size: 0.88rem;
+        color: #e2f8f5;
+      }
+
+      /* Sections */
+      section.block {
+        padding: 58px 0;
+      }
+
+      .section-head {
+        text-align: center;
+        max-width: 720px;
+        margin: 0 auto 36px;
+      }
+
+      .section-kicker {
+        color: var(--teal);
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        font-size: 0.8rem;
+        margin-bottom: 6px;
+      }
+
+      .section-head h2 {
+        margin: 0 0 10px;
+        font-size: clamp(1.45rem, 2.6vw, 2.05rem);
+      }
+
+      .section-head p {
+        margin: 0;
+        color: var(--muted);
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+      }
+
+      .grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 22px;
+        box-shadow: 0 4px 16px rgba(15, 31, 36, 0.04);
+      }
+
+      .ico-box {
+        width: 44px;
+        height: 44px;
+        border-radius: 13px;
+        background: #e6f6f4;
+        color: var(--teal);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px;
+        margin-bottom: 12px;
+      }
+
+      .card h3 {
+        margin: 0 0 8px;
+        font-size: 1.06rem;
+      }
+
+      .card p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.93rem;
+      }
+
+      .vision-band {
+        background: #ffffff;
+        border-top: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .step-num {
+        width: 34px;
+        height: 34px;
+        border-radius: 999px;
+        background: var(--teal);
+        color: #ffffff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        margin-bottom: 12px;
+      }
+
+      .safety-box {
+        background: var(--amber-bg);
+        border: 1.5px solid var(--amber-border);
+        border-radius: 18px;
+        padding: 22px 24px;
+        color: var(--amber-ink);
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+      }
+
+      .install-card {
+        background: linear-gradient(135deg, #063935 0%, #0c625b 100%);
+        color: #ffffff;
+        border-radius: 22px;
+        padding: 28px;
+      }
+
+      .install-card h3 {
+        color: #ffffff;
+        margin-top: 0;
+      }
+
+      .install-card p,
+      .install-card li {
+        color: #d6f5f0;
+      }
+
+      .footer {
+        background: #0f1f24;
+        color: #cbd5e1;
+        padding: 36px 0;
+        font-size: 0.9rem;
+      }
+
+      .footer-row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .footer a {
+        color: #5eead4;
+      }
+
+      @media (max-width: 900px) {
+        .hero-grid,
+        .grid-3,
+        .grid-4,
+        .grid-2 {
+          grid-template-columns: 1fr;
+        }
+        .nav-links {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="nav-wrap">
+      <div class="container nav">
+        <a href="#top" class="brand">
+          <span class="brand-badge">🛡</span>
+          <span>PillPal</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#vision" data-i18n="navVision">Vision</a>
+          <a href="#features" data-i18n="navFeatures">Benefits &amp; Features</a>
+          <a href="#how-it-works" data-i18n="navHow">How It Works</a>
+          <a href="#install-guide" data-i18n="navInstall">Install App</a>
+        </nav>
+
+        <div class="nav-right">
+          <div class="lang-pill" role="group" aria-label="Language">
+            <button type="button" class="active" data-lang="en">EN</button>
+            <button type="button" data-lang="gu">ગુજ</button>
+            <button type="button" data-lang="hi">हिन्दी</button>
+          </div>
+          <a href="https://web-production-5430aa28.up.railway.app/" class="btn btn-primary" data-i18n="navOpenApp">
+            Open App
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- HERO -->
+      <section class="hero">
+        <div class="container hero-grid">
+          <div>
+            <div class="hero-kicker" data-i18n="heroKicker">Family Medicine Routine · Public Preview</div>
+            <h1 data-i18n="heroTitle">Care for your family's daily medicines — safely &amp; effortlessly</h1>
+            <p class="hero-sub" data-i18n="heroSub">
+              PillPal turns confusing prescriptions and handwritten notes into clear reminders in your mother tongue—with full-volume lock-screen alarms, prescription photo translation, stock refill tracking, and consent-gated family alerts.
+            </p>
+            <div class="hero-cta-row">
+              <a href="https://web-production-5430aa28.up.railway.app/" class="btn btn-mint" data-i18n="ctaWeb">
+                Launch Web App
+              </a>
+              <a
+                href="https://github.com/kuldipmehta/PillPal/releases/download/mobile-latest/PillPal-android-debug.apk"
+                class="btn btn-outline"
+                data-i18n="ctaApk"
+              >
+                Download Android APK
+              </a>
+              <a href="#install-guide" class="btn btn-outline" data-i18n="ctaIos">iPhone / iPad Guide</a>
+            </div>
+          </div>
+
+          <div class="hero-stats">
+            <div class="stat-card">
+              <div class="stat-val">8 Languages</div>
+              <div class="stat-lbl" data-i18n="statLang">English, ગુજરાતી, हिन्दी, मराठी, தமிழ், বাংলা, Español, Français</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-val" data-i18n="statAlarmVal">Lock-Screen</div>
+              <div class="stat-lbl" data-i18n="statAlarm">Full-volume voice + vibration bypasses silent mode until Taken or Snoozed</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-val" data-i18n="statPhotoVal">Photo + Chat</div>
+              <div class="stat-lbl" data-i18n="statPhoto">Snap or speak Rx in regional language — confirm before stock fills</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-val" data-i18n="statConsentVal">100% Consent</div>
+              <div class="stat-lbl" data-i18n="statConsent">Caregivers view alerts only when explicitly approved by the patient</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISION & PROBLEMS SOLVED -->
+      <section id="vision" class="block vision-band">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="visionKicker">Our Vision</div>
+            <h2 data-i18n="visionTitle">Built for real families, parents, and seniors — not tech experts</h2>
+            <p data-i18n="visionSub">
+              Millions of families struggle daily with illegible prescriptions, confusing "1-0-1" codes, missed night pills, and elderly parents living away from their children. PillPal bridges every gap with clarity, safety, and local language support.
+            </p>
+          </div>
+
+          <div class="grid-3">
+            <div class="card">
+              <div class="ico-box">🗣️</div>
+              <h3 data-i18n="v1Title">Zero Language Barrier</h3>
+              <p data-i18n="v1Desc">
+                Elders can listen to spoken medicine reminders, watch interactive animated tutorials on every screen, and confirm doses using simple icon buttons in Gujarati, Hindi, or English.
+              </p>
+            </div>
+            <div class="card">
+              <div class="ico-box">📄</div>
+              <h3 data-i18n="v2Title">Understand Every Prescription</h3>
+              <p data-i18n="v2Desc">
+                Upload a doctor's prescription photo in chat or speak instructions aloud—PillPal translates shorthand ("BD", "B/F", "1-0-1") into plain language you verify before saving stock.
+              </p>
+            </div>
+            <div class="card">
+              <div class="ico-box">👨‍👩‍👧‍👦</div>
+              <h3 data-i18n="v3Title">Peace of Mind for Families</h3>
+              <p data-i18n="v3Desc">
+                Children and caregivers receive missed-dose and low-refill alerts only with the parent's explicit consent, backed by a full transparent audit log.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FEATURES & BENEFITS -->
+      <section id="features" class="block">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="featKicker">What Makes PillPal Different</div>
+            <h2 data-i18n="featTitle">Designed around safety, offline reliability, and zero clutter</h2>
+            <p data-i18n="featSub">
+              More than an alarm clock—every module works together from prescription capture to doctor check-up.
+            </p>
+          </div>
+
+          <div class="grid-4">
+            <div class="card">
+              <div class="ico-box">🔔</div>
+              <h3 data-i18n="f1Title">Persistent Lock-Screen Alarms</h3>
+              <p data-i18n="f1Desc">Works offline via exact Android alarms, boosts alarm volume + vibration even on Silent, and displays large Taken ✓ &amp; Snooze 15m buttons right over the lock screen.</p>
+            </div>
+            <div class="card">
+              <div class="ico-box">🤖</div>
+              <h3 data-i18n="f2Title">AI Voice &amp; Photo Chat</h3>
+              <p data-i18n="f2Desc">Upload blurry Rx photos or speak medicines in Gujarati/Hindi/English. PillPal checks what you spoke first, translates clearly, and updates stock only when you confirm.</p>
+            </div>
+            <div class="card">
+              <div class="ico-box">🍽️</div>
+              <h3 data-i18n="f3Title">Meal-Anchored Schedules</h3>
+              <p data-i18n="f3Desc">Set your family's real Breakfast, Lunch, and Dinner hours once—Before Food and After Food reminders shift automatically.</p>
+            </div>
+            <div class="card">
+              <div class="ico-box">👴</div>
+              <h3 data-i18n="f4Title">High-Contrast Senior Mode</h3>
+              <p data-i18n="f4Desc">One switch transforms Today into an oversized, distraction-free card with one-tap Voice Playback and a huge green Taken button.</p>
+            </div>
+            <div class="card">
+              <div class="ico-box">📦</div>
+              <h3 data-i18n="f5Title">Smart Stock &amp; Refill Tracker</h3>
+              <p data-i18n="f5Desc">Automatically deducts taken pills, counts days remaining, warns in red when &le; 5 days remain, and logs new strips in one tap or via chat refill.</p>
+            </div>
+            <div class="card">
+              <div class="ico-box">🎬</div>
+              <h3 data-i18n="f6Title">Self-Guided Video Help</h3>
+              <p data-i18n="f6Desc">Every screen includes a spoken, animated step-by-step walkthrough so new users never need to call support to learn the app.</p>
+            </div>
+            <div class="card">
+              <div class="ico-box">🩺</div>
+              <h3 data-i18n="f7Title">Doctor Visit &amp; CSV Report</h3>
+              <p data-i18n="f7Desc">Track upcoming clinic visits &amp; HbA1c/lab tests, review 30-day adherence stats, and export clean CSV or printable summaries for your doctor.</p>
+            </div>
+            <div class="card">
+              <div class="ico-box">🛡️</div>
+              <h3 data-i18n="f8Title">Strict Safety Guardrails</h3>
+              <p data-i18n="f8Desc">Original prescription photos remain the source of truth. Unsafe dosing questions or emergency symptoms automatically trigger safe medical warnings.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- HOW IT WORKS -->
+      <section id="how-it-works" class="block vision-band">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="howKicker">Simple Daily Workflow</div>
+            <h2 data-i18n="howTitle">Up and running in 2 minutes</h2>
+          </div>
+
+          <div class="grid-4">
+            <div class="card">
+              <div class="step-num">1</div>
+              <h3 data-i18n="s1Title">Create Profile &amp; Verify</h3>
+              <p data-i18n="s1Desc">Sign in via Google or verified email, customize your photo &amp; emergency contact, and add family profiles.</p>
+            </div>
+            <div class="card">
+              <div class="step-num">2</div>
+              <h3 data-i18n="s2Title">Upload, Speak or Type Rx</h3>
+              <p data-i18n="s2Desc">Snap a prescription photo in Chat, hear/read the translated schedule, adjust days or strips, and tap Confirm ✓ to fill stock.</p>
+            </div>
+            <div class="card">
+              <div class="step-num">3</div>
+              <h3 data-i18n="s3Title">Respond on Lock Screen</h3>
+              <p data-i18n="s3Desc">When the reminder rings loudly in your language, tap Taken ✓ or Snooze 15m—your stock updates automatically.</p>
+            </div>
+            <div class="card">
+              <div class="step-num">4</div>
+              <h3 data-i18n="s4Title">Share Report &amp; Refill Early</h3>
+              <p data-i18n="s4Desc">Caregivers stay informed with consent, low stock triggers alerts before running out, and doctors get a crisp 30-day history.</p>
+            </div>
+          </div>
+
+          <div style="margin-top:28px;" class="safety-box">
+            <span style="font-size:24px;">⚠️</span>
+            <div>
+              <strong data-i18n="safetyTitle">Medical Safety &amp; Transparency Notice</strong>
+              <p style="margin:4px 0 0;" data-i18n="safetyDesc">
+                PillPal is strictly a medicine routine reminder and record-keeping companion. It does not diagnose, prescribe, or recommend dosage changes. Always confirm medicine names, strengths, and meal timings against your doctor's original prescription.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- INSTALL / DOWNLOAD -->
+      <section id="install-guide" class="block">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="instKicker">Try PillPal Now</div>
+            <h2 data-i18n="instTitle">Install on Android, iPhone, or use on Web</h2>
+          </div>
+
+          <div class="grid-2">
+            <div class="install-card">
+              <h3>🤖 <span data-i18n="instAndTitle">Android Phone (Native Full-Volume Alarms)</span></h3>
+              <p data-i18n="instAndDesc">
+                Download the latest signed debug APK directly—supports offline lock-screen Taken/Snooze alarms, full-volume voice alerts, and silent-mode vibration.
+              </p>
+              <ul>
+                <li data-i18n="instAnd1">Download APK and allow "Install unknown apps" if prompted</li>
+                <li data-i18n="instAnd2">Allow Notifications, Exact Alarms &amp; Unrestricted Battery for on-time alarms</li>
+                <li data-i18n="instAnd3">Try "Ring Test" on the Today tab and lock your screen for 10 seconds</li>
+              </ul>
+              <a
+                href="https://github.com/kuldipmehta/PillPal/releases/download/mobile-latest/PillPal-android-debug.apk"
+                class="btn btn-mint"
+              >
+                <span data-i18n="ctaApk">Download Android APK</span>
+              </a>
+            </div>
+
+            <div class="card">
+              <h3>🌐 / 🍎 <span data-i18n="instWebTitle">Web App &amp; iPhone / iPad (Safari PWA)</span></h3>
+              <p data-i18n="instWebDesc" style="margin-bottom:12px;">
+                Use PillPal instantly in any browser with zero installation, or add it directly to your iPhone Home Screen:
+              </p>
+              <ol style="padding-left:20px;color:var(--muted);margin-bottom:18px;">
+                <li data-i18n="instIos1">Open the PillPal Web App link in Safari on iPhone or iPad</li>
+                <li data-i18n="instIos2">Tap the Share icon at the bottom of Safari</li>
+                <li data-i18n="instIos3">Select "Add to Home Screen" for full-screen app access</li>
+              </ol>
+              <a href="https://web-production-5430aa28.up.railway.app/" class="btn btn-primary" data-i18n="ctaWeb">
+                Launch Web App
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-row">
+        <div>
+          <strong>PillPal</strong> — <span data-i18n="footSub">Family Medicine Routine &amp; Care Circle</span>
+          <div style="font-size:0.82rem;color:#94a3b8;margin-top:4px;">
+            Preview site · Contact: <a href="mailto:kkuldipmehta@gmail.com">kkuldipmehta@gmail.com</a>
+          </div>
+        </div>
+        <div style="display:flex;gap:18px;flex-wrap:wrap;">
+          <a href="https://web-production-5430aa28.up.railway.app/" data-i18n="navOpenApp">Open App</a>
+          <a href="https://web-production-5430aa28.up.railway.app/privacy.html">Privacy Policy</a>
+          <a href="https://web-production-5430aa28.up.railway.app/terms.html">Terms of Service</a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      const I18N = {
+        en: {},
+        gu: {
+          navVision: 'અમારું વિઝન',
+          navFeatures: 'ફાયદા અને સુવિધાઓ',
+          navHow: 'કેવી રીતે કામ કરે છે',
+          navInstall: 'એપ ઇન્સ્ટોલ',
+          navOpenApp: 'એપ ખોલો',
+          heroKicker: 'પરિવારની દવાની દિનચર્યા · પ્રિવ્યૂ',
+          heroTitle: 'તમારા પરિવારની દૈનિક દવાઓની સુરક્ષિત અને સરળ સંભાળ',
+          heroSub:
+            'PillPal ડૉક્ટરના પ્રિસ્ક્રિપ્શન અને હાથથી લખેલી ચિઠ્ઠીને તમારી માતૃભાષામાં સરળ રિમાઇન્ડરમાં ફેરવે છે — ફુલ-વોલ્યુમ લૉક-સ્ક્રીન અલાર્મ, ફોટો અનુવાદ, સ્ટોક ટ્રેકિંગ અને પરિવારની સંમતિ સાથે.',
+          ctaWeb: 'વેબ એપ ખોલો',
+          ctaApk: 'Android APK ડાઉનલોડ કરો',
+          ctaIos: 'iPhone / iPad ગાઇડ',
+          statLang: 'અંગ્રેજી, ગુજરાતી, હિન્દી, મરાઠી, તમિલ, બંગાળી સહિત 8 ભાષાઓ',
+          statAlarmVal: 'લૉક-સ્ક્રીન',
+          statAlarm: 'ફોન સાયલન્ટ હોય તો પણ ફુલ-વોલ્યુમ અવાજ અને વાઇબ્રેશન — Taken કે Snooze સુધી વાગે',
+          statPhotoVal: 'ફોટો + ચૅટ',
+          statPhoto: 'પ્રિસ્ક્રિપ્શન ફોટો મોકલો કે બોલો — પુષ્ટિ કર્યા પછી જ સ્ટોક ભરાય',
+          statConsentVal: '100% સંમતિ',
+          statConsent: 'માલિકની સ્પષ્ટ મંજૂરી હોય તો જ પરિવારના સભ્યો સૂચના જોઈ શકે',
+          visionKicker: 'અમારું વિઝન',
+          visionTitle: 'દરેક પરિવાર, માતા-પિતા અને વડીલો માટે સરળ બનાવેલ',
+          visionSub:
+            'ઘણા પરિવારો અસ્પષ્ટ પ્રિસ્ક્રિપ્શન, "1-0-1" કોડ, રાતની દવા ચૂકી જવી અને દૂર રહેતા વડીલોની ચિંતાનો સામનો કરે છે. PillPal સરળ ભાષા અને સલામતી સાથે આ દરેક સમસ્યા દૂર કરે છે.',
+          v1Title: 'ભાષાની કોઈ અડચણ નહીં',
+          v1Desc: 'વડીલો ગુજરાતી, હિન્દી કે અંગ્રેજીમાં અવાજમાં રિમાઇન્ડર સાંભળી શકે છે અને દરેક સ્ક્રીન પર વિડિયો ગાઇડ જોઈ શકે છે.',
+          v2Title: 'દરેક પ્રિસ્ક્રિપ્શન સરળતાથી સમજો',
+          v2Desc: 'ચૅટમાં પ્રિસ્ક્રિપ્શન ફોટો અપલોડ કરો અથવા બોલો — PillPal તેનો સરળ અર્થ સમજાવી સ્ટોક ડ્રાફ્ટ બનાવે છે.',
+          v3Title: 'પરિવાર માટે મનની શાંતિ',
+          v3Desc: 'સંમતિ સાથે બાળકો અને સંભાળ રાખનારાઓને ચૂકી ગયેલી દવા અને ઓછા સ્ટોકની સૂચના મળે છે.',
+          featKicker: 'PillPal કેમ અલગ છે',
+          featTitle: 'સલામતી, ઓફલાઇન ભરોસો અને સરળ ડિઝાઇન',
+          featSub: 'માત્ર અલાર્મ નહીં — પ્રિસ્ક્રિપ્શન સ્કેનથી લઈને ડૉક્ટર રિપોર્ટ સુધી સંપૂર્ણ વ્યવસ્થા.',
+          f1Title: 'લૉક-સ્ક્રીન ફુલ-વોલ્યુમ અલાર્મ',
+          f1Desc: 'ઇન્ટરનેટ વગર પણ સમયસર અલાર્મ, સાયલન્ટ મોડમાં વાઇબ્રેશન અને લૉક-સ્ક્રીન પર સીધા Taken ✓ અને Snooze 15m બટન.',
+          f2Title: 'AI વૉઇસ અને ફોટો ચૅટ',
+          f2Desc: 'બોલીને કે ફોટો અપલોડ કરીને દવા ઉમેરો. અવાજ અને સ્ટોકની ખાતરી પછી જ દવા સેવ થાય.',
+          f3Title: 'જમવાના સમય મુજબ અલાર્મ',
+          f3Desc: 'નાસ્તો, બપોર અને રાતના જમવાનો સમય સેટ કરો — જમ્યા પહેલાં/પછીના અલાર્મ આપમેળે ગોઠવાશે.',
+          f4Title: 'સીનિયર મોડ',
+          f4Desc: 'મોટા અક્ષરો, વધુ કોન્ટ્રાસ્ટ અને એક ટૅપમાં વૉઇસ પ્લેબેક સાથે વડીલો માટે ખાસ સ્ક્રીન.',
+          f5Title: 'સ્ટોક અને રિફિલ ટ્રેકર',
+          f5Desc: 'બાકી ગોળીઓ અને દિવસની ગણતરી આપમેળે થાય છે અને 5 દિવસથી ઓછા બાકી હોય ત્યારે ચેતવણી આપે છે.',
+          f6Title: 'દરેક સ્ક્રીન પર વિડિયો ગાઇડ',
+          f6Desc: 'કોઈને પૂછ્યા વગર એપ વાપરતા શીખવા માટે અવાજ સાથે એનિમેટેડ માર્ગદર્શન.',
+          f7Title: 'ડૉક્ટર રિપોર્ટ અને CSV',
+          f7Desc: 'આગામી લેબ ટેસ્ટ/મુલાકાત યાદ રાખો અને 30 દિવસનો રિપોર્ટ ડૉક્ટર માટે પ્રિન્ટ કે CSV રૂપે લો.',
+          f8Title: 'સુરક્ષા ગાર્ડરેલ્સ',
+          f8Desc: 'મૂળ પ્રિસ્ક્રિપ્શન હંમેશા આધાર રહે છે. જોખમી કે ડોઝ બદલવાના પ્રશ્નો પર સુરક્ષિત ડૉક્ટર સૂચના મળે છે.',
+          howKicker: 'સરળ રીત',
+          howTitle: 'માત્ર 2 મિનિટમાં શરૂ કરો',
+          s1Title: 'ખાતું બનાવો અને ચકાસો',
+          s1Desc: 'Google કે વેરિફાઇડ ઇમેઇલથી સાઇન ઇન કરો અને પરિવારના સભ્યો ઉમેરો.',
+          s2Title: 'ફોટો મોકલો કે બોલો',
+          s2Desc: 'ચૅટમાં પ્રિસ્ક્રિપ્શન ફોટો મોકલો અથવા બોલો, અનુવાદ વાંચો અને Confirm ✓ થી સ્ટોક ભરો.',
+          s3Title: 'લૉક-સ્ક્રીન પર જવાબ આપો',
+          s3Desc: 'અલાર્મ વાગે ત્યારે Taken ✓ કે Snooze 15m દબાવો — સ્ટોક આપમેળે અપડેટ થશે.',
+          s4Title: 'રિફિલ અને ડૉક્ટર રિપોર્ટ',
+          s4Desc: 'દવા પૂરી થાય તે પહેલાં રિફિલ એલર્ટ મેળવો અને 30 દિવસનો રેકોર્ડ ડૉક્ટરને બતાવો.',
+          safetyTitle: 'તબીબી સુરક્ષા સૂચના',
+          safetyDesc:
+            'PillPal માત્ર દવાની યાદ અને નોંધ રાખવાનું સાધન છે. તે કોઈ તબીબી સલાહ કે ડોઝ બદલવાની ભલામણ કરતું નથી. હંમેશા તમારા ડૉક્ટરના મૂળ પ્રિસ્ક્રિપ્શન મુજબ જ દવા લો.',
+          instKicker: 'હમણાં અજમાવો',
+          instTitle: 'Android, iPhone અથવા Web પર વાપરો',
+          instAndTitle: 'Android ફોન (ફુલ-વોલ્યુમ અલાર્મ)',
+          instAndDesc: 'સીધી Android APK ફાઇલ ડાઉનલોડ કરીને લૉક-સ્ક્રીન અલાર્મ અને વૉઇસ રિમાઇન્ડરનો અનુભવ કરો.',
+          instAnd1: 'APK ડાઉનલોડ કરી ઇન્સ્ટોલ કરો',
+          instAnd2: 'Notifications, Exact Alarms અને Battery Unrestricted મંજૂરી આપો',
+          instAnd3: 'Today ટેબમાં Ring Test દબાવી ફોન લૉક કરી 10 સેકન્ડમાં અલાર્મ તપાસો',
+          instWebTitle: 'Web એપ અને iPhone / iPad',
+          instWebDesc: 'કોઈપણ બ્રાઉઝરમાં તરત જ વાપરો અથવા iPhone હોમ સ્ક્રીન પર ઉમેરો:',
+          instIos1: 'iPhone પર Safari માં PillPal Web App ખોલો',
+          instIos2: 'નીચે Share બટન દબાવો',
+          instIos3: '"Add to Home Screen" પસંદ કરો',
+          footSub: 'પરિવારની દવાની દિનચર્યા અને કેર સર્કલ',
+        },
+        hi: {
+          navVision: 'हमारा विज़न',
+          navFeatures: 'लाभ और सुविधाएँ',
+          navHow: 'यह कैसे काम करता है',
+          navInstall: 'ऐप इंस्टॉल करें',
+          navOpenApp: 'ऐप खोलें',
+          heroKicker: 'परिवार की दवा दिनचर्या · पब्लिक प्रिव्यू',
+          heroTitle: 'अपने परिवार की रोज़ाना दवाओं की सुरक्षित और आसान देखभाल',
+          heroSub:
+            'PillPal डॉक्टर के पर्चे और हाथ से लिखी दवाई को आपकी भाषा में आसान रिमाइंडर बनाता है — फुल-वॉल्यूम लॉक-स्क्रीन अलार्म, फोटो अनुवाद, स्टॉक ट्रैकिंग और परिवार की सहमति के साथ।',
+          ctaWeb: 'वेब ऐप खोलें',
+          ctaApk: 'Android APK डाउनलोड करें',
+          ctaIos: 'iPhone / iPad गाइड',
+          statLang: 'हिन्दी, गुजराती, अंग्रेज़ी, मराठी, तमिल, बंगाली सहित 8 भाषाएँ',
+          statAlarmVal: 'लॉक-स्क्रीन',
+          statAlarm: 'फोन साइलेंट होने पर भी फुल-वॉल्यूम आवाज़ और वाइब्रेशन — जवाब देने तक बजता है',
+          statPhotoVal: 'फोटो + चैट',
+          statPhoto: 'पर्चे की फोटो भेजें या बोलें — आपकी पुष्टि के बाद ही स्टॉक भरेगा',
+          statConsentVal: '100% सहमति',
+          statConsent: 'मरीज़ की स्पष्ट अनुमति के बिना कोई भी परिवार सदस्य रिकॉर्ड नहीं देख सकता',
+          visionKicker: 'हमारा विज़न',
+          visionTitle: 'असली परिवारों, माता-पिता और बुज़ुर्गों के लिए बनाया गया',
+          visionSub:
+            'अस्पष्ट डॉक्टर की लिखावट, "1-0-1" जैसे कोड, रात की गोली भूल जाना और दूर रहने वाले माता-पिता की चिंता — PillPal भाषा और सुरक्षा के साथ हर मुश्किल आसान करता है।',
+          v1Title: 'भाषा की कोई बाधा नहीं',
+          v1Desc: 'बुज़ुर्ग हिन्दी, गुजराती या अंग्रेज़ी में बोलने वाले रिमाइंडर सुन सकते हैं और हर स्क्रीन पर वीडियो गाइड देख सकते हैं।',
+          v2Title: 'हर पर्चा स्पष्ट समझें',
+          v2Desc: 'चैट में पर्चे की फोटो अपलोड करें या बोलें — PillPal सरल भाषा में अनुवाद कर स्टॉक ड्राफ्ट तैयार करता है।',
+          v3Title: 'परिवार के लिए निश्चिंतता',
+          v3Desc: 'सहमति के साथ परिवार के सदस्यों को छूटी खुराक और कम स्टॉक की समय पर सूचना मिलती है।',
+          featKicker: 'PillPal क्यों खास है',
+          featTitle: 'सुरक्षा, ऑफ़लाइन भरोसा और बेहद आसान अनुभव',
+          featSub: 'सिर्फ अलार्म नहीं — पर्चा स्कैन करने से लेकर डॉक्टर विज़िट रिपोर्ट तक पूरा समाधान।',
+          f1Title: 'लॉक-स्क्रीन फुल-वॉल्यूम अलार्म',
+          f1Desc: 'ऑफ़लाइन सटीक अलार्म, साइलेंट मोड में भी वाइब्रेशन + आवाज़ और लॉक-स्क्रीन पर बड़े Taken ✓ व Snooze 15m बटन।',
+          f2Title: 'AI वॉइस और फोटो चैट',
+          f2Desc: 'बोलकर या फोटो अपलोड कर दवा जोड़ें। आवाज़ की पुष्टि और अनुवाद जांच के बाद ही स्टॉक सेव होता है।',
+          f3Title: 'भोजन समय से जुड़े अलार्म',
+          f3Desc: 'नाश्ता, दोपहर और रात का समय एक बार सेट करें — खाने से पहले/बाद के अलार्म अपने आप बदल जाते हैं।',
+          f4Title: 'सीनियर मोड',
+          f4Desc: 'बड़े अक्षर, हाई-कॉन्ट्रास्ट कार्ड और एक टैप में वॉइस प्लेबैक बुज़ुर्गों के लिए बिल्कुल सरल है।',
+          f5Title: 'स्मार्ट स्टॉक और रिफिल',
+          f5Desc: 'ली गई गोलियाँ अपने आप घटती हैं, बचे दिन दिखते हैं और 5 दिन से कम रहने पर लाल चेतावनी मिलती है।',
+          f6Title: 'इन-ऐप वीडियो ट्यूटोरियल',
+          f6Desc: 'हर स्क्रीन पर आवाज़ व एनिमेशन वाला गाइड है ताकि बिना किसी से पूछे पूरा ऐप चलाया जा सके।',
+          f7Title: 'डॉक्टर रिपोर्ट और CSV',
+          f7Desc: 'लैब टेस्ट/विज़िट शेड्यूल करें और 30 दिन की रिपोर्ट प्रिंट या CSV में डॉक्टर को दिखाएँ।',
+          f8Title: 'सख्त सुरक्षा नियम',
+          f8Desc: 'मूल पर्चा ही मुख्य आधार रहता है। गलत डोज़ या आपातकाल से जुड़े सवालों पर तुरंत सुरक्षित डॉक्टर चेतावनी मिलती है।',
+          howKicker: 'सरल प्रक्रिया',
+          howTitle: '2 मिनट में शुरुआत करें',
+          s1Title: 'प्रोफ़ाइल बनाएँ व सत्यापित करें',
+          s1Desc: 'Google या वेरिफाइड ईमेल से साइन इन करें और परिवार की प्रोफ़ाइल जोड़ें।',
+          s2Title: 'फोटो, वॉइस या टाइप करें',
+          s2Desc: 'चैट में पर्चे की फोटो भेजें या बोलें, अनुवाद जांचें और Confirm ✓ से स्टॉक भरें।',
+          s3Title: 'लॉक-स्क्रीन पर जवाब दें',
+          s3Desc: 'अलार्म बजने पर Taken ✓ या Snooze 15m दबाएँ — स्टॉक अपने आप अपडेट होगा।',
+          s4Title: 'रिफिल और डॉक्टर रिपोर्ट',
+          s4Desc: 'दवा खत्म होने से पहले रिफिल अलर्ट पाएँ और 30 दिन का इतिहास डॉक्टर से साझा करें।',
+          safetyTitle: 'चिकित्सीय सुरक्षा सूचना',
+          safetyDesc:
+            'PillPal केवल दवा रिमाइंडर और रिकॉर्ड रखने का ऐप है। यह कोई चिकित्सीय सलाह या खुराक बदलने का सुझाव नहीं देता। हमेशा अपने डॉक्टर के मूल पर्चे का पालन करें।',
+          instKicker: 'अभी आज़माएँ',
+          instTitle: 'Android, iPhone या Web पर चलाएँ',
+          instAndTitle: 'Android फोन (फुल-वॉल्यूम अलार्म)',
+          instAndDesc: 'सीधे Android APK इंस्टॉल कर लॉक-स्क्रीन Taken/Snooze और साइलेंट-बायपास अलार्म आज़माएँ।',
+          instAnd1: 'APK डाउनलोड कर इंस्टॉल करें',
+          instAnd2: 'Notifications, Exact Alarms और Battery Unrestricted अनुमति दें',
+          instAnd3: 'Today टैब में Ring Test दबाकर स्क्रीन लॉक करें और 10 सेकंड में अलार्म देखें',
+          instWebTitle: 'Web ऐप और iPhone / iPad',
+          instWebDesc: 'बिना डाउनलोड ब्राउज़र में चलाएँ या iPhone होम स्क्रीन पर जोड़ें:',
+          instIos1: 'iPhone में Safari पर PillPal Web App खोलें',
+          instIos2: 'नीचे Share बटन दबाएँ',
+          instIos3: '"Add to Home Screen" चुनें',
+          footSub: 'परिवार की दवा दिनचर्या और केयर सर्कल',
+        },
+      };
+
+      const defaults = {};
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        defaults[el.getAttribute('data-i18n')] = el.textContent.trim();
+      });
+
+      function setLang(code) {
+        document.documentElement.lang = code;
+        document.querySelectorAll('.lang-pill button').forEach((btn) => {
+          btn.classList.toggle('active', btn.getAttribute('data-lang') === code);
+        });
+        document.querySelectorAll('[data-i18n]').forEach((el) => {
+          const key = el.getAttribute('data-i18n');
+          el.textContent = (I18N[code] && I18N[code][key]) || defaults[key] || el.textContent;
+        });
+      }
+
+      document.querySelectorAll('.lang-pill button').forEach((btn) => {
+        btn.addEventListener('click', () => setLang(btn.getAttribute('data-lang') || 'en'));
+      });
+    </script>
+  </body>
+</html>

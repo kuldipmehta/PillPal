@@ -216,6 +216,7 @@ export const UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     chatAttachPhotoBtn: 'Upload prescription photo',
     chatPhotoNotePh: 'Optional note (e.g. 15 days stock)…',
     chatTranslatePhotoBtn: 'Read & Translate',
+    aboutSiteBtn: 'About PillPal · Vision & Benefits',
   },
   hi: {
     appSubtitle: 'परिवार की दवा दिनचर्या',
@@ -446,6 +447,7 @@ export const UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     chatAttachPhotoBtn: 'पर्चे की फोटो चुनें',
     chatPhotoNotePh: 'वैकल्पिक नोट (जैसे: 15 दिन का स्टॉक)…',
     chatTranslatePhotoBtn: 'पढ़ें व अनुवाद करें',
+    aboutSiteBtn: 'PillPal के बारे में · विज़न व लाभ',
   },
   gu: {
     appSubtitle: 'પરિવારની દવાની દિનચર્યા',
@@ -663,6 +665,7 @@ export const UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     chatAttachPhotoBtn: 'પ્રિસ્ક્રિપ્શન ફોટો પસંદ કરો',
     chatPhotoNotePh: 'વૈકલ્પિક નોંધ (દા.ત. ૧૫ દિવસનો સ્ટોક)…',
     chatTranslatePhotoBtn: 'વાંચો અને અનુવાદ કરો',
+    aboutSiteBtn: 'PillPal વિશે · વિઝન અને ફાયદા',
   },
   mr: {
     appSubtitle: 'कुटुंबाची औषध दिनचर्या',

@@ -51,6 +51,11 @@
             <span class="pp-trust-pill"><ion-icon name="lock-closed-outline"></ion-icon> {{ t('trustConsentGated') }}</span>
             <span class="pp-trust-pill"><ion-icon name="alarm-outline"></ion-icon> {{ t('trustOfflineAlarms') }}</span>
           </div>
+          <div style="margin-top:14px;">
+            <a href="/about.html" target="_blank" rel="noopener" class="pp-trust-pill" style="text-decoration:none;border-color:rgba(94,234,212,0.55);color:#ffffff;">
+              <ion-icon name="globe-outline"></ion-icon> {{ t('aboutSiteBtn') }} &rarr;
+            </a>
+          </div>
         </div>
 
         <div class="pp-login-form-pane">
@@ -393,6 +398,10 @@
                   <ion-icon name="alarm-outline"></ion-icon><span>{{ t('testAlarm') }}</span>
                 </button>
               </div>
+
+              <a href="/about.html" target="_blank" rel="noopener" class="pp-pill-btn full" style="text-decoration:none;margin-bottom:8px;">
+                <ion-icon name="globe-outline"></ion-icon><span>{{ t('aboutSiteBtn') }}</span>
+              </a>
 
               <button type="button" class="pp-pill-btn danger full" (click)="signOut()">
                 <ion-icon name="log-out-outline"></ion-icon><span>{{ t('signOut') }}</span>
