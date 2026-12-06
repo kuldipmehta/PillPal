@@ -25,6 +25,8 @@ interface MedDraft {
   dosePerTime: number;
   days: number | null;
   quantity: number | null;
+  pillColor: string;
+  pillShape: string;
 }
 
 @Component({
@@ -46,6 +48,8 @@ export class PrescriptionVerifyComponent implements OnChanges {
   @Output() openChat = new EventEmitter<string | null>();
 
   readonly forms = ['tablet', 'capsule', 'syrup', 'drops', 'injection', 'inhaler', 'other'];
+  readonly pillColors = ['white', 'pink', 'blue', 'yellow', 'green', 'orange'];
+  readonly pillShapes = ['round', 'oval', 'capsule', 'liquid'];
 
   prescriptions: PrescriptionDto[] = [];
   selectedRxId = '';
@@ -76,8 +80,8 @@ export class PrescriptionVerifyComponent implements OnChanges {
     return this.prescriptions.find((r) => r.id === this.selectedRxId) ?? this.prescriptions[0] ?? null;
   }
 
-  t(key: string): string {
-    return tr(this.lang, key);
+  t(key: string, params?: Record<string, string | number | null | undefined>): string {
+    return tr(this.lang, key, params);
   }
 
   // ------------------------------------------------------------------
@@ -96,7 +100,50 @@ export class PrescriptionVerifyComponent implements OnChanges {
       dosePerTime: 1,
       days: null,
       quantity: null,
+      pillColor: 'white',
+      pillShape: 'round',
     };
+  }
+
+  pillColorHex(color: string | null | undefined): string {
+    switch ((color || 'white').toLowerCase()) {
+      case 'pink':
+        return '#f472b6';
+      case 'blue':
+        return '#38bdf8';
+      case 'yellow':
+        return '#facc15';
+      case 'green':
+        return '#4ade80';
+      case 'orange':
+        return '#fb923c';
+      default:
+        return '#ffffff';
+    }
+  }
+
+  /** Duplicate Medicine Guard: warns cleanly if the drug name matches an already-active medicine in this profile. */
+  duplicateWarningFor(rawName: string | null | undefined, excludeMedId?: string): string | null {
+    const clean = (rawName || '')
+      .toLowerCase()
+      .replace(/\b\d+(\.\d+)?\s*(mg|mcg|ml|g|iu)\b/gi, ' ')
+      .replace(/\b(tab|tablet|cap|capsule|syp|syrup|inj|dr)\b/gi, ' ')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+    if (clean.length < 3) return null;
+    const token = clean.split(/\s+/)[0];
+    if (!token || token.length < 3) return null;
+
+    for (const rx of this.prescriptions) {
+      for (const m of rx.medications) {
+        if (m.status !== 'active' || (excludeMedId && m.id === excludeMedId)) continue;
+        const existingNorm = (m.drug_name_as_written || '').toLowerCase();
+        if (existingNorm.includes(token)) {
+          return `${m.drug_name_as_written} ${m.strength || ''}`.trim();
+        }
+      }
+    }
+    return null;
   }
 
   openMode(next: 'manual' | 'scan'): void {
@@ -168,6 +215,8 @@ export class PrescriptionVerifyComponent implements OnChanges {
       duration_days: d.days && d.days > 0 ? Math.round(d.days) : null,
       quantity: qty,
       dose_units_per_intake: d.dosePerTime > 0 ? d.dosePerTime : 1,
+      pill_color: d.pillColor || null,
+      pill_shape: d.pillShape || null,
     };
   }
 

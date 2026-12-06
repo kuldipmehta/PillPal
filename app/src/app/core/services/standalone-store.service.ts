@@ -18,6 +18,8 @@ import {
   RegisterResponse,
   SafetyCheckResponse,
   UserDto,
+  VitalCreatePayload,
+  VitalReadingDto,
 } from './pillpal-api.service';
 
 interface StandaloneDb {
@@ -30,6 +32,7 @@ interface StandaloneDb {
   notifications: NotificationDto[];
   auditLogs: Array<AuditLogDto & { person_id?: string }>;
   loginLogs?: Array<LoginHistoryItemDto & { user_id: string }>;
+  vitals?: VitalReadingDto[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -51,12 +54,13 @@ export class StandaloneStoreService {
           notifications: parsed.notifications || [],
           auditLogs: parsed.auditLogs || [],
           loginLogs: parsed.loginLogs || [],
+          vitals: parsed.vitals || [],
         };
       }
     } catch {
       // ignore corrupted local storage
     }
-    return { users: [], persons: [], members: {}, prescriptions: [], doses: [], appointments: [], notifications: [], auditLogs: [], loginLogs: [] };
+    return { users: [], persons: [], members: {}, prescriptions: [], doses: [], appointments: [], notifications: [], auditLogs: [], loginLogs: [], vitals: [] };
   }
 
   private recordOfflineLogin(db: StandaloneDb, user: UserDto, provider: string, action: string): void {
@@ -483,6 +487,8 @@ export class StandaloneStoreService {
             food_timing: med.food_timing,
             planned_at: iso,
             status: 'pending',
+            pill_color: med.pill_color ?? null,
+            pill_shape: med.pill_shape ?? null,
           });
           created++;
         }
@@ -525,6 +531,8 @@ export class StandaloneStoreService {
         quantity: m.quantity ?? undefined,
         quantity_remaining: m.quantity ?? undefined,
         dose_units_per_intake: m.dose_units_per_intake || 1,
+        pill_color: m.pill_color ?? null,
+        pill_shape: m.pill_shape ?? null,
         source_snippets: {},
         field_origins: { drug_name_as_written: 'user_edit', strength: 'user_edit', frequency: 'user_edit', food_timing: 'user_edit' },
         validation_flags: [],
@@ -686,7 +694,44 @@ export class StandaloneStoreService {
         adherence_rate_percent: completed > 0 ? Math.round((taken / completed) * 1000) / 10 : 100,
       },
       events,
+      vitals: (db.vitals || [])
+        .filter((v) => v.person_id === personId)
+        .sort((a, b) => new Date(b.recorded_at).getTime() - new Date(a.recorded_at).getTime()),
     };
+  }
+
+  listVitals(personId: string): VitalReadingDto[] {
+    const db = this.load();
+    return (db.vitals || [])
+      .filter((v) => v.person_id === personId)
+      .sort((a, b) => new Date(b.recorded_at).getTime() - new Date(a.recorded_at).getTime())
+      .slice(0, 30);
+  }
+
+  addVital(personId: string, payload: VitalCreatePayload): VitalReadingDto {
+    const db = this.load();
+    const entry: VitalReadingDto = {
+      id: this.uid(),
+      person_id: personId,
+      systolic: payload.systolic ?? null,
+      diastolic: payload.diastolic ?? null,
+      blood_sugar_mg_dl: payload.blood_sugar_mg_dl ?? null,
+      sugar_context: payload.blood_sugar_mg_dl ? payload.sugar_context || 'fasting' : null,
+      weight_kg: payload.weight_kg ?? null,
+      note: payload.note ?? null,
+      recorded_at: new Date().toISOString(),
+    };
+    if (!db.vitals) db.vitals = [];
+    db.vitals.unshift(entry);
+    this.audit(db, personId, 'vital_reading', entry.id, 'log_vitals');
+    this.save(db);
+    return entry;
+  }
+
+  deleteVital(vitalId: string): void {
+    const db = this.load();
+    db.vitals = (db.vitals || []).filter((v) => v.id !== vitalId);
+    this.save(db);
   }
 
   safetyCheck(text: string): SafetyCheckResponse {

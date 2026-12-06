@@ -76,6 +76,11 @@
         <input class="pp-input" [(ngModel)]="d.name" [name]="'name' + i" [placeholder]="t('medNamePh')" autocomplete="off" autocapitalize="words" />
       </label>
 
+      <div *ngIf="duplicateWarningFor(d.name) as dupName" class="pp-alert pp-alert-warn pp-dup-warn">
+        <ion-icon name="warning-outline"></ion-icon>
+        <span>{{ t('duplicateMedWarn', { name: dupName }) }}</span>
+      </div>
+
       <div class="pp-field-row">
         <label class="pp-field">
           <span class="pp-label">{{ t('strengthLabel') }}</span>
@@ -131,6 +136,35 @@
           <span class="pp-label">{{ t('totalQty') }}</span>
           <input class="pp-input" type="number" inputmode="numeric" min="1" [(ngModel)]="d.quantity" [name]="'qty' + i" [placeholder]="suggestedQuantity(d)?.toString() || '—'" />
         </label>
+      </div>
+
+      <div class="pp-field">
+        <span class="pp-label">{{ t('pillAppearanceLbl') }}</span>
+        <div class="pp-pill-look-row">
+          <div class="pp-color-dots" role="group" [attr.aria-label]="t('pillColorLbl')">
+            <button
+              *ngFor="let c of pillColors"
+              type="button"
+              class="pp-color-dot"
+              [class.active]="d.pillColor === c"
+              [style.background]="pillColorHex(c)"
+              (click)="d.pillColor = c"
+              [title]="t('color_' + c)"
+              [attr.aria-label]="t('color_' + c)"
+            ></button>
+          </div>
+          <div class="pp-shape-chips">
+            <button
+              *ngFor="let sh of pillShapes"
+              type="button"
+              class="pp-chip sm"
+              [class.on]="d.pillShape === sh"
+              (click)="d.pillShape = sh"
+            >
+              {{ t('shape_' + sh) }}
+            </button>
+          </div>
+        </div>
       </div>
 
       <div *ngIf="timesPerDay(d) > 0" class="pp-reminder-preview">
@@ -219,10 +253,21 @@
       <div *ngFor="let m of rx.medications" class="pp-med-card" [class.stopped]="m.status === 'stopped'">
         <div class="pp-med-card-head">
           <div class="pp-med-card-title">
-            <span class="pp-med-icon sm"><ion-icon name="medkit-outline"></ion-icon></span>
+            <span class="pp-med-icon sm">
+              <span
+                *ngIf="m.pill_color; else medDefIco"
+                class="pp-pill-swatch"
+                [ngClass]="'shape-' + (m.pill_shape || 'round')"
+                [style.background]="pillColorHex(m.pill_color)"
+              ></span>
+              <ng-template #medDefIco><ion-icon name="medkit-outline"></ion-icon></ng-template>
+            </span>
             <div>
               <strong>{{ m.drug_name_as_written }}</strong>
-              <div class="pp-muted-sm">{{ m.strength || '—' }} · {{ t('form_' + m.form) }}</div>
+              <div class="pp-muted-sm">
+                {{ m.strength || '—' }} · {{ t('form_' + m.form) }}
+                <span *ngIf="m.pill_color || m.pill_shape"> · {{ t('color_' + (m.pill_color || 'white')) }} {{ t('shape_' + (m.pill_shape || 'round')) }}</span>
+              </div>
             </div>
           </div>
           <div class="pp-badge-row">
@@ -233,6 +278,11 @@
               {{ t('status_' + (m.status || 'active')) }}
             </span>
           </div>
+        </div>
+
+        <div *ngIf="m.status === 'draft' && duplicateWarningFor(m.drug_name_as_written, m.id) as dupActive" class="pp-alert pp-alert-warn pp-dup-warn">
+          <ion-icon name="warning-outline"></ion-icon>
+          <span>{{ t('duplicateMedWarn', { name: dupActive }) }}</span>
         </div>
 
         <!-- Morning / Noon / Night -->
@@ -280,6 +330,34 @@
               [ngModel]="m.food_timing || 'unspecified'"
               (ngModelChange)="editField(m, 'food_timing', $event)"
             ></app-select>
+          </div>
+        </div>
+
+        <div class="pp-field" style="margin-top:8px;" *ngIf="!isReadOnly && m.status !== 'stopped'">
+          <span class="pp-label">{{ t('pillAppearanceLbl') }}</span>
+          <div class="pp-pill-look-row">
+            <div class="pp-color-dots">
+              <button
+                *ngFor="let c of pillColors"
+                type="button"
+                class="pp-color-dot"
+                [class.active]="(m.pill_color || 'white') === c"
+                [style.background]="pillColorHex(c)"
+                (click)="editField(m, 'pill_color', c)"
+                [title]="t('color_' + c)"
+              ></button>
+            </div>
+            <div class="pp-shape-chips">
+              <button
+                *ngFor="let sh of pillShapes"
+                type="button"
+                class="pp-chip sm"
+                [class.on]="(m.pill_shape || 'round') === sh"
+                (click)="editField(m, 'pill_shape', sh)"
+              >
+                {{ t('shape_' + sh) }}
+              </button>
+            </div>
           </div>
         </div>
 

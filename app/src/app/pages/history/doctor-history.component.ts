@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { IonButton, IonIcon } from '@ionic/angular/standalone';
 import { LanguageCode, tr } from '../../core/i18n/translations';
-import { AdherenceHistoryDto, PillPalApiService } from '../../core/services/pillpal-api.service';
+import { AdherenceHistoryDto, PillPalApiService, VitalReadingDto } from '../../core/services/pillpal-api.service';
 
 @Component({
   selector: 'app-doctor-history',
@@ -28,6 +28,10 @@ export class DoctorHistoryComponent implements OnChanges {
   get disclaimerText(): string {
     if (this.lang === 'en' && this.history?.disclaimer) return this.history.disclaimer;
     return this.t('doctorDisclaimer');
+  }
+
+  get vitals(): VitalReadingDto[] {
+    return this.history?.vitals ?? [];
   }
 
   async ngOnChanges(): Promise<void> {

@@ -121,6 +121,8 @@ export interface MedicationDto {
   start_date?: string;
   end_date?: string | null;
   days_until_refill?: number;
+  pill_color?: string | null;
+  pill_shape?: string | null;
 }
 
 export interface ManualMedicationInput {
@@ -133,6 +135,8 @@ export interface ManualMedicationInput {
   duration_days?: number | null;
   quantity?: number | null;
   dose_units_per_intake?: number;
+  pill_color?: string | null;
+  pill_shape?: string | null;
 }
 
 export interface ManualPrescriptionPayload {
@@ -218,6 +222,8 @@ export interface DoseEventDto {
   status: string;
   acted_at?: string;
   note?: string;
+  pill_color?: string | null;
+  pill_shape?: string | null;
 }
 
 export interface AppointmentDto {
@@ -241,6 +247,27 @@ export interface NotificationDto {
   created_at: string;
 }
 
+export interface VitalReadingDto {
+  id: string;
+  person_id: string;
+  systolic?: number | null;
+  diastolic?: number | null;
+  blood_sugar_mg_dl?: number | null;
+  sugar_context?: string | null;
+  weight_kg?: number | null;
+  note?: string | null;
+  recorded_at: string;
+}
+
+export interface VitalCreatePayload {
+  systolic?: number | null;
+  diastolic?: number | null;
+  blood_sugar_mg_dl?: number | null;
+  sugar_context?: string | null;
+  weight_kg?: number | null;
+  note?: string | null;
+}
+
 export interface AdherenceHistoryDto {
   person_id: string;
   person_name: string;
@@ -254,6 +281,7 @@ export interface AdherenceHistoryDto {
     adherence_rate_percent: number;
   };
   events: DoseEventDto[];
+  vitals?: VitalReadingDto[];
 }
 
 export interface SafetyCheckResponse {
@@ -782,6 +810,33 @@ export class PillPalApiService {
       () => this.store.getHistory(personId),
       (headers) =>
         firstValueFrom(this.http.get<AdherenceHistoryDto>(this.cfg.endpoint(`/api/v1/persons/${personId}/history?days=30`), { headers })),
+    );
+  }
+
+  listVitals(token: string, personId: string): Promise<VitalReadingDto[]> {
+    return this.dispatch(
+      token,
+      () => this.store.listVitals(personId),
+      (headers) => firstValueFrom(this.http.get<VitalReadingDto[]>(this.cfg.endpoint(`/api/v1/persons/${personId}/vitals`), { headers })),
+    );
+  }
+
+  addVital(token: string, personId: string, payload: VitalCreatePayload): Promise<VitalReadingDto> {
+    return this.dispatch(
+      token,
+      () => this.store.addVital(personId, payload),
+      (headers) =>
+        firstValueFrom(this.http.post<VitalReadingDto>(this.cfg.endpoint(`/api/v1/persons/${personId}/vitals`), payload, { headers })),
+    );
+  }
+
+  async deleteVital(token: string, vitalId: string): Promise<void> {
+    await this.dispatch<void>(
+      token,
+      () => {
+        this.store.deleteVital(vitalId);
+      },
+      (headers) => firstValueFrom(this.http.delete<void>(this.cfg.endpoint(`/api/v1/vitals/${vitalId}`), { headers })),
     );
   }
 

@@ -128,6 +128,8 @@ public sealed class Medication
     public double? Quantity { get; set; }
     public double? QuantityRemaining { get; set; }
     public double DoseUnitsPerIntake { get; set; } = 1.0;
+    public string? PillColor { get; set; }
+    public string? PillShape { get; set; }
 
     public string SourceSnippetsJson { get; set; } = "{}";
     public string FieldOriginsJson { get; set; } = "{}";
@@ -249,4 +251,18 @@ public sealed class AuditLog
     [Required] public string Action { get; set; } = string.Empty;
     public string ChangesJson { get; set; } = "{}";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class VitalReading
+{
+    [Key] public string Id { get; set; } = Guid.NewGuid().ToString();
+    [Required] public string PersonId { get; set; } = string.Empty;
+    public string? RecordedByUserId { get; set; }
+    public int? Systolic { get; set; }
+    public int? Diastolic { get; set; }
+    public int? BloodSugarMgDl { get; set; }
+    public string? SugarContext { get; set; } // fasting | after_meal | random
+    public double? WeightKg { get; set; }
+    public string? Note { get; set; }
+    public DateTimeOffset RecordedAt { get; set; } = DateTimeOffset.UtcNow;
 }

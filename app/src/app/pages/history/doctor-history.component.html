@@ -62,6 +62,26 @@
     </div>
   </div>
 
+  <div *ngIf="vitals.length > 0" class="pp-doc-vitals">
+    <h3 class="pp-section-title" style="margin:16px 0 10px;">
+      <ion-icon name="heart-outline"></ion-icon>
+      <span>{{ t('vitalsCardTitle') }}</span>
+    </h3>
+    <div class="pp-report-table">
+      <div *ngFor="let v of vitals.slice(0, 15)" class="pp-report-row">
+        <span class="pp-report-date">{{ v.recorded_at | date:'MMM d, h:mm a' }}</span>
+        <strong class="pp-report-med">
+          <span *ngIf="v.systolic && v.diastolic">BP {{ v.systolic }}/{{ v.diastolic }} mmHg</span>
+          <span *ngIf="v.systolic && v.diastolic && v.blood_sugar_mg_dl"> · </span>
+          <span *ngIf="v.blood_sugar_mg_dl">{{ t('sugarShortLbl') }} {{ v.blood_sugar_mg_dl }} mg/dL ({{ t('sugarCtx_' + (v.sugar_context || 'fasting')) }})</span>
+          <span *ngIf="(v.systolic || v.blood_sugar_mg_dl) && v.weight_kg"> · </span>
+          <span *ngIf="v.weight_kg">{{ v.weight_kg }} kg</span>
+        </strong>
+        <span class="pp-pill-status st-taken">{{ t('recordedOkPill') }}</span>
+      </div>
+    </div>
+  </div>
+
   <div class="pp-report-disclaimer">{{ disclaimerText }}</div>
 
   <div class="no-print" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--pp-border);">

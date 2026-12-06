@@ -12,6 +12,7 @@ import {
   PersonDto,
   PillPalApiService,
   SafetyCheckResponse,
+  VitalReadingDto,
 } from '../../core/services/pillpal-api.service';
 import { AlarmDiagnostics, OfflineAlarmService } from '../../core/services/offline-alarm.service';
 
@@ -41,6 +42,14 @@ export class TodayRoutineComponent implements OnChanges {
   doses: DoseEventDto[] = [];
   notifications: NotificationDto[] = [];
   history: AdherenceHistoryDto | null = null;
+  vitals: VitalReadingDto[] = [];
+  vitalSystolic: number | null = null;
+  vitalDiastolic: number | null = null;
+  vitalSugar: number | null = null;
+  vitalSugarContext: 'fasting' | 'after_meal' | 'random' = 'fasting';
+  vitalWeight: number | null = null;
+  savingVital = false;
+  vitalError: string | null = null;
   safetyInput = '';
   safetyResult: SafetyCheckResponse | null = null;
   burstDoseId: string | null = null;
@@ -478,18 +487,70 @@ export class TodayRoutineComponent implements OnChanges {
 
   async refresh(): Promise<void> {
     try {
-      const [d, notifs, diag, hist] = await Promise.all([
+      const [d, notifs, diag, hist, vits] = await Promise.all([
         this.api.listDoses(this.token, this.personId),
         this.api.listNotifications(this.token),
         this.alarms.getDiagnostics(),
         this.api.getHistory(this.token, this.personId).catch(() => null),
+        this.api.listVitals(this.token, this.personId).catch(() => [] as VitalReadingDto[]),
       ]);
       this.doses = d;
       this.notifications = notifs;
       this.alarmDiagnostics = diag;
       this.history = hist;
+      this.vitals = vits;
     } catch (err: unknown) {
       this.errorOccurred.emit((err as { error?: { detail?: string } })?.error?.detail || 'Failed to load daily schedule.');
+    }
+  }
+
+  pillColorHex(color: string | null | undefined): string {
+    switch ((color || 'white').toLowerCase()) {
+      case 'pink':
+        return '#f472b6';
+      case 'blue':
+        return '#38bdf8';
+      case 'yellow':
+        return '#facc15';
+      case 'green':
+        return '#4ade80';
+      case 'orange':
+        return '#fb923c';
+      default:
+        return '#ffffff';
+    }
+  }
+
+  get latestVital(): VitalReadingDto | null {
+    return this.vitals[0] ?? null;
+  }
+
+  async logVitalReading(): Promise<void> {
+    if (!this.token || !this.personId || this.isReadOnly) return;
+    this.vitalError = null;
+    if (!this.vitalSystolic && !this.vitalDiastolic && !this.vitalSugar && !this.vitalWeight) {
+      this.vitalError = this.t('vitalsNeedOneErr');
+      return;
+    }
+    this.savingVital = true;
+    try {
+      await this.api.addVital(this.token, this.personId, {
+        systolic: this.vitalSystolic ? Math.round(Number(this.vitalSystolic)) : null,
+        diastolic: this.vitalDiastolic ? Math.round(Number(this.vitalDiastolic)) : null,
+        blood_sugar_mg_dl: this.vitalSugar ? Math.round(Number(this.vitalSugar)) : null,
+        sugar_context: this.vitalSugar ? this.vitalSugarContext : null,
+        weight_kg: this.vitalWeight ? Number(this.vitalWeight) : null,
+      });
+      this.vitalSystolic = null;
+      this.vitalDiastolic = null;
+      this.vitalSugar = null;
+      this.vitalWeight = null;
+      this.vitals = await this.api.listVitals(this.token, this.personId).catch(() => this.vitals);
+      this.statusChanged.emit(this.t('vitalsSavedMsg'));
+    } catch (err: unknown) {
+      this.vitalError = (err as { error?: { detail?: string } })?.error?.detail || 'Could not save vital reading.';
+    } finally {
+      this.savingVital = false;
     }
   }
 

@@ -490,16 +490,25 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
   },
 };
 
-export function tr(lang: LanguageCode, key: string): string {
-  return (
+export function tr(
+  lang: LanguageCode,
+  key: string,
+  params?: Record<string, string | number | null | undefined>,
+): string {
+  let out =
     UI_TRANSLATIONS[lang]?.[key] ??
     TRANSLATIONS[lang]?.[key] ??
     EXTRA_TRANSLATIONS[lang]?.[key] ??
     UI_TRANSLATIONS['en']?.[key] ??
     TRANSLATIONS.en[key] ??
     EXTRA_TRANSLATIONS['en'][key] ??
-    key
-  );
+    key;
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      out = out.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v ?? ''));
+    }
+  }
+  return out;
 }
 
 export function buildSampleSpeech(lang: LanguageCode, personName: string): string {

@@ -497,6 +497,73 @@ public sealed class Module1Tests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Contains("/ota/version.json", json.GetProperty("ota_version_url").GetString());
     }
 
+    [Fact]
+    public async Task PillAppearanceAndVitals_PersistAndAppearInHistoryAndCsv()
+    {
+        var client = _factory.CreateClient();
+        var reg = await client.PostAsJsonAsync("/api/v1/auth/sso/google", new
+        {
+            email = $"vitals_{Guid.NewGuid():N}@example.com",
+            full_name = "Meera Shah"
+        });
+        reg.EnsureSuccessStatusCode();
+        var token = (await reg.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var personResp = await client.PostAsJsonAsync("/api/v1/persons", new { display_name = "Meera Shah" });
+        personResp.EnsureSuccessStatusCode();
+        var personId = (await personResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+
+        var rxResp = await client.PostAsJsonAsync($"/api/v1/persons/{personId}/prescriptions/manual", new
+        {
+            activate_immediately = true,
+            medications = new[]
+            {
+                new
+                {
+                    drug_name_as_written = "Telma",
+                    strength = "40 mg",
+                    form = "tablet",
+                    frequency = "OD",
+                    food_timing = "after_food",
+                    pill_color = "pink",
+                    pill_shape = "round"
+                }
+            }
+        });
+        rxResp.EnsureSuccessStatusCode();
+        var rxDoc = await rxResp.Content.ReadFromJsonAsync<JsonElement>();
+        var med = rxDoc.GetProperty("medications")[0];
+        Assert.Equal("pink", med.GetProperty("pill_color").GetString());
+        Assert.Equal("round", med.GetProperty("pill_shape").GetString());
+
+        var vResp = await client.PostAsJsonAsync($"/api/v1/persons/{personId}/vitals", new
+        {
+            systolic = 128,
+            diastolic = 82,
+            blood_sugar_mg_dl = 114,
+            sugar_context = "fasting",
+            weight_kg = 64.5,
+            note = "Morning check"
+        });
+        Assert.Equal(HttpStatusCode.Created, vResp.StatusCode);
+        var vDoc = await vResp.Content.ReadFromJsonAsync<JsonElement>();
+        var vitalId = vDoc.GetProperty("id").GetString()!;
+        Assert.Equal(128, vDoc.GetProperty("systolic").GetInt32());
+
+        var histDoc = await client.GetFromJsonAsync<JsonElement>($"/api/v1/persons/{personId}/history");
+        var vitals = histDoc.GetProperty("vitals");
+        Assert.Equal(1, vitals.GetArrayLength());
+        Assert.Equal(114, vitals[0].GetProperty("blood_sugar_mg_dl").GetInt32());
+
+        var csv = await client.GetStringAsync($"/api/v1/persons/{personId}/history?export=csv");
+        Assert.Contains("128/82", csv);
+        Assert.Contains("114", csv);
+
+        var delResp = await client.DeleteAsync($"/api/v1/vitals/{vitalId}");
+        Assert.Equal(HttpStatusCode.NoContent, delResp.StatusCode);
+    }
+
     private sealed class CapturingResetEmailSender : IPasswordResetEmailSender
     {
         public bool IsConfigured => true;

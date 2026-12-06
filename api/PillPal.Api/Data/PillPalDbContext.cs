@@ -22,6 +22,7 @@ public sealed class PillPalDbContext : DbContext
     public DbSet<AppointmentOrTest> AppointmentsAndTests => Set<AppointmentOrTest>();
     public DbSet<NotificationEvent> NotificationEvents => Set<NotificationEvent>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<VitalReading> VitalReadings => Set<VitalReading>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

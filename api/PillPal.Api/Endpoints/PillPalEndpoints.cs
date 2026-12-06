@@ -237,7 +237,9 @@ public static class PillPalEndpoints
         m.Version,
         m.StartDate,
         m.EndDate,
-        DoseSchedulerService.EstimateDaysUntilRefill(m));
+        DoseSchedulerService.EstimateDaysUntilRefill(m),
+        m.PillColor,
+        m.PillShape);
 
     private static PrescriptionDto ToRxDto(Prescription rx, PrivateBlobStorageService blobs) => new(
         rx.Id,
@@ -257,7 +259,12 @@ public static class PillPalEndpoints
     private static DoseEventDto ToDoseDto(DoseEvent ev, Medication? med) => new(
         ev.Id, ev.PersonId, ev.MedicationId,
         med?.DrugNameAsWritten, med?.Strength, med?.FoodTiming,
-        ev.PlannedAt, ev.SnoozedUntil, ev.Status, ev.ActedAt, ev.Note);
+        ev.PlannedAt, ev.SnoozedUntil, ev.Status, ev.ActedAt, ev.Note,
+        med?.PillColor, med?.PillShape);
+
+    private static VitalReadingDto ToVitalDto(VitalReading v) => new(
+        v.Id, v.PersonId, v.Systolic, v.Diastolic, v.BloodSugarMgDl,
+        v.SugarContext, v.WeightKg, v.Note, v.RecordedAt);
 
     private static AppointmentDto ToAppointmentDto(AppointmentOrTest a) => new(
         a.Id, a.PersonId, a.PrescriptionId, a.Kind, a.Title,
@@ -1064,6 +1071,8 @@ public static class PillPalEndpoints
                     Quantity = mIn.Quantity,
                     QuantityRemaining = mIn.Quantity,
                     DoseUnitsPerIntake = mIn.DoseUnitsPerIntake,
+                    PillColor = CleanOptionalText(mIn.PillColor, 24),
+                    PillShape = CleanOptionalText(mIn.PillShape, 24),
                     FieldOriginsJson = JsonSerializer.Serialize(origins),
                     ValidationFlagsJson = JsonSerializer.Serialize(flags),
                     Confidence = 1.0,
@@ -1147,6 +1156,8 @@ public static class PillPalEndpoints
             if (req.QuantityRemaining.HasValue) med.QuantityRemaining = req.QuantityRemaining;
             if (req.DoseUnitsPerIntake.HasValue) med.DoseUnitsPerIntake = req.DoseUnitsPerIntake.Value;
             if (req.Status is not null) med.Status = req.Status;
+            if (req.PillColor is not null) med.PillColor = CleanOptionalText(req.PillColor, 24);
+            if (req.PillShape is not null) med.PillShape = CleanOptionalText(req.PillShape, 24);
 
             med.Version += 1;
             med.UpdatedAt = DateTimeOffset.UtcNow;
@@ -1456,8 +1467,13 @@ public static class PillPalEndpoints
                 .OrderByDescending(d => d.PlannedAt)
                 .ToList();
             var medMap = await db.Medications.AsNoTracking().Where(m => m.PersonId == personId).ToDictionaryAsync(m => m.Id, ct);
+            var vitals = (await db.VitalReadings.AsNoTracking().Where(v => v.PersonId == personId).ToListAsync(ct))
+                .Where(v => v.RecordedAt >= cutoff)
+                .OrderByDescending(v => v.RecordedAt)
+                .ToList();
 
             var dtos = events.Select(e => ToDoseDto(e, medMap.GetValueOrDefault(e.MedicationId))).ToList();
+            var vitalDtos = vitals.Select(ToVitalDto).ToList();
 
             if (string.Equals(export, "csv", StringComparison.OrdinalIgnoreCase))
             {
@@ -1472,6 +1488,22 @@ public static class PillPalEndpoints
                         CsvCell(item.Status),
                         CsvCell(item.ActedAt?.ToString("O")),
                         CsvCell(item.Note)));
+                }
+                if (vitalDtos.Count > 0)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("Recorded At (UTC),Blood Pressure (mmHg),Blood Sugar (mg/dL),Sugar Timing,Weight (kg),Note");
+                    foreach (var v in vitalDtos)
+                    {
+                        var bp = v.Systolic.HasValue && v.Diastolic.HasValue ? $"{v.Systolic}/{v.Diastolic}" : "";
+                        sb.AppendLine(string.Join(",",
+                            CsvCell(v.RecordedAt.ToString("O")),
+                            CsvCell(bp),
+                            CsvCell(v.BloodSugarMgDl?.ToString()),
+                            CsvCell(v.SugarContext),
+                            CsvCell(v.WeightKg?.ToString()),
+                            CsvCell(v.Note)));
+                    }
                 }
                 return Results.File(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", $"pillpal-history-{personId[..8]}.csv");
             }
@@ -1488,7 +1520,91 @@ public static class PillPalEndpoints
                 person.DisplayName,
                 SafetyGuardrailService.FixedMedicalAdviceMessage,
                 new AdherenceSummaryDto(events.Count, taken, skipped, missed, pending, rate),
-                dtos));
+                dtos,
+                vitalDtos));
+        }).RequireAuthorization();
+
+        api.MapGet("/persons/{personId}/vitals", async (
+            string personId,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            CancellationToken ct) =>
+        {
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, GetUserId(principal), ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var rows = (await db.VitalReadings.AsNoTracking().Where(v => v.PersonId == personId).ToListAsync(ct))
+                .OrderByDescending(v => v.RecordedAt)
+                .Take(30)
+                .Select(ToVitalDto)
+                .ToList();
+            return Results.Ok(rows);
+        }).RequireAuthorization();
+
+        api.MapPost("/persons/{personId}/vitals", async (
+            string personId,
+            VitalCreateRequest req,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, uid, requireWrite: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            if (!req.Systolic.HasValue && !req.Diastolic.HasValue && !req.BloodSugarMgDl.HasValue && !req.WeightKg.HasValue)
+                return Error("Enter at least one reading (Blood Pressure, Blood Sugar, or Weight).", 400);
+
+            if (req.Systolic.HasValue && (req.Systolic.Value < 40 || req.Systolic.Value > 300))
+                return Error("Systolic BP must be between 40 and 300.", 400);
+            if (req.Diastolic.HasValue && (req.Diastolic.Value < 20 || req.Diastolic.Value > 200))
+                return Error("Diastolic BP must be between 20 and 200.", 400);
+            if (req.BloodSugarMgDl.HasValue && (req.BloodSugarMgDl.Value < 20 || req.BloodSugarMgDl.Value > 900))
+                return Error("Blood sugar must be between 20 and 900 mg/dL.", 400);
+            if (req.WeightKg.HasValue && (req.WeightKg.Value < 1 || req.WeightKg.Value > 400))
+                return Error("Weight must be between 1 and 400 kg.", 400);
+
+            var sugarCtx = (req.SugarContext ?? "fasting").Trim().ToLowerInvariant();
+            if (sugarCtx is not ("fasting" or "after_meal" or "random")) sugarCtx = "fasting";
+
+            var reading = new VitalReading
+            {
+                PersonId = person.Id,
+                RecordedByUserId = uid,
+                Systolic = req.Systolic,
+                Diastolic = req.Diastolic,
+                BloodSugarMgDl = req.BloodSugarMgDl,
+                SugarContext = req.BloodSugarMgDl.HasValue ? sugarCtx : null,
+                WeightKg = req.WeightKg,
+                Note = CleanOptionalText(req.Note, 180),
+                RecordedAt = DateTimeOffset.UtcNow,
+            };
+            db.VitalReadings.Add(reading);
+            CareAccessService.RecordAudit(db, person.Id, uid, "vital_reading", reading.Id, "log_vitals",
+                new { reading.Systolic, reading.Diastolic, reading.BloodSugarMgDl, reading.WeightKg });
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/v1/persons/{personId}/vitals", ToVitalDto(reading));
+        }).RequireAuthorization();
+
+        api.MapDelete("/vitals/{vitalId}", async (
+            string vitalId,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var reading = await db.VitalReadings.FirstOrDefaultAsync(v => v.Id == vitalId, ct);
+            if (reading is null) return Results.NotFound(new { detail = "Vital reading not found." });
+
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, reading.PersonId, uid, requireWrite: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            db.VitalReadings.Remove(reading);
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
         }).RequireAuthorization();
 
         api.MapPost("/safety/check", (SafetyCheckRequest req) =>
@@ -1814,6 +1930,8 @@ public static class PillPalEndpoints
                     Quantity = mIn.Quantity,
                     QuantityRemaining = mIn.Quantity,
                     DoseUnitsPerIntake = mIn.DoseUnitsPerIntake,
+                    PillColor = CleanOptionalText(mIn.PillColor, 24),
+                    PillShape = CleanOptionalText(mIn.PillShape, 24),
                     FieldOriginsJson = JsonSerializer.Serialize(origins),
                     ValidationFlagsJson = JsonSerializer.Serialize(flags),
                     Confidence = 1.0,

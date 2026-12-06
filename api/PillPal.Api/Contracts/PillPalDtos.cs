@@ -229,7 +229,9 @@ public sealed record MedicationDto(
     int Version,
     DateOnly StartDate,
     DateOnly? EndDate,
-    int? DaysUntilRefill);
+    int? DaysUntilRefill,
+    string? PillColor = null,
+    string? PillShape = null);
 
 public sealed record MedicationUpdateRequest(
     string? DrugNameAsWritten = null,
@@ -242,7 +244,9 @@ public sealed record MedicationUpdateRequest(
     double? Quantity = null,
     double? QuantityRemaining = null,
     double? DoseUnitsPerIntake = null,
-    string? Status = null);
+    string? Status = null,
+    string? PillColor = null,
+    string? PillShape = null);
 
 public sealed record ManualMedicationInput(
     string DrugNameAsWritten,
@@ -253,7 +257,9 @@ public sealed record ManualMedicationInput(
     string FoodTiming = "unspecified",
     int? DurationDays = 30,
     double? Quantity = 30,
-    double DoseUnitsPerIntake = 1.0);
+    double DoseUnitsPerIntake = 1.0,
+    string? PillColor = null,
+    string? PillShape = null);
 
 public sealed record ManualPrescriptionCreateRequest(
     string? DoctorName,
@@ -294,7 +300,9 @@ public sealed record DoseEventDto(
     DateTimeOffset? SnoozedUntil,
     string Status,
     DateTimeOffset? ActedAt,
-    string? Note);
+    string? Note,
+    string? PillColor = null,
+    string? PillShape = null);
 
 public sealed record DoseActionRequest(string Action, int SnoozeMinutes = 15, string? Note = null);
 
@@ -340,12 +348,32 @@ public sealed record AdherenceSummaryDto(
     int Pending,
     double AdherenceRatePercent);
 
+public sealed record VitalCreateRequest(
+    int? Systolic = null,
+    int? Diastolic = null,
+    int? BloodSugarMgDl = null,
+    string? SugarContext = "fasting",
+    double? WeightKg = null,
+    string? Note = null);
+
+public sealed record VitalReadingDto(
+    string Id,
+    string PersonId,
+    int? Systolic,
+    int? Diastolic,
+    int? BloodSugarMgDl,
+    string? SugarContext,
+    double? WeightKg,
+    string? Note,
+    DateTimeOffset RecordedAt);
+
 public sealed record AdherenceHistoryDto(
     string PersonId,
     string PersonName,
     string Disclaimer,
     AdherenceSummaryDto Summary,
-    List<DoseEventDto> Events);
+    List<DoseEventDto> Events,
+    List<VitalReadingDto>? Vitals = null);
 
 public sealed record NotificationDto(
     string Id,

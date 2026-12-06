@@ -161,6 +161,22 @@ static void EnsurePersonMealColumns(PillPalDbContext db)
             "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"PreviousLoginProvider\" text NULL;",
             "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"PreviousLoginDevice\" text NULL;",
             "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"PreviousLoginIp\" text NULL;",
+            "ALTER TABLE \"Medications\" ADD COLUMN IF NOT EXISTS \"PillColor\" text NULL;",
+            "ALTER TABLE \"Medications\" ADD COLUMN IF NOT EXISTS \"PillShape\" text NULL;",
+            """
+            CREATE TABLE IF NOT EXISTS "VitalReadings" (
+                "Id" text PRIMARY KEY,
+                "PersonId" text NOT NULL REFERENCES "Persons"("Id") ON DELETE CASCADE,
+                "RecordedByUserId" text NULL,
+                "Systolic" integer NULL,
+                "Diastolic" integer NULL,
+                "BloodSugarMgDl" integer NULL,
+                "SugarContext" text NULL,
+                "WeightKg" double precision NULL,
+                "Note" text NULL,
+                "RecordedAt" timestamp with time zone NOT NULL
+            );
+            """,
             """
             CREATE TABLE IF NOT EXISTS "EmailVerificationTokens" (
                 "Id" text PRIMARY KEY,
@@ -259,6 +275,43 @@ static void EnsurePersonMealColumns(PillPalDbContext db)
         using var alterCmd = conn.CreateCommand();
         alterCmd.CommandText = sql;
         alterCmd.ExecuteNonQuery();
+    }
+
+    var medCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    using (var mInfo = conn.CreateCommand())
+    {
+        mInfo.CommandText = "PRAGMA table_info(\"Medications\");";
+        using var mRdr = mInfo.ExecuteReader();
+        while (mRdr.Read()) medCols.Add(mRdr.GetString(1));
+    }
+    foreach (var (col, sql) in new (string Col, string Sql)[]
+    {
+        ("PillColor", "ALTER TABLE \"Medications\" ADD COLUMN \"PillColor\" TEXT NULL;"),
+        ("PillShape", "ALTER TABLE \"Medications\" ADD COLUMN \"PillShape\" TEXT NULL;"),
+    })
+    {
+        if (medCols.Contains(col)) continue;
+        using var alterCmd = conn.CreateCommand();
+        alterCmd.CommandText = sql;
+        alterCmd.ExecuteNonQuery();
+    }
+    using (var vitalsTableCmd = conn.CreateCommand())
+    {
+        vitalsTableCmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS "VitalReadings" (
+                "Id" TEXT PRIMARY KEY,
+                "PersonId" TEXT NOT NULL REFERENCES "Persons"("Id") ON DELETE CASCADE,
+                "RecordedByUserId" TEXT NULL,
+                "Systolic" INTEGER NULL,
+                "Diastolic" INTEGER NULL,
+                "BloodSugarMgDl" INTEGER NULL,
+                "SugarContext" TEXT NULL,
+                "WeightKg" REAL NULL,
+                "Note" TEXT NULL,
+                "RecordedAt" TEXT NOT NULL
+            );
+            """;
+        vitalsTableCmd.ExecuteNonQuery();
     }
     using (var verifyTableCmd = conn.CreateCommand())
     {
