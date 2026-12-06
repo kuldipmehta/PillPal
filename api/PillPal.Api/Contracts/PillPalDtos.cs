@@ -382,7 +382,9 @@ public sealed record NotificationDto(
     string Category,
     string Message,
     bool Read,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? AcknowledgedAt = null,
+    string? AcknowledgedByName = null);
 
 public sealed record SafetyCheckRequest(string Text);
 

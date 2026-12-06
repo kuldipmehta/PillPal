@@ -163,6 +163,9 @@ static void EnsurePersonMealColumns(PillPalDbContext db)
             "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"PreviousLoginIp\" text NULL;",
             "ALTER TABLE \"Medications\" ADD COLUMN IF NOT EXISTS \"PillColor\" text NULL;",
             "ALTER TABLE \"Medications\" ADD COLUMN IF NOT EXISTS \"PillShape\" text NULL;",
+            "ALTER TABLE \"NotificationEvents\" ADD COLUMN IF NOT EXISTS \"AcknowledgedAt\" timestamp with time zone NULL;",
+            "ALTER TABLE \"NotificationEvents\" ADD COLUMN IF NOT EXISTS \"AcknowledgedByUserId\" text NULL;",
+            "ALTER TABLE \"NotificationEvents\" ADD COLUMN IF NOT EXISTS \"AcknowledgedByName\" text NULL;",
             """
             CREATE TABLE IF NOT EXISTS "VitalReadings" (
                 "Id" text PRIMARY KEY,
@@ -326,6 +329,25 @@ static void EnsurePersonMealColumns(PillPalDbContext db)
             );
             """;
         verifyTableCmd.ExecuteNonQuery();
+    }
+    var notifCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    using (var nInfo = conn.CreateCommand())
+    {
+        nInfo.CommandText = "PRAGMA table_info(\"NotificationEvents\");";
+        using var nRdr = nInfo.ExecuteReader();
+        while (nRdr.Read()) notifCols.Add(nRdr.GetString(1));
+    }
+    foreach (var (col, sql) in new (string Col, string Sql)[]
+    {
+        ("AcknowledgedAt", "ALTER TABLE \"NotificationEvents\" ADD COLUMN \"AcknowledgedAt\" TEXT NULL;"),
+        ("AcknowledgedByUserId", "ALTER TABLE \"NotificationEvents\" ADD COLUMN \"AcknowledgedByUserId\" TEXT NULL;"),
+        ("AcknowledgedByName", "ALTER TABLE \"NotificationEvents\" ADD COLUMN \"AcknowledgedByName\" TEXT NULL;"),
+    })
+    {
+        if (notifCols.Contains(col)) continue;
+        using var alterCmd = conn.CreateCommand();
+        alterCmd.CommandText = sql;
+        alterCmd.ExecuteNonQuery();
     }
 }
 

@@ -26,6 +26,7 @@ export class TodayRoutineComponent implements OnChanges {
   @Input({ required: true }) token!: string;
   @Input({ required: true }) personId!: string;
   @Input() personName = 'Parent';
+  @Input() currentUserName = '';
   @Input() person: PersonDto | null = null;
   @Input() isReadOnly = false;
   @Input() seniorMode = false;
@@ -41,6 +42,8 @@ export class TodayRoutineComponent implements OnChanges {
 
   doses: DoseEventDto[] = [];
   notifications: NotificationDto[] = [];
+  sendingDigest = false;
+  acknowledgingId: string | null = null;
   history: AdherenceHistoryDto | null = null;
   vitals: VitalReadingDto[] = [];
   vitalSystolic: number | null = null;
@@ -264,6 +267,39 @@ export class TodayRoutineComponent implements OnChanges {
     return this.todayOnlyDoses.find((d) => d.status === 'missed') ?? this.doses.find((d) => d.status === 'missed') ?? null;
   }
 
+  isOverdue(d: DoseEventDto): boolean {
+    if (d.status === 'missed') return true;
+    if (d.status !== 'pending' && d.status !== 'snoozed') return false;
+    const dueMs = new Date(d.status === 'snoozed' && d.snoozed_until ? d.snoozed_until : d.planned_at).getTime();
+    return Number.isFinite(dueMs) && dueMs < Date.now() - 15 * 60000;
+  }
+
+  get overdueTodayCount(): number {
+    return this.todayOnlyDoses.filter((d) => this.isOverdue(d)).length;
+  }
+
+  get consecutiveMissedCount(): number {
+    const now = Date.now();
+    const dayAgo = now - 24 * 3600 * 1000;
+    const recent = this.doses
+      .filter((d) => {
+        const ts = new Date(d.planned_at).getTime();
+        return ts >= dayAgo && ts <= now;
+      })
+      .sort((a, b) => new Date(b.planned_at).getTime() - new Date(a.planned_at).getTime());
+
+    let streak = 0;
+    for (const d of recent) {
+      if (this.isOverdue(d)) streak++;
+      else if (d.status === 'taken' || d.status === 'skipped') break;
+    }
+    return streak;
+  }
+
+  get personAlerts(): NotificationDto[] {
+    return this.notifications.filter((n) => n.person_id === this.personId || !n.person_id);
+  }
+
   get seniorTargetDose(): DoseEventDto | null {
     return this.nextDose ?? this.latestMissedDose ?? this.todayOnlyDoses.find((d) => this.isActionable(d)) ?? null;
   }
@@ -329,7 +365,10 @@ export class TodayRoutineComponent implements OnChanges {
     switch ((category || '').toLowerCase()) {
       case 'refill_low':
         return { icon: 'medkit-outline', label: this.t('alertCat_refill'), tone: 'warn' };
+      case 'missed_dose_digest':
+        return { icon: 'people-outline', label: this.t('alertCat_digest'), tone: 'bad' };
       case 'missed_dose':
+      case 'missed_dose_caregiver':
         return { icon: 'alert-circle-outline', label: this.t('alertCat_missed'), tone: 'bad' };
       case 'dose_reminder':
         return { icon: 'alarm-outline', label: this.t('alertCat_reminder'), tone: 'teal' };
@@ -348,10 +387,70 @@ export class TodayRoutineComponent implements OnChanges {
     if (refillMatch) {
       return this.t('alertRefillMsg', { name: refillMatch[1], days: refillMatch[2] });
     }
+    const consecMatch = raw.match(/^Family digest:\s*(.+?) has missed (\d+) consecutive/i);
+    if (consecMatch) {
+      return this.t('digestConsecMsg', { name: consecMatch[1], count: consecMatch[2] });
+    }
+    const unloggedMatch = raw.match(/^Family digest:\s*(.+?) has (\d+) unlogged/i);
+    if (unloggedMatch) {
+      return this.t('digestUnloggedMsg', { name: unloggedMatch[1], count: unloggedMatch[2] });
+    }
     if (/^Missed dose/i.test(raw)) {
       return this.t('alertMissedDoseMsg', { name: this.firstName });
     }
     return raw;
+  }
+
+  async sendDigestNow(): Promise<void> {
+    if (!this.token || !this.personId || this.sendingDigest) return;
+    this.sendingDigest = true;
+    try {
+      await this.api.sendCaregiverDigest(this.token, this.personId);
+      await this.refresh();
+      this.statusChanged.emit(this.t('digestSentMsg', { name: this.firstName }));
+    } catch (err: unknown) {
+      this.errorOccurred.emit((err as { error?: { detail?: string } })?.error?.detail || 'Could not send family digest.');
+    } finally {
+      this.sendingDigest = false;
+    }
+  }
+
+  async acknowledgeAlert(notificationId: string): Promise<void> {
+    if (!this.token || this.acknowledgingId) return;
+    this.acknowledgingId = notificationId;
+    try {
+      const updated = await this.api.acknowledgeNotification(
+        this.token,
+        notificationId,
+        this.currentUserName || 'Caregiver',
+      );
+      this.notifications = this.notifications.map((n) => (n.id === notificationId ? { ...n, ...updated } : n));
+      this.statusChanged.emit(this.t('alertAckedToast'));
+    } catch (err: unknown) {
+      this.errorOccurred.emit((err as { error?: { detail?: string } })?.error?.detail || 'Could not acknowledge alert.');
+    } finally {
+      this.acknowledgingId = null;
+    }
+  }
+
+  async shareDigestWhatsApp(): Promise<void> {
+    const overdue = this.todayOnlyDoses.filter((d) => this.isOverdue(d));
+    const lines = [
+      `⚠️ PillPal Family Check-In · ${this.personName}`,
+      overdue.length > 0
+        ? this.t('digestUnloggedMsg', { name: this.personName, count: overdue.length })
+        : this.t('dosesTakenOf', { taken: this.takenTodayCount, total: this.totalTodayCount }),
+    ];
+    for (const d of overdue.slice(0, 4)) {
+      const tm = new Date(d.planned_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      lines.push(`• ${tm}: ${d.drug_name_as_written || 'Medicine'} ${d.strength || ''}`.trim());
+    }
+    const url = `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+    if (Capacitor.isNativePlatform()) {
+      await Browser.open({ url }).catch(() => window.open(url, '_blank'));
+    } else {
+      window.open(url, '_blank');
+    }
   }
 
   platformLabel(platform: string): string {
@@ -584,7 +683,9 @@ export class TodayRoutineComponent implements OnChanges {
         this.burstDoseId = doseId;
         await new Promise((r) => setTimeout(r, 320));
       }
-      await this.api.actOnDose(this.token, doseId, action);
+      const match = this.doses.find((d) => d.id === doseId);
+      const label = match ? `${match.drug_name_as_written || ''} ${match.strength || ''}`.trim() : 'Medicine dose';
+      await this.api.actOnDose(this.token, doseId, action, 15, this.personId, label);
       await this.refresh();
       this.statusChanged.emit(this.t('doseMarkedMsg'));
     } catch (err: unknown) {

@@ -649,19 +649,89 @@ export class StandaloneStoreService {
     return this.load().notifications.slice(0, 30);
   }
 
+  acknowledgeNotification(notificationId: string, actorName = 'Caregiver'): NotificationDto {
+    const db = this.load();
+    const n = db.notifications.find((x) => x.id === notificationId);
+    if (!n) throw { error: { detail: 'Notification not found' } };
+    n.read = true;
+    n.acknowledged_at = n.acknowledged_at || new Date().toISOString();
+    n.acknowledged_by_name = n.acknowledged_by_name || actorName;
+    this.audit(db, n.person_id, 'notification', n.id, 'acknowledge_alert');
+    this.save(db);
+    return n;
+  }
+
+  sendCaregiverDigest(personId: string): NotificationDto[] {
+    const db = this.load();
+    const person = db.persons.find((p) => p.id === personId);
+    const now = Date.now();
+    const cutoff = now - 24 * 3600 * 1000;
+    const overdue = db.doses.filter((d) => {
+      if (d.person_id !== personId) return false;
+      const due = new Date(d.snoozed_until || d.planned_at).getTime();
+      return (
+        due >= cutoff &&
+        due <= now &&
+        (d.status === 'missed' || d.status === 'pending' || d.status === 'snoozed')
+      );
+    }).length;
+    const msg =
+      overdue > 0
+        ? `Family digest: ${person?.display_name || 'Patient'} has ${overdue} unlogged or missed dose(s) in the last 24h. Please check in.`
+        : `Family digest: Check-in requested for ${person?.display_name || 'Patient'}'s daily medication routine.`;
+    const evt: NotificationDto = {
+      id: this.uid(),
+      person_id: personId,
+      channel: 'in_app',
+      category: 'missed_dose_digest',
+      message: msg,
+      read: false,
+      created_at: new Date().toISOString(),
+    };
+    db.notifications.unshift(evt);
+    this.audit(db, personId, 'notification', evt.id, 'send_caregiver_digest');
+    this.save(db);
+    return [evt];
+  }
+
   runSchedulerTick(): void {
     const db = this.load();
     const cutoff = Date.now() - 45 * 60000;
+    const touchedPersons = new Set<string>();
     for (const ev of db.doses) {
       const due = new Date(ev.snoozed_until || ev.planned_at).getTime();
       if ((ev.status === 'pending' || ev.status === 'snoozed') && due <= cutoff) {
         ev.status = 'missed';
+        touchedPersons.add(ev.person_id);
         db.notifications.unshift({
           id: this.uid(),
           person_id: ev.person_id,
           channel: 'push',
           category: 'missed_dose_caregiver',
           message: 'Missed dose check-in: a scheduled dose has not been logged yet.',
+          read: false,
+          created_at: new Date().toISOString(),
+        });
+      }
+    }
+    const dayAgo = Date.now() - 24 * 3600 * 1000;
+    for (const pid of touchedPersons) {
+      const recent = db.doses
+        .filter((d) => d.person_id === pid && new Date(d.planned_at).getTime() >= dayAgo && new Date(d.planned_at).getTime() <= Date.now())
+        .sort((a, b) => new Date(b.planned_at).getTime() - new Date(a.planned_at).getTime());
+      let streak = 0;
+      for (const r of recent) {
+        if (r.status === 'missed') streak++;
+        else if (r.status === 'taken' || r.status === 'skipped') break;
+      }
+      if (streak >= 2) {
+        const person = db.persons.find((p) => p.id === pid);
+        db.notifications.unshift({
+          id: this.uid(),
+          person_id: pid,
+          channel: 'push',
+          category: 'missed_dose_digest',
+          message: `Family digest: ${person?.display_name || 'Patient'} has missed ${streak} consecutive scheduled doses. Please check in.`,
           read: false,
           created_at: new Date().toISOString(),
         });

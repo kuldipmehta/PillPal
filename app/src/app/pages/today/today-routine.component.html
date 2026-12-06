@@ -378,12 +378,31 @@
       <div>{{ t('noDosesMsg') }}</div>
     </div>
 
+    <!-- CONSECUTIVE MISSED / OVERDUE FAMILY DIGEST BANNER -->
+    <div *ngIf="consecutiveMissedCount >= 2 || overdueTodayCount >= 2" class="pp-digest-banner">
+      <div class="pp-digest-copy">
+        <ion-icon name="warning-outline"></ion-icon>
+        <div>
+          <strong>{{ t('digestBannerTitle', { count: consecutiveMissedCount >= 2 ? consecutiveMissedCount : overdueTodayCount }) }}</strong>
+          <div>{{ t('digestBannerSub', { name: firstName }) }}</div>
+        </div>
+      </div>
+      <div class="pp-digest-actions">
+        <button type="button" class="pp-mini-btn danger" [disabled]="sendingDigest" (click)="sendDigestNow()">
+          {{ sendingDigest ? t('saving') : t('sendDigestBtn') }}
+        </button>
+        <button type="button" class="pp-pill-btn wa" (click)="shareDigestWhatsApp()">
+          <ion-icon name="logo-whatsapp"></ion-icon><span>{{ t('shareWaShort') }}</span>
+        </button>
+      </div>
+    </div>
+
     <!-- CLEAN TODAY CHECKLIST + TOMORROW SECTION -->
     <div *ngFor="let g of doseGroups" class="pp-checklist-section">
       <div class="pp-checklist-heading">{{ g.label }}</div>
 
       <div class="pp-checklist-card">
-        <div *ngFor="let d of g.items" class="pp-checklist-row">
+        <div *ngFor="let d of g.items" class="pp-checklist-row" [class.overdue]="isOverdue(d)">
           <span class="pp-slot-tile" [ngClass]="'slot-' + slotTone(d)">
             <ion-icon [name]="slotIcon(d)"></ion-icon>
           </span>
@@ -510,14 +529,29 @@
           <ion-icon name="refresh-outline"></ion-icon><span>{{ t('checkBtn') }}</span>
         </button>
       </div>
-      <p *ngIf="notifications.length === 0" class="pp-muted-sm">{{ t('noAlerts') }}</p>
-      <div *ngFor="let n of notifications.slice(0, 4)" class="pp-alert-line">
+      <p *ngIf="personAlerts.length === 0" class="pp-muted-sm">{{ t('noAlerts') }}</p>
+      <div *ngFor="let n of personAlerts.slice(0, 5)" class="pp-alert-line">
         <span class="pp-alert-ico" [ngClass]="'tone-' + alertMeta(n.category).tone">
           <ion-icon [name]="alertMeta(n.category).icon"></ion-icon>
         </span>
         <div class="pp-alert-body">
           <span class="pp-alert-cat" [ngClass]="'tone-' + alertMeta(n.category).tone">{{ alertMeta(n.category).label }}</span>
           <span class="pp-alert-msg">{{ formatAlertMessage(n.message) }}</span>
+          <div class="pp-alert-receipt-row">
+            <span *ngIf="n.acknowledged_at" class="pp-receipt-chip">
+              <ion-icon name="checkmark-circle-outline"></ion-icon>
+              <span>{{ t('seenByAt', { name: n.acknowledged_by_name || 'Family', time: (n.acknowledged_at | date:'shortTime') || '' }) }}</span>
+            </span>
+            <button
+              *ngIf="!n.acknowledged_at && (n.category.includes('missed') || n.category === 'refill_low')"
+              type="button"
+              class="pp-mini-btn ack"
+              [disabled]="acknowledgingId === n.id"
+              (click)="acknowledgeAlert(n.id)"
+            >
+              {{ acknowledgingId === n.id ? t('saving') : t('ackSeenBtn') }}
+            </button>
+          </div>
         </div>
       </div>
     </div>

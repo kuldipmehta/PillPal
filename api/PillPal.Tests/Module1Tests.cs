@@ -564,6 +564,69 @@ public sealed class Module1Tests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.NoContent, delResp.StatusCode);
     }
 
+    [Fact]
+    public async Task MissedDoseDigest_AndCaregiverReadReceipt_WorkEndToEnd()
+    {
+        var patientClient = _factory.CreateClient();
+        var patReg = await patientClient.PostAsJsonAsync("/api/v1/auth/sso/google", new
+        {
+            email = $"pat_digest_{Guid.NewGuid():N}@example.com",
+            full_name = "Ramesh Patel"
+        });
+        patReg.EnsureSuccessStatusCode();
+        var patToken = (await patReg.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+        patientClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", patToken);
+
+        var personResp = await patientClient.PostAsJsonAsync("/api/v1/persons", new { display_name = "Ramesh Patel" });
+        personResp.EnsureSuccessStatusCode();
+        var personId = (await personResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+
+        var cgEmail = $"cg_digest_{Guid.NewGuid():N}@example.com";
+        var cgClient = _factory.CreateClient();
+        var cgReg = await cgClient.PostAsJsonAsync("/api/v1/auth/sso/google", new
+        {
+            email = cgEmail,
+            full_name = "Anita Caregiver"
+        });
+        cgReg.EnsureSuccessStatusCode();
+        var cgDoc = await cgReg.Content.ReadFromJsonAsync<JsonElement>();
+        var cgToken = cgDoc.GetProperty("access_token").GetString()!;
+        var cgUserId = cgDoc.GetProperty("user").GetProperty("id").GetString()!;
+        cgClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", cgToken);
+
+        var invResp = await patientClient.PostAsJsonAsync($"/api/v1/persons/{personId}/members", new
+        {
+            email = cgEmail,
+            role = "caregiver",
+            relationship_label = "daughter"
+        });
+        invResp.EnsureSuccessStatusCode();
+        var consentResp = await patientClient.PostAsJsonAsync($"/api/v1/persons/{personId}/consents", new { grantee_user_id = cgUserId });
+        consentResp.EnsureSuccessStatusCode();
+
+        // Trigger digest notification to patient & consented caregiver
+        var digestResp = await patientClient.PostAsJsonAsync($"/api/v1/persons/{personId}/caregiver-digest", new { });
+        Assert.Equal(HttpStatusCode.Created, digestResp.StatusCode);
+
+        var cgNotifs = await cgClient.GetFromJsonAsync<List<JsonElement>>("/api/v1/notifications");
+        Assert.NotNull(cgNotifs);
+        var digest = cgNotifs!.FirstOrDefault(n => n.GetProperty("category").GetString() == "missed_dose_digest");
+        Assert.Equal(JsonValueKind.Object, digest.ValueKind);
+        var alertId = digest.GetProperty("id").GetString()!;
+        Assert.Equal(JsonValueKind.Null, digest.GetProperty("acknowledged_at").ValueKind);
+
+        // Caregiver acknowledges alert -> Read-Receipt becomes visible to Patient too
+        var ackResp = await cgClient.PostAsJsonAsync($"/api/v1/notifications/{alertId}/acknowledge", new { });
+        ackResp.EnsureSuccessStatusCode();
+        var ackDoc = await ackResp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Anita Caregiver", ackDoc.GetProperty("acknowledged_by_name").GetString());
+        Assert.NotEqual(JsonValueKind.Null, ackDoc.GetProperty("acknowledged_at").ValueKind);
+
+        var patNotifs = await patientClient.GetFromJsonAsync<List<JsonElement>>("/api/v1/notifications");
+        var patDigest = patNotifs!.First(n => n.GetProperty("category").GetString() == "missed_dose_digest");
+        Assert.Equal("Anita Caregiver", patDigest.GetProperty("acknowledged_by_name").GetString());
+    }
+
     private sealed class CapturingResetEmailSender : IPasswordResetEmailSender
     {
         public bool IsConfigured => true;

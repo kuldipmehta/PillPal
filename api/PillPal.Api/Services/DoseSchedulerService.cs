@@ -315,6 +315,63 @@ public sealed class DoseSchedulerService
             }
         }
 
+        // Family Missed-Dose Digest: when >= 2 consecutive doses are missed in the last 24h, send a summary alert to owner & consented caregivers
+        var digestCutoff = now.AddHours(-24);
+        var digestCooldown = now.AddHours(-6);
+        var recentEventsByPerson = (await db.DoseEvents
+            .ToListAsync(ct))
+            .Where(d => d.PlannedAt >= digestCutoff && d.PlannedAt <= now)
+            .GroupBy(d => d.PersonId);
+
+        foreach (var group in recentEventsByPerson)
+        {
+            var streak = 0;
+            foreach (var ev in group.OrderByDescending(d => d.PlannedAt))
+            {
+                if (ev.Status == "missed") streak++;
+                else if (ev.Status is "taken" or "skipped") break;
+            }
+            if (streak < 2) continue;
+
+            var alreadySent = (await db.NotificationEvents
+                .Where(n => n.PersonId == group.Key && n.Category == "missed_dose_digest")
+                .ToListAsync(ct))
+                .Any(n => n.CreatedAt >= digestCooldown);
+            if (alreadySent) continue;
+
+            var person = await db.Persons.FirstOrDefaultAsync(p => p.Id == group.Key, ct);
+            if (person is null) continue;
+
+            var recipients = new HashSet<string> { person.OwnerUserId };
+            var circle = await db.CareCircles.FirstOrDefaultAsync(c => c.PatientId == person.Id, ct);
+            if (circle is not null)
+            {
+                var cgIds = await db.CareCircleMembers
+                    .Where(m => m.CareCircleId == circle.Id && m.Role == "caregiver")
+                    .Select(m => m.UserId)
+                    .ToListAsync(ct);
+                foreach (var cgId in cgIds)
+                {
+                    if (await db.ConsentRecords.AnyAsync(c => c.PatientId == person.Id && c.GranteeUserId == cgId && c.Active, ct))
+                        recipients.Add(cgId);
+                }
+            }
+
+            var digestMsg = $"Family digest: {person.DisplayName} has missed {streak} consecutive scheduled doses. Please check in.";
+            foreach (var rid in recipients)
+            {
+                db.NotificationEvents.Add(new NotificationEvent
+                {
+                    PersonId = person.Id,
+                    RecipientUserId = rid,
+                    Channel = rid == person.OwnerUserId ? "in_app" : "push",
+                    Category = "missed_dose_digest",
+                    Message = digestMsg
+                });
+                caregiverAlerts++;
+            }
+        }
+
         await db.SaveChangesAsync(ct);
         return new
         {

@@ -202,6 +202,9 @@ public sealed class NotificationEvent
     public string Category { get; set; } = "dose_reminder";
     [Required] public string Message { get; set; } = string.Empty;
     public bool Read { get; set; } = false;
+    public DateTimeOffset? AcknowledgedAt { get; set; }
+    public string? AcknowledgedByUserId { get; set; }
+    public string? AcknowledgedByName { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 

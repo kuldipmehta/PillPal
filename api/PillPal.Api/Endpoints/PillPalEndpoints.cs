@@ -271,7 +271,7 @@ public static class PillPalEndpoints
         a.ScheduledAt, a.Location, a.Notes, a.SourceSnippet, a.Status);
 
     private static NotificationDto ToNotificationDto(NotificationEvent n) => new(
-        n.Id, n.PersonId, n.Channel, n.Category, n.Message, n.Read, n.CreatedAt);
+        n.Id, n.PersonId, n.Channel, n.Category, n.Message, n.Read, n.CreatedAt, n.AcknowledgedAt, n.AcknowledgedByName);
 
     public static void MapPillPalEndpoints(this WebApplication app)
     {
@@ -1425,7 +1425,27 @@ public static class PillPalEndpoints
         api.MapGet("/notifications", async (ClaimsPrincipal principal, PillPalDbContext db, CancellationToken ct) =>
         {
             var uid = GetUserId(principal);
-            var list = (await db.NotificationEvents.AsNoTracking().Where(n => n.RecipientUserId == uid).ToListAsync(ct))
+            var ownedIds = await db.Persons.AsNoTracking()
+                .Where(p => p.OwnerUserId == uid)
+                .Select(p => p.Id)
+                .ToListAsync(ct);
+            var consentedIds = await db.ConsentRecords.AsNoTracking()
+                .Where(c => c.GranteeUserId == uid && c.Active)
+                .Select(c => c.PatientId)
+                .ToListAsync(ct);
+            var accessibleIds = ownedIds.Concat(consentedIds).Distinct().ToHashSet();
+
+            var rawList = (await db.NotificationEvents.AsNoTracking()
+                .Where(n => n.RecipientUserId == uid || accessibleIds.Contains(n.PersonId))
+                .ToListAsync(ct))
+                .OrderByDescending(n => n.RecipientUserId == uid)
+                .ThenByDescending(n => n.AcknowledgedAt.HasValue)
+                .ThenByDescending(n => n.CreatedAt)
+                .ToList();
+
+            var list = rawList
+                .GroupBy(n => (n.PersonId, n.Category, n.Message))
+                .Select(g => g.OrderByDescending(x => x.AcknowledgedAt.HasValue).ThenByDescending(x => x.RecipientUserId == uid).ThenByDescending(x => x.CreatedAt).First())
                 .OrderByDescending(n => n.CreatedAt)
                 .Take(50)
                 .Select(ToNotificationDto)
@@ -1441,6 +1461,110 @@ public static class PillPalEndpoints
             notif.Read = true;
             await db.SaveChangesAsync(ct);
             return Results.Ok(ToNotificationDto(notif));
+        }).RequireAuthorization();
+
+        api.MapPost("/notifications/{notificationId}/acknowledge", async (
+            string notificationId,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var notif = await db.NotificationEvents.FirstOrDefaultAsync(n => n.Id == notificationId, ct);
+            if (notif is null) return Results.NotFound(new { detail = "Notification not found." });
+
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, notif.PersonId, uid, requireWrite: false, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var actor = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == uid, ct);
+            var actorName = !string.IsNullOrWhiteSpace(actor?.FullName) ? actor.FullName : (actor?.Email ?? "Caregiver");
+            var now = DateTimeOffset.UtcNow;
+
+            var windowStart = notif.CreatedAt.AddMinutes(-10);
+            var windowEnd = notif.CreatedAt.AddMinutes(10);
+            var related = (await db.NotificationEvents
+                .Where(n => n.PersonId == notif.PersonId && n.Category == notif.Category && n.Message == notif.Message)
+                .ToListAsync(ct))
+                .Where(n => n.CreatedAt >= windowStart && n.CreatedAt <= windowEnd)
+                .ToList();
+
+            foreach (var item in related)
+            {
+                item.Read = true;
+                item.AcknowledgedAt ??= now;
+                item.AcknowledgedByUserId ??= uid;
+                item.AcknowledgedByName ??= actorName;
+            }
+
+            CareAccessService.RecordAudit(db, notif.PersonId, uid, "notification", notif.Id, "acknowledge_alert",
+                new { actorName, category = notif.Category });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(ToNotificationDto(notif));
+        }).RequireAuthorization();
+
+        api.MapPost("/persons/{personId}/caregiver-digest", async (
+            string personId,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, uid, requireWrite: false, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var now = DateTimeOffset.UtcNow;
+            var cutoff = now.AddHours(-24);
+            var recent = (await db.DoseEvents
+                .AsNoTracking()
+                .Where(d => d.PersonId == personId)
+                .ToListAsync(ct))
+                .Where(d => d.PlannedAt >= cutoff && d.PlannedAt <= now)
+                .OrderByDescending(d => d.PlannedAt)
+                .ToList();
+
+            var overdueCount = recent.Count(d =>
+                d.Status == "missed" || ((d.Status is "pending" or "snoozed") && (d.SnoozedUntil ?? d.PlannedAt) <= now));
+
+            var recipients = new HashSet<string> { person.OwnerUserId, uid };
+            var circle = await db.CareCircles.AsNoTracking().FirstOrDefaultAsync(c => c.PatientId == personId, ct);
+            if (circle is not null)
+            {
+                var cgIds = await db.CareCircleMembers.AsNoTracking()
+                    .Where(m => m.CareCircleId == circle.Id && m.Role == "caregiver")
+                    .Select(m => m.UserId)
+                    .ToListAsync(ct);
+                foreach (var cgId in cgIds)
+                {
+                    if (await db.ConsentRecords.AnyAsync(c => c.PatientId == personId && c.GranteeUserId == cgId && c.Active, ct))
+                        recipients.Add(cgId);
+                }
+            }
+
+            var msg = overdueCount > 0
+                ? $"Family digest: {person.DisplayName} has {overdueCount} unlogged or missed dose(s) in the last 24h. Please check in."
+                : $"Family digest: Check-in requested for {person.DisplayName}'s daily medication routine.";
+
+            var created = new List<NotificationEvent>();
+            foreach (var rid in recipients)
+            {
+                var evt = new NotificationEvent
+                {
+                    PersonId = person.Id,
+                    RecipientUserId = rid,
+                    Channel = rid == uid ? "in_app" : "push",
+                    Category = "missed_dose_digest",
+                    Message = msg
+                };
+                db.NotificationEvents.Add(evt);
+                created.Add(evt);
+            }
+
+            CareAccessService.RecordAudit(db, person.Id, uid, "notification", created[0].Id, "send_caregiver_digest",
+                new { overdueCount, recipients = recipients.Count });
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/v1/persons/{personId}/caregiver-digest", created.Select(ToNotificationDto).ToList());
         }).RequireAuthorization();
 
         api.MapPost("/scheduler/tick", async (PillPalDbContext db, DoseSchedulerService scheduler, CancellationToken ct) =>

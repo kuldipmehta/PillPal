@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AppConfigService } from './app-config.service';
 import { DoseSpeechSlot, OfflineAlarmService } from './offline-alarm.service';
+import { OfflineSyncService } from './offline-sync.service';
 import { StandaloneStoreService } from './standalone-store.service';
 import { buildDoseSpeech, LanguageCode, SPEECH_LOCALES, tr } from '../i18n/translations';
 
@@ -245,6 +246,8 @@ export interface NotificationDto {
   message: string;
   read: boolean;
   created_at: string;
+  acknowledged_at?: string | null;
+  acknowledged_by_name?: string | null;
 }
 
 export interface VitalReadingDto {
@@ -314,6 +317,7 @@ export class PillPalApiService {
     private readonly cfg: AppConfigService,
     private readonly store: StandaloneStoreService,
     private readonly alarms: OfflineAlarmService,
+    private readonly sync: OfflineSyncService,
   ) {}
 
   private authHeaders(token: string | null): HttpHeaders {
@@ -733,26 +737,149 @@ export class PillPalApiService {
 
   // --- Daily Doses, Refills, Visits, History & Safety ---
 
-  listDoses(token: string, personId: string): Promise<DoseEventDto[]> {
-    return this.dispatch(
-      token,
-      () => this.store.listDoses(personId),
-      (headers) =>
-        firstValueFrom(this.http.get<DoseEventDto[]>(this.cfg.endpoint(`/api/v1/persons/${personId}/doses?days_ahead=14&days_back=1`), { headers })),
-    );
+  private readCache<T>(key: string, fallback: T): T {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? (JSON.parse(raw) as T) : fallback;
+    } catch {
+      return fallback;
+    }
   }
 
-  async actOnDose(token: string, doseId: string, action: 'taken' | 'snooze' | 'skip', snooze_minutes = 15): Promise<DoseEventDto> {
-    const ev = await this.dispatch(
-      token,
-      () => this.store.actOnDose(doseId, action, snooze_minutes),
-      (headers) =>
-        firstValueFrom(
-          this.http.post<DoseEventDto>(this.cfg.endpoint(`/api/v1/doses/${doseId}/action`), { action, snooze_minutes }, { headers }),
+  private writeCache(key: string, val: unknown): void {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  private applyQueuedDosesOverlay(personId: string, list: DoseEventDto[]): DoseEventDto[] {
+    const queued = this.sync
+      .readQueue()
+      .filter((x): x is Extract<typeof x, { kind: 'dose_action' }> => x.kind === 'dose_action' && x.personId === personId);
+    if (queued.length === 0) return list;
+    const byId = new Map(queued.map((q) => [q.doseId, q]));
+    return list.map((d) => {
+      const q = byId.get(d.id);
+      if (!q || q.kind !== 'dose_action') return d;
+      return {
+        ...d,
+        status: q.action === 'taken' ? 'taken' : q.action === 'skip' ? 'skipped' : 'snoozed',
+        acted_at: q.action === 'snooze' ? d.acted_at : q.queuedAt,
+        snoozed_until: q.action === 'snooze' ? new Date(Date.now() + q.snoozeMinutes * 60000).toISOString() : undefined,
+      };
+    });
+  }
+
+  private applyQueuedVitalsOverlay(personId: string, list: VitalReadingDto[]): VitalReadingDto[] {
+    const queued = this.sync.readQueue().filter((x) => x.kind === 'log_vital' && x.personId === personId);
+    if (queued.length === 0) return list;
+    const pendingRows: VitalReadingDto[] = queued
+      .filter((q): q is Extract<typeof q, { kind: 'log_vital' }> => q.kind === 'log_vital')
+      .map((q) => ({
+        id: `pending_${q.id}`,
+        person_id: personId,
+        systolic: q.payload.systolic ?? null,
+        diastolic: q.payload.diastolic ?? null,
+        blood_sugar_mg_dl: q.payload.blood_sugar_mg_dl ?? null,
+        sugar_context: q.payload.blood_sugar_mg_dl ? q.payload.sugar_context || 'fasting' : null,
+        weight_kg: q.payload.weight_kg ?? null,
+        note: q.payload.note ?? null,
+        recorded_at: q.queuedAt,
+      }))
+      .reverse();
+    return [...pendingRows, ...list];
+  }
+
+  async listDoses(token: string, personId: string): Promise<DoseEventDto[]> {
+    if (this.isOffline(token)) {
+      return this.store.listDoses(personId);
+    }
+    const cacheKey = `pillpal_doses_cache_${personId}`;
+    if (!this.sync.isOnline) {
+      return this.applyQueuedDosesOverlay(personId, this.readCache<DoseEventDto[]>(cacheKey, []));
+    }
+    try {
+      const live = await firstValueFrom(
+        this.http.get<DoseEventDto[]>(this.cfg.endpoint(`/api/v1/persons/${personId}/doses?days_ahead=14&days_back=1`), {
+          headers: this.authHeaders(token),
+        }),
+      );
+      this.writeCache(cacheKey, live);
+      return this.applyQueuedDosesOverlay(personId, live);
+    } catch (err) {
+      if (this.sync.isNetworkOrOutage(err)) {
+        return this.applyQueuedDosesOverlay(personId, this.readCache<DoseEventDto[]>(cacheKey, []));
+      }
+      throw err;
+    }
+  }
+
+  async actOnDose(
+    token: string,
+    doseId: string,
+    action: 'taken' | 'snooze' | 'skip',
+    snooze_minutes = 15,
+    personId = '',
+    doseLabel = 'Medicine dose',
+  ): Promise<DoseEventDto> {
+    if (this.isOffline(token)) {
+      const ev = this.store.actOnDose(doseId, action, snooze_minutes);
+      await this.syncAllAlarms(token).catch(() => 0);
+      return ev;
+    }
+
+    const queueOptimistically = (): DoseEventDto => {
+      const cached = personId ? this.readCache<DoseEventDto[]>(`pillpal_doses_cache_${personId}`, []) : [];
+      const existing = cached.find((d) => d.id === doseId);
+      const pid = personId || existing?.person_id || '';
+      const label = existing ? `${existing.drug_name_as_written || ''} ${existing.strength || ''}`.trim() : doseLabel;
+      this.sync.enqueueDoseAction(pid, doseId, action, snooze_minutes, `${label} (${action})`);
+      const optimistic: DoseEventDto = existing
+        ? {
+            ...existing,
+            status: action === 'taken' ? 'taken' : action === 'skip' ? 'skipped' : 'snoozed',
+            acted_at: action === 'snooze' ? existing.acted_at : new Date().toISOString(),
+            snoozed_until: action === 'snooze' ? new Date(Date.now() + snooze_minutes * 60000).toISOString() : undefined,
+          }
+        : {
+            id: doseId,
+            person_id: pid,
+            medication_id: '',
+            planned_at: new Date().toISOString(),
+            status: action === 'taken' ? 'taken' : action === 'skip' ? 'skipped' : 'snoozed',
+            acted_at: new Date().toISOString(),
+          };
+      if (pid && cached.length > 0) {
+        this.writeCache(
+          `pillpal_doses_cache_${pid}`,
+          cached.map((d) => (d.id === doseId ? optimistic : d)),
+        );
+      }
+      return optimistic;
+    };
+
+    if (!this.sync.isOnline) {
+      return queueOptimistically();
+    }
+
+    try {
+      const ev = await firstValueFrom(
+        this.http.post<DoseEventDto>(
+          this.cfg.endpoint(`/api/v1/doses/${doseId}/action`),
+          { action, snooze_minutes },
+          { headers: this.authHeaders(token) },
         ),
-    );
-    await this.syncAllAlarms(token).catch(() => 0);
-    return ev;
+      );
+      await this.syncAllAlarms(token).catch(() => 0);
+      return ev;
+    } catch (err) {
+      if (this.sync.isNetworkOrOutage(err)) {
+        return queueOptimistically();
+      }
+      throw err;
+    }
   }
 
   async addRefill(token: string, medId: string, quantity_added: number, note?: string): Promise<void> {
@@ -794,6 +921,28 @@ export class PillPalApiService {
     );
   }
 
+  acknowledgeNotification(token: string, notificationId: string, actorName = 'Caregiver'): Promise<NotificationDto> {
+    return this.dispatch(
+      token,
+      () => this.store.acknowledgeNotification(notificationId, actorName),
+      (headers) =>
+        firstValueFrom(
+          this.http.post<NotificationDto>(this.cfg.endpoint(`/api/v1/notifications/${notificationId}/acknowledge`), {}, { headers }),
+        ),
+    );
+  }
+
+  sendCaregiverDigest(token: string, personId: string): Promise<NotificationDto[]> {
+    return this.dispatch(
+      token,
+      () => this.store.sendCaregiverDigest(personId),
+      (headers) =>
+        firstValueFrom(
+          this.http.post<NotificationDto[]>(this.cfg.endpoint(`/api/v1/persons/${personId}/caregiver-digest`), {}, { headers }),
+        ),
+    );
+  }
+
   async runSchedulerTick(token: string): Promise<void> {
     await this.dispatch<void>(
       token,
@@ -813,21 +962,123 @@ export class PillPalApiService {
     );
   }
 
-  listVitals(token: string, personId: string): Promise<VitalReadingDto[]> {
-    return this.dispatch(
-      token,
-      () => this.store.listVitals(personId),
-      (headers) => firstValueFrom(this.http.get<VitalReadingDto[]>(this.cfg.endpoint(`/api/v1/persons/${personId}/vitals`), { headers })),
-    );
+  async listVitals(token: string, personId: string): Promise<VitalReadingDto[]> {
+    if (this.isOffline(token)) {
+      return this.store.listVitals(personId);
+    }
+    const cacheKey = `pillpal_vitals_cache_${personId}`;
+    if (!this.sync.isOnline) {
+      return this.applyQueuedVitalsOverlay(personId, this.readCache<VitalReadingDto[]>(cacheKey, []));
+    }
+    try {
+      const live = await firstValueFrom(
+        this.http.get<VitalReadingDto[]>(this.cfg.endpoint(`/api/v1/persons/${personId}/vitals`), {
+          headers: this.authHeaders(token),
+        }),
+      );
+      this.writeCache(cacheKey, live);
+      return this.applyQueuedVitalsOverlay(personId, live);
+    } catch (err) {
+      if (this.sync.isNetworkOrOutage(err)) {
+        return this.applyQueuedVitalsOverlay(personId, this.readCache<VitalReadingDto[]>(cacheKey, []));
+      }
+      throw err;
+    }
   }
 
-  addVital(token: string, personId: string, payload: VitalCreatePayload): Promise<VitalReadingDto> {
-    return this.dispatch(
-      token,
-      () => this.store.addVital(personId, payload),
-      (headers) =>
-        firstValueFrom(this.http.post<VitalReadingDto>(this.cfg.endpoint(`/api/v1/persons/${personId}/vitals`), payload, { headers })),
-    );
+  async addVital(token: string, personId: string, payload: VitalCreatePayload): Promise<VitalReadingDto> {
+    if (this.isOffline(token)) {
+      return this.store.addVital(personId, payload);
+    }
+
+    const queueVital = (): VitalReadingDto => {
+      const parts = [
+        payload.systolic && payload.diastolic ? `BP ${payload.systolic}/${payload.diastolic}` : '',
+        payload.blood_sugar_mg_dl ? `Sugar ${payload.blood_sugar_mg_dl}` : '',
+        payload.weight_kg ? `${payload.weight_kg} kg` : '',
+      ].filter(Boolean);
+      const item = this.sync.enqueueVital(personId, payload, parts.join(' · ') || 'Vitals reading');
+      return {
+        id: `pending_${item.id}`,
+        person_id: personId,
+        systolic: payload.systolic ?? null,
+        diastolic: payload.diastolic ?? null,
+        blood_sugar_mg_dl: payload.blood_sugar_mg_dl ?? null,
+        sugar_context: payload.blood_sugar_mg_dl ? payload.sugar_context || 'fasting' : null,
+        weight_kg: payload.weight_kg ?? null,
+        note: payload.note ?? null,
+        recorded_at: item.queuedAt,
+      };
+    };
+
+    if (!this.sync.isOnline) {
+      return queueVital();
+    }
+
+    try {
+      return await firstValueFrom(
+        this.http.post<VitalReadingDto>(this.cfg.endpoint(`/api/v1/persons/${personId}/vitals`), payload, {
+          headers: this.authHeaders(token),
+        }),
+      );
+    } catch (err) {
+      if (this.sync.isNetworkOrOutage(err)) {
+        return queueVital();
+      }
+      throw err;
+    }
+  }
+
+  async flushSyncQueue(token: string): Promise<{ synced: number; conflicts: number }> {
+    if (!token || this.isOffline(token) || !this.sync.isOnline) {
+      return { synced: 0, conflicts: 0 };
+    }
+    const queue = this.sync.readQueue();
+    if (queue.length === 0) return { synced: 0, conflicts: 0 };
+
+    this.sync.setSyncing(true);
+    let synced = 0;
+    let conflicts = 0;
+    try {
+      const headers = this.authHeaders(token);
+      for (const item of queue) {
+        try {
+          if (item.kind === 'dose_action') {
+            await firstValueFrom(
+              this.http.post<DoseEventDto>(
+                this.cfg.endpoint(`/api/v1/doses/${item.doseId}/action`),
+                { action: item.action, snooze_minutes: item.snoozeMinutes },
+                { headers },
+              ),
+            );
+          } else {
+            await firstValueFrom(
+              this.http.post<VitalReadingDto>(this.cfg.endpoint(`/api/v1/persons/${item.personId}/vitals`), item.payload, {
+                headers,
+              }),
+            );
+          }
+          this.sync.removeFromQueue(item.id);
+          synced += 1;
+        } catch (err) {
+          if (this.sync.isConflictError(err)) {
+            const detail = (err as { error?: { detail?: string }; status?: number })?.error?.detail;
+            const status = (err as { status?: number })?.status;
+            this.sync.recordConflict(item, detail || `Server conflict (HTTP ${status || '409'})`);
+            conflicts += 1;
+          } else if (this.sync.isNetworkOrOutage(err)) {
+            break;
+          } else {
+            const detail = (err as { error?: { detail?: string }; message?: string })?.error?.detail || 'Rejected by server';
+            this.sync.recordConflict(item, detail);
+            conflicts += 1;
+          }
+        }
+      }
+    } finally {
+      this.sync.setSyncing(false, synced > 0);
+    }
+    return { synced, conflicts };
   }
 
   async deleteVital(token: string, vitalId: string): Promise<void> {

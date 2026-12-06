@@ -352,6 +352,31 @@
               </div>
 
               <div class="pp-header-controls">
+                <button
+                  *ngIf="!syncState.online || syncState.pendingCount > 0 || syncState.conflictCount > 0 || syncState.syncing"
+                  type="button"
+                  class="pp-sync-pill"
+                  [class.conflict]="syncState.conflictCount > 0"
+                  [class.offline]="!syncState.online && syncState.conflictCount === 0"
+                  [class.syncing]="syncState.syncing"
+                  (click)="showSyncDrawer = !showSyncDrawer"
+                  [title]="t('syncStatusTitle')"
+                >
+                  <ion-icon
+                    [name]="syncState.conflictCount > 0 ? 'warning-outline' : syncState.syncing ? 'refresh-outline' : !syncState.online ? 'time-outline' : 'checkmark-circle-outline'"
+                  ></ion-icon>
+                  <span>
+                    {{
+                      syncState.conflictCount > 0
+                        ? t('syncConflictBadge', { count: syncState.conflictCount })
+                        : syncState.syncing
+                          ? t('syncingNowLbl')
+                          : !syncState.online
+                            ? t('offlinePendingBadge', { count: syncState.pendingCount })
+                            : t('pendingSyncBadge', { count: syncState.pendingCount })
+                    }}
+                  </span>
+                </button>
                 <div class="pp-lang-pill light pp-desktop-only" role="group" aria-label="Language">
                   <button
                     *ngFor="let ql of quickLanguages"
@@ -439,6 +464,53 @@
           </div>
 
           <main class="pp-main-pane">
+            <!-- OFFLINE SYNC QUEUE & SERVER CONFLICT DRAWER -->
+            <div *ngIf="showSyncDrawer || syncState.conflictCount > 0" class="pp-sync-drawer">
+              <div class="pp-card-head">
+                <div class="pp-inline" style="gap:8px;">
+                  <ion-icon [name]="syncState.conflictCount > 0 ? 'warning-outline' : 'refresh-outline'"></ion-icon>
+                  <strong>{{ t('syncStatusTitle') }}</strong>
+                  <span class="pp-muted-sm">· {{ syncState.online ? t('onlineLbl') : t('offlineLbl') }}</span>
+                </div>
+                <div class="pp-inline" style="gap:6px;">
+                  <button
+                    *ngIf="syncState.online && syncState.pendingCount > 0"
+                    type="button"
+                    class="pp-mini-btn"
+                    [disabled]="syncState.syncing"
+                    (click)="flushOfflineQueue()"
+                  >
+                    {{ syncState.syncing ? t('syncingNowLbl') : t('syncNowBtn') }}
+                  </button>
+                  <button *ngIf="showSyncDrawer" type="button" class="pp-close-btn" (click)="showSyncDrawer = false" aria-label="Close">
+                    <ion-icon name="close-outline"></ion-icon>
+                  </button>
+                </div>
+              </div>
+
+              <div *ngIf="syncState.pendingCount > 0" class="pp-sync-list">
+                <div class="pp-sync-subhead">{{ t('queuedActionsLbl', { count: syncState.pendingCount }) }}</div>
+                <div *ngFor="let q of syncState.pending" class="pp-sync-row">
+                  <span>{{ q.label }}</span>
+                  <span class="pp-muted-sm">{{ q.queuedAt | date:'shortTime' }}</span>
+                </div>
+              </div>
+
+              <div *ngIf="syncState.conflictCount > 0" class="pp-sync-conflicts">
+                <div class="pp-sync-subhead conflict">{{ t('conflictsNeedReviewLbl', { count: syncState.conflictCount }) }}</div>
+                <div *ngFor="let c of syncState.conflicts" class="pp-conflict-row">
+                  <div>
+                    <strong>{{ c.item.label }}</strong>
+                    <div class="pp-muted-sm">{{ c.reason }}</div>
+                  </div>
+                  <div class="pp-inline" style="gap:6px;">
+                    <button type="button" class="pp-mini-btn" (click)="requeueConflict(c.id)">{{ t('retryBtn') }}</button>
+                    <button type="button" class="pp-mini-btn danger" (click)="dismissConflict(c.id)">{{ t('dismissBtn') }}</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div *ngIf="errorMsg" class="pp-alert pp-alert-error pp-alert-action">
               <ion-icon name="alert-circle-outline"></ion-icon>
               <span>{{ errorMsg }}</span>
@@ -475,6 +547,7 @@
               [token]="token"
               [personId]="activePerson.id"
               [personName]="activePerson.display_name"
+              [currentUserName]="user?.full_name || user?.email || ''"
               [person]="activePerson"
               [isReadOnly]="activePerson.your_role === 'viewer'"
               [seniorMode]="seniorMode"

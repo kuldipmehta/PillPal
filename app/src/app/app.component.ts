@@ -28,6 +28,7 @@ import {
 } from './core/services/pillpal-api.service';
 import { OAuthService } from './core/services/oauth.service';
 import { ActiveWebAlarm, AlarmDiagnostics, OfflineAlarmService } from './core/services/offline-alarm.service';
+import { OfflineSyncService, SyncStatusSnapshot } from './core/services/offline-sync.service';
 import { DoctorHistoryComponent } from './pages/history/doctor-history.component';
 import { PrescriptionVerifyComponent } from './pages/prescriptions/prescription-verify.component';
 import { RefillsVisitsComponent } from './pages/refills/refills-visits.component';
@@ -125,6 +126,17 @@ export class AppComponent implements OnInit {
   webAlarm: ActiveWebAlarm | null = null;
   otaReady: OtaUpdateReady | null = null;
   apkUpdate: ApkUpdateAvailable | null = null;
+  syncState: SyncStatusSnapshot = {
+    online: true,
+    syncing: false,
+    pendingCount: 0,
+    conflictCount: 0,
+    lastSyncedAt: null,
+    pending: [],
+    conflicts: [],
+  };
+  showSyncDrawer = false;
+  private wasOffline = false;
 
   alarmDiagnostics: AlarmDiagnostics = {
     platform: 'web',
@@ -141,6 +153,7 @@ export class AppComponent implements OnInit {
     public readonly cfg: AppConfigService,
     public readonly oauth: OAuthService,
     public readonly appUpdate: AppUpdateService,
+    public readonly syncService: OfflineSyncService,
     private readonly zone: NgZone,
   ) {}
 
@@ -156,6 +169,17 @@ export class AppComponent implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
+    this.syncService.status$.subscribe((st) => {
+      this.zone.run(() => {
+        const recovered = this.wasOffline && st.online;
+        this.wasOffline = !st.online;
+        this.syncState = st;
+        if ((recovered || st.online) && st.pendingCount > 0 && !st.syncing && this.token) {
+          void this.flushOfflineQueue();
+        }
+      });
+    });
+
     this.appUpdate.otaReady$.subscribe((upd) => {
       this.zone.run(() => {
         this.otaReady = upd;
@@ -253,6 +277,7 @@ export class AppComponent implements OnInit {
   /** Drains any lock-screen Taken/Snooze actions and rebuilds the phone's exact dose alarms. */
   async refreshAlarms(): Promise<void> {
     if (!this.token) return;
+    await this.flushOfflineQueue(true);
     try {
       const synced = await this.api.syncPendingNativeAlarmActions(this.token);
       if (synced > 0) {
@@ -281,6 +306,29 @@ export class AppComponent implements OnInit {
       this.refreshSeq += 1;
     }
     this.statusMsg = action === 'taken' ? this.t('doseMarkedMsg') : `${this.t('snooze')} ✓`;
+  }
+
+  async flushOfflineQueue(silent = false): Promise<void> {
+    if (!this.token) return;
+    const res = await this.api.flushSyncQueue(this.token);
+    if (res.synced > 0) {
+      this.refreshSeq += 1;
+      if (!silent) {
+        this.statusMsg = this.t('syncFlushedMsg', { count: res.synced });
+      }
+    }
+    if (res.conflicts > 0) {
+      this.showSyncDrawer = true;
+    }
+  }
+
+  async requeueConflict(conflictId: string): Promise<void> {
+    this.syncService.requeueConflict(conflictId);
+    await this.flushOfflineQueue();
+  }
+
+  dismissConflict(conflictId: string): void {
+    this.syncService.discardConflict(conflictId);
   }
 
   replayWebAlarmSpeech(): void {
