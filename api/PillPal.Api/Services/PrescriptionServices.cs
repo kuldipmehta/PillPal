@@ -433,6 +433,149 @@ public sealed class ExtractionClient
         };
     }
 
+    public async Task<FastApiAssistantPhotoResult> ParseAssistantPhotoAsync(
+        byte[]? fileBytes,
+        string? filename,
+        string? contentType,
+        string? ocrTextOverride,
+        string message,
+        string language,
+        IEnumerable<(string Id, string Name, string Strength)> existingMeds,
+        CancellationToken ct = default)
+    {
+        var existingList = existingMeds.Select(m => new { id = m.Id, drug_name_as_written = m.Name, strength = m.Strength }).ToList();
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(_baseUrl))
+            {
+                using var form = new MultipartFormDataContent();
+                if (fileBytes is not null && fileBytes.Length > 0)
+                {
+                    var fc = new ByteArrayContent(fileBytes);
+                    fc.Headers.ContentType = new MediaTypeHeaderValue(contentType ?? "application/octet-stream");
+                    form.Add(fc, "file", filename ?? "prescription.jpg");
+                }
+                form.Add(new StringContent(message ?? string.Empty), "message");
+                form.Add(new StringContent(string.IsNullOrWhiteSpace(language) ? "en" : language), "language");
+                form.Add(new StringContent(JsonSerializer.Serialize(existingList)), "existing_medications_json");
+                if (!string.IsNullOrWhiteSpace(ocrTextOverride))
+                    form.Add(new StringContent(ocrTextOverride), "ocr_text_override");
+
+                var resp = await _http.PostAsync($"{_baseUrl}/api/v1/assistant/parse-photo", form, ct);
+                if (resp.IsSuccessStatusCode)
+                {
+                    var json = await resp.Content.ReadAsStringAsync(ct);
+                    var parsed = JsonSerializer.Deserialize<FastApiAssistantPhotoResult>(json);
+                    if (parsed is not null) return parsed;
+                }
+            }
+        }
+        catch
+        {
+            // Fall through to deterministic .NET photo/text fallback
+        }
+
+        var text = ocrTextOverride ??
+                   (contentType == "text/plain" && fileBytes is not null
+                       ? Encoding.UTF8.GetString(fileBytes)
+                       : string.Empty);
+        var extracted = ParseFallback(text);
+        var existingListTuple = existingMeds.ToList();
+        var drafts = extracted.Medications.Select(item =>
+        {
+            var freq = MedicationRuleValidator.NormalizeFrequency(item.Frequency);
+            var m = freq is "OD" or "1-0-0" or "1-0-1" or "1-1-0" or "1-1-1" or "BD" or "BID" or "TDS" or "TID" or "QID" or "1-1-1-1";
+            var n = freq is "0-1-0" or "1-1-0" or "0-1-1" or "1-1-1" or "TDS" or "TID" or "QID" or "1-1-1-1";
+            var e = freq is "0-0-1" or "HS" or "1-0-1" or "0-1-1" or "1-1-1" or "BD" or "BID" or "TDS" or "TID" or "QID" or "1-1-1-1";
+            if (!m && !n && !e) m = true;
+            var matched = existingListTuple.FirstOrDefault(x =>
+                !string.IsNullOrWhiteSpace(x.Name) &&
+                string.Equals(x.Name.Trim(), item.DrugNameAsWritten.Trim(), StringComparison.OrdinalIgnoreCase));
+            return new AssistantMedicationDraftDto
+            {
+                DrugNameAsWritten = item.DrugNameAsWritten,
+                Strength = item.Strength,
+                Form = item.Form,
+                Frequency = freq,
+                Morning = m,
+                Noon = n,
+                Night = e,
+                ScheduleTimes = item.ScheduleTimes,
+                FoodTiming = item.FoodTiming == "unspecified" ? "after_food" : item.FoodTiming,
+                DurationDays = item.DurationDays,
+                Quantity = item.Quantity ?? (item.DurationDays.HasValue ? item.DurationDays.Value * Math.Max(1, item.ScheduleTimes.Count) : null),
+                DoseUnitsPerIntake = item.DoseUnitsPerIntake,
+                MatchedExistingMedId = matched != default ? matched.Id : null,
+                MatchedExistingMedName = matched != default ? matched.Name : null,
+                ActionMode = "add",
+                Confidence = item.Confidence
+            };
+        }).ToList();
+
+        if (drafts.Count == 0 && !string.IsNullOrWhiteSpace(message))
+        {
+            var noteParsed = ParseAssistantFallback(message, language, existingListTuple);
+            drafts = noteParsed.Medications;
+        }
+
+        var lang = (language ?? "en").ToLowerInvariant();
+        var summary = BuildLocalizedPhotoSummary(lang, extracted.DoctorName, drafts);
+        var reply = drafts.Count > 0
+            ? (lang == "gu"
+                ? "પ્રિસ્ક્રિપ્શનનું ભાષાંતર તૈયાર છે. સ્ટોક ભરવા નીચે વિગતો તપાસી Confirm દબાવો."
+                : lang == "hi"
+                    ? "पर्चे का अनुवाद तैयार है। स्टॉक भरने के लिए नीचे विवरण जांचकर Confirm दबाएँ।"
+                    : "Prescription translated. Review medicines and quantity below, then tap Confirm to fill stock.")
+            : summary;
+
+        return new FastApiAssistantPhotoResult
+        {
+            Provider = "dotnet_fallback_translator",
+            DoctorName = extracted.DoctorName,
+            PrescriptionDate = extracted.PrescriptionDate,
+            RawText = extracted.RawText,
+            TranslatedSummary = summary,
+            Reply = reply,
+            Medications = drafts
+        };
+    }
+
+    private static string BuildLocalizedPhotoSummary(string lang, string? doctorName, List<AssistantMedicationDraftDto> meds)
+    {
+        if (meds.Count == 0)
+        {
+            return lang == "gu"
+                ? "ફોટોમાંથી દવા સ્પષ્ટ વંચાઈ નથી. કૃપા કરીને માઇકથી બોલો અથવા ટાઇપ કરો."
+                : lang == "hi"
+                    ? "फोटो से दवा स्पष्ट नहीं पढ़ी जा सकी। कृपया माइक से बोलें या टाइप करें।"
+                    : "Could not read medicines clearly from this photo. Please speak or type what the doctor wrote.";
+        }
+
+        var hdr = lang == "gu" ? "પ્રિસ્ક્રિપ્શનનો સરળ અનુવાદ" : lang == "hi" ? "पर्चे का सरल अनुवाद" : "Translated Prescription";
+        var docPrefix = lang == "gu" ? "ડૉ." : lang == "hi" ? "डॉ." : "Dr.";
+        var lines = new List<string> { string.IsNullOrWhiteSpace(doctorName) ? $"{hdr}:" : $"{hdr} ({docPrefix} {doctorName.Trim()}):" };
+        for (var i = 0; i < meds.Count; i++)
+        {
+            var d = meds[i];
+            var slots = new List<string>();
+            if (d.Morning) slots.Add(lang == "gu" ? "સવારે" : lang == "hi" ? "सुबह" : "Morning");
+            if (d.Noon) slots.Add(lang == "gu" ? "બપોરે" : lang == "hi" ? "दोपहर" : "Afternoon");
+            if (d.Night) slots.Add(lang == "gu" ? "રાત્રે" : lang == "hi" ? "रात" : "Night");
+            var food = d.FoodTiming == "before_food"
+                ? (lang == "gu" ? "જમ્યા પહેલાં" : lang == "hi" ? "खाने से पहले" : "Before food")
+                : d.FoodTiming == "with_food"
+                    ? (lang == "gu" ? "જમવા સાથે" : lang == "hi" ? "खाने के साथ" : "With food")
+                    : (lang == "gu" ? "જમ્યા પછી" : lang == "hi" ? "खाने के बाद" : "After food");
+            var daysLbl = lang == "gu" ? "દિવસ" : lang == "hi" ? "दिन" : "days";
+            var stockLbl = lang == "gu" ? "સ્ટોક" : lang == "hi" ? "स्टॉक" : "Stock";
+            var segs = new List<string> { $"{i + 1}) {d.DrugNameAsWritten} {d.Strength}".Trim(), string.Join(" + ", slots), food };
+            if (d.DurationDays.HasValue) segs.Add($"{d.DurationDays} {daysLbl}");
+            if (d.Quantity.HasValue) segs.Add($"{stockLbl}: {d.Quantity}");
+            lines.Add(string.Join(" · ", segs));
+        }
+        return string.Join("\n", lines);
+    }
+
     private static FastApiExtractionResult ParseFallback(string rawText)
     {
         var result = new FastApiExtractionResult { RawText = rawText ?? string.Empty, Provider = "dotnet_fallback_parser" };

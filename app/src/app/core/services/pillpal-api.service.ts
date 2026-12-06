@@ -158,6 +158,22 @@ export interface AssistantChatResponse {
   suggested_chips: string[];
 }
 
+export interface AssistantPhotoResponse {
+  draft_prescription_id: string;
+  signed_image_url?: string | null;
+  doctor_name?: string | null;
+  raw_ocr_text: string;
+  translated_summary: string;
+  reply: string;
+  provider: string;
+  blocked: boolean;
+  safety_category?: string | null;
+  can_commit_stock: boolean;
+  medications: AssistantMedicationDraftDto[];
+  unclear_notes: string[];
+  missing_fields: string[];
+}
+
 export interface PrescriptionDto {
   id: string;
   person_id: string;
@@ -751,6 +767,65 @@ export class PillPalApiService {
             payload,
             { headers },
           ),
+        ),
+    );
+  }
+
+  async assistantPhoto(
+    token: string,
+    personId: string,
+    formData: FormData,
+    language: string,
+    message = '',
+  ): Promise<AssistantPhotoResponse> {
+    const res = await this.dispatch(
+      token,
+      () => this.store.assistantPhoto(personId, formData, language, message),
+      (headers) =>
+        firstValueFrom(
+          this.http.post<AssistantPhotoResponse>(
+            this.cfg.endpoint(`/api/v1/persons/${personId}/assistant/photo`),
+            formData,
+            { headers },
+          ),
+        ),
+    );
+    if (res.signed_image_url && res.signed_image_url.startsWith('/')) {
+      return { ...res, signed_image_url: this.cfg.endpoint(res.signed_image_url) };
+    }
+    return res;
+  }
+
+  async confirmAssistantPhotoDraft(
+    token: string,
+    rxId: string,
+    payload: { doctor_name?: string | null; medications: ManualMedicationInput[]; extraction_provider?: string | null },
+  ): Promise<PrescriptionDto> {
+    const rx = await this.dispatch(
+      token,
+      () => this.store.confirmAssistantPhotoDraft(rxId, payload),
+      (headers) =>
+        firstValueFrom(
+          this.http.post<PrescriptionDto>(
+            this.cfg.endpoint(`/api/v1/prescriptions/${rxId}/confirm-chat`),
+            payload,
+            { headers },
+          ),
+        ),
+    );
+    await this.syncAllAlarms(token).catch(() => 0);
+    return this.normalizeSignedUrl(rx);
+  }
+
+  async discardAssistantDraft(token: string, rxId: string): Promise<void> {
+    await this.dispatch<void>(
+      token,
+      () => {
+        this.store.discardAssistantDraft(rxId);
+      },
+      (headers) =>
+        firstValueFrom(
+          this.http.delete<void>(this.cfg.endpoint(`/api/v1/prescriptions/${rxId}/draft`), { headers }),
         ),
     );
   }

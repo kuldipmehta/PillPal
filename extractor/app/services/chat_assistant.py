@@ -1,3 +1,5 @@
+import base64
+import datetime as dt
 import json
 import re
 from typing import Dict, List, Optional, Tuple
@@ -9,8 +11,10 @@ from app.schemas import (
     AssistantMedicationDraft,
     AssistantParseRequest,
     AssistantParseResult,
+    AssistantPhotoParseResult,
     ExistingMedicationRef,
 )
+from app.services.extraction import extract_prescription
 from app.services.validation import default_times_for_frequency, normalize_frequency
 
 _DIGIT_TRANS = str.maketrans("૦૧૨૩૪૫૬૭૮૯०१२३४५६७८९", "01234567890123456789")
@@ -678,4 +682,358 @@ async def parse_assistant_message(req: AssistantParseRequest) -> AssistantParseR
         missing_fields=all_missing,
         suggested_chips=chips,
         needs_user_confirmation=True,
+    )
+
+
+_LOC_WORDS: Dict[str, Dict[str, str]] = {
+    "en": {
+        "morning": "Morning",
+        "noon": "Afternoon",
+        "night": "Night",
+        "before_food": "Before food",
+        "after_food": "After food",
+        "with_food": "With food",
+        "unspecified": "Anytime",
+        "days": "days",
+        "stock": "Stock",
+        "tablet": "tablet",
+        "capsule": "capsule",
+        "syrup": "syrup",
+        "drops": "drops",
+        "injection": "injection",
+        "inhaler": "inhaler",
+        "cream": "cream",
+        "powder": "powder",
+        "other": "unit",
+        "rx_from": "Prescription from",
+        "summary_hdr": "Translated Prescription",
+        "no_meds": "I could not clearly read any medicine from this photo. Please speak or type what the doctor wrote and I will create the stock draft.",
+    },
+    "hi": {
+        "morning": "सुबह",
+        "noon": "दोपहर",
+        "night": "रात",
+        "before_food": "खाने से पहले",
+        "after_food": "खाने के बाद",
+        "with_food": "खाने के साथ",
+        "unspecified": "किसी भी समय",
+        "days": "दिन",
+        "stock": "स्टॉक",
+        "tablet": "गोली",
+        "capsule": "कैप्सूल",
+        "syrup": "सिरप",
+        "drops": "बूंद",
+        "injection": "इंजेक्शन",
+        "inhaler": "इन्हेलर",
+        "cream": "मलहम",
+        "powder": "चूर्ण",
+        "other": "इकाई",
+        "rx_from": "डॉक्टर पर्चा:",
+        "summary_hdr": "पर्चे का सरल अनुवाद",
+        "no_meds": "फोटो से दवा स्पष्ट नहीं पढ़ी जा सकी। कृपया माइक से बोलें या टाइप करें, मैं स्टॉक ड्राफ्ट बना दूँगा।",
+    },
+    "gu": {
+        "morning": "સવારે",
+        "noon": "બપોરે",
+        "night": "રાત્રે",
+        "before_food": "જમ્યા પહેલાં",
+        "after_food": "જમ્યા પછી",
+        "with_food": "જમવા સાથે",
+        "unspecified": "કોઈપણ સમયે",
+        "days": "દિવસ",
+        "stock": "સ્ટોક",
+        "tablet": "ગોળી",
+        "capsule": "કેપ્સ્યુલ",
+        "syrup": "સીરપ",
+        "drops": "ટીપાં",
+        "injection": "ઇન્જેક્શન",
+        "inhaler": "ઇન્હેલર",
+        "cream": "મલમ",
+        "powder": "પાવડર",
+        "other": "નંગ",
+        "rx_from": "ડૉક્ટર પ્રિસ્ક્રિપ્શન:",
+        "summary_hdr": "પ્રિસ્ક્રિપ્શનનો સરળ અનુવાદ",
+        "no_meds": "ફોટોમાંથી દવા સ્પષ્ટ વંચાઈ નથી. કૃપા કરીને માઇકથી બોલો અથવા ટાઇપ કરો, હું સ્ટોક ડ્રાફ્ટ બનાવી આપીશ.",
+    },
+}
+
+
+def build_localized_rx_summary(
+    lang: str,
+    doctor_name: Optional[str],
+    meds: List[AssistantMedicationDraft],
+) -> str:
+    l = (lang or "en").lower()
+    w = _LOC_WORDS.get(l, _LOC_WORDS["en"])
+    if not meds:
+        return w["no_meds"]
+
+    lines: List[str] = []
+    header = f"{w['summary_hdr']}" + (f" ({w['rx_from']} {doctor_name})" if doctor_name else "")
+    lines.append(header + ":")
+    for idx, m in enumerate(meds, start=1):
+        slots: List[str] = []
+        if m.morning:
+            slots.append(w["morning"])
+        if m.noon:
+            slots.append(w["noon"])
+        if m.night:
+            slots.append(w["night"])
+        slot_txt = " + ".join(slots) if slots else w["morning"]
+        food_txt = w.get(m.food_timing, w["after_food"])
+        form_txt = w.get((m.form or "tablet").lower(), w["other"])
+        parts = [f"{idx}) {m.drug_name_as_written} {m.strength}".strip(), slot_txt, food_txt]
+        if m.duration_days:
+            parts.append(f"{m.duration_days} {w['days']}")
+        if m.quantity:
+            q_num = int(m.quantity) if float(m.quantity).is_integer() else m.quantity
+            parts.append(f"{w['stock']}: {q_num} {form_txt}")
+        lines.append(" · ".join(parts))
+    return "\n".join(lines)
+
+
+def _slots_from_times_or_freq(schedule_times: List[str], freq: str) -> Tuple[bool, bool, bool]:
+    norm_f = normalize_frequency(freq)
+    if norm_f in ("1-0-1", "BD", "BID"):
+        return True, False, True
+    if norm_f in ("1-1-1", "TDS", "TID", "1-1-1-1", "QID"):
+        return True, True, True
+    if norm_f in ("1-0-0", "OD", "WEEKLY"):
+        return True, False, False
+    if norm_f == "0-1-0":
+        return False, True, False
+    if norm_f in ("0-0-1", "HS"):
+        return False, False, True
+    if norm_f == "1-1-0":
+        return True, True, False
+    if norm_f == "0-1-1":
+        return False, True, True
+    m = any(int(t.split(":")[0]) < 11 for t in schedule_times if ":" in t)
+    n = any(11 <= int(t.split(":")[0]) < 16 for t in schedule_times if ":" in t)
+    e = any(int(t.split(":")[0]) >= 16 for t in schedule_times if ":" in t)
+    if not (m or n or e):
+        return True, False, False
+    return m, n, e
+
+
+async def _try_openai_vision_chat(
+    file_bytes: bytes,
+    content_type: str,
+    note: str,
+    language: str,
+    existing: List[ExistingMedicationRef],
+    api_key: str,
+) -> Optional[AssistantPhotoParseResult]:
+    b64 = base64.b64encode(file_bytes).decode("ascii")
+    existing_text = ", ".join(f"{m.drug_name_as_written} ({m.strength})" for m in existing) or "none"
+    lang_name = {"gu": "Gujarati", "hi": "Hindi", "en": "English"}.get((language or "en").lower(), "English")
+    prompt = (
+        f"Read this doctor prescription image and translate all medicines, timings (morning/noon/night), "
+        f"food rules (before/after food), durations, and instructions clearly into {lang_name}. "
+        "NEVER invent unclear numbers or give medical dosing advice.\n"
+        f"User note alongside photo: {note or 'none'}\n"
+        f"Existing active medicines (for refill matching): {existing_text}\n"
+        "Return strict JSON: "
+        '{"doctor_name":null,"prescription_date":"YYYY-MM-DD or null","raw_text":"",'
+        '"translated_summary":"clear multi-line translation in ' + lang_name + '",'
+        '"unclear_notes":["any unreadable items or empty"],'
+        '"medications":[{"drug_name_as_written":"","strength":"","form":"tablet","morning":true,"noon":false,"night":false,'
+        '"food_timing":"before_food|after_food|with_food|unspecified","duration_days":null,"quantity":null,"missing_fields":[]}]}'
+    )
+    payload = {
+        "model": "gpt-4o-mini",
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:{content_type};base64,{b64}"}},
+                ],
+            }
+        ],
+    }
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json=payload,
+        )
+        resp.raise_for_status()
+        raw = json.loads(resp.json()["choices"][0]["message"]["content"])
+
+    drafts: List[AssistantMedicationDraft] = []
+    for item in raw.get("medications") or []:
+        name = str(item.get("drug_name_as_written") or "").strip()
+        if len(name) < 2:
+            continue
+        m = bool(item.get("morning", False))
+        n = bool(item.get("noon", False))
+        e = bool(item.get("night", False))
+        if not (m or n or e):
+            m = True
+        times = _slots_to_times(m, n, e)
+        dur = item.get("duration_days")
+        qty = item.get("quantity")
+        if qty is None and dur:
+            qty = float(int(dur) * len(times))
+        matched = _match_existing(name, name.lower(), existing)
+        drafts.append(
+            AssistantMedicationDraft(
+                drug_name_as_written=name,
+                strength=str(item.get("strength") or "").strip(),
+                form=str(item.get("form") or "tablet").lower(),
+                frequency=f"{1 if m else 0}-{1 if n else 0}-{1 if e else 0}",
+                morning=m,
+                noon=n,
+                night=e,
+                schedule_times=times,
+                food_timing=str(item.get("food_timing") or "after_food"),
+                duration_days=int(dur) if dur else None,
+                quantity=float(qty) if qty is not None else None,
+                matched_existing_med_id=matched.id if matched else None,
+                matched_existing_med_name=matched.drug_name_as_written if matched else None,
+                action_mode="add",
+                missing_fields=[str(x) for x in (item.get("missing_fields") or [])],
+                confidence=0.9,
+            )
+        )
+
+    rx_date = None
+    if raw.get("prescription_date"):
+        try:
+            rx_date = dt.date.fromisoformat(str(raw["prescription_date"]))
+        except ValueError:
+            rx_date = None
+
+    summary = str(raw.get("translated_summary") or "").strip() or build_localized_rx_summary(
+        language, raw.get("doctor_name"), drafts
+    )
+    unclear = [str(u) for u in (raw.get("unclear_notes") or []) if str(u).strip()]
+    all_missing = sorted({f for d in drafts for f in d.missing_fields})
+    reply = _localized_reply(language, "add_medication" if drafts else "clarify", drafts, all_missing)
+
+    return AssistantPhotoParseResult(
+        provider="openai_vision_translator",
+        doctor_name=raw.get("doctor_name"),
+        prescription_date=rx_date,
+        raw_text=str(raw.get("raw_text") or ""),
+        translated_summary=summary,
+        reply=reply,
+        medications=drafts,
+        unclear_notes=unclear,
+        missing_fields=all_missing,
+    )
+
+
+async def parse_assistant_photo(
+    *,
+    file_bytes: Optional[bytes],
+    content_type: Optional[str],
+    message: str,
+    language: str,
+    existing_medications: List[ExistingMedicationRef],
+    ocr_text_override: Optional[str] = None,
+) -> AssistantPhotoParseResult:
+    note = _norm_digits(message or "").strip()
+    ct = (content_type or "image/jpeg").lower()
+    settings = get_settings()
+
+    if file_bytes and ct.startswith("image/") and settings.openai_api_key and not ocr_text_override:
+        try:
+            ai_res = await _try_openai_vision_chat(
+                file_bytes, ct, note, language, existing_medications, settings.openai_api_key
+            )
+            if ai_res is not None:
+                return ai_res
+        except Exception:
+            pass
+
+    extracted = await extract_prescription(
+        file_bytes=file_bytes,
+        content_type=ct if file_bytes else None,
+        ocr_text_override=ocr_text_override,
+    )
+
+    # Check if user attached an override note (e.g. "15 days stock") alongside the photo
+    note_dur: Optional[int] = None
+    note_qty: Optional[float] = None
+    if note:
+        dm = DURATION_RE.search(note)
+        if dm:
+            note_dur = _duration_days_from_match(dm.group(1), dm.group(2))
+        qm = QTY_RE.search(note)
+        if qm:
+            num = qm.group(1) or qm.group(3)
+            if num:
+                note_qty = float(num)
+
+    drafts: List[AssistantMedicationDraft] = []
+    unclear: List[str] = []
+
+    for item in extracted.medications:
+        m, n, e = _slots_from_times_or_freq(item.schedule_times, item.frequency)
+        times = _slots_to_times(m, n, e)
+        dur = item.duration_days or note_dur
+        qty = item.quantity
+        if qty is None and note_qty is not None:
+            qty = note_qty
+        elif qty is None and dur is not None:
+            qty = float(dur * len(times))
+
+        matched = _match_existing(item.drug_name_as_written, item.drug_name_as_written.lower(), existing_medications)
+        missing: List[str] = []
+        if not item.strength:
+            missing.append("strength")
+        if not item.food_timing or item.food_timing == "unspecified":
+            missing.append("food_timing")
+        if qty is None and dur is None:
+            missing.append("quantity")
+
+        if item.validation_flags:
+            unclear.append(f"{item.drug_name_as_written}: {', '.join(item.validation_flags)}")
+
+        drafts.append(
+            AssistantMedicationDraft(
+                drug_name_as_written=item.drug_name_as_written,
+                strength=item.strength,
+                form=item.form,
+                frequency=item.frequency,
+                morning=m,
+                noon=n,
+                night=e,
+                schedule_times=times,
+                food_timing=item.food_timing if item.food_timing != "unspecified" else "after_food",
+                duration_days=dur,
+                quantity=qty,
+                dose_units_per_intake=item.dose_units_per_intake,
+                matched_existing_med_id=matched.id if matched else None,
+                matched_existing_med_name=matched.drug_name_as_written if matched else None,
+                action_mode="add",
+                missing_fields=missing,
+                confidence=item.confidence,
+            )
+        )
+
+    # If photo was unreadable/empty but user also spoke/typed a medicine in the note, parse that cleanly
+    if not drafts and note:
+        note_parsed = await parse_assistant_message(
+            AssistantParseRequest(message=note, language=language, existing_medications=existing_medications)
+        )
+        drafts = note_parsed.medications
+
+    translated_summary = build_localized_rx_summary(language, extracted.doctor_name, drafts)
+    all_missing = sorted({f for d in drafts for f in d.missing_fields})
+    reply = _localized_reply(language, "add_medication" if drafts else "clarify", drafts, all_missing)
+
+    return AssistantPhotoParseResult(
+        provider=f"{extracted.provider}_translator",
+        doctor_name=extracted.doctor_name,
+        prescription_date=extracted.prescription_date,
+        raw_text=extracted.raw_text,
+        translated_summary=translated_summary,
+        reply=reply,
+        medications=drafts,
+        unclear_notes=unclear,
+        missing_fields=all_missing,
     )

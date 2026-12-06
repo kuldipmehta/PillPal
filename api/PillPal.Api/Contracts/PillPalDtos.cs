@@ -396,3 +396,36 @@ public sealed record AssistantChatResponse(
     List<AssistantMedicationDraftDto> Medications,
     List<string> MissingFields,
     List<string> SuggestedChips);
+
+public sealed class FastApiAssistantPhotoResult
+{
+    [JsonPropertyName("provider")] public string Provider { get; set; } = "multilingual_photo_assistant";
+    [JsonPropertyName("doctor_name")] public string? DoctorName { get; set; }
+    [JsonPropertyName("prescription_date")] public DateOnly? PrescriptionDate { get; set; }
+    [JsonPropertyName("raw_text")] public string RawText { get; set; } = string.Empty;
+    [JsonPropertyName("translated_summary")] public string TranslatedSummary { get; set; } = string.Empty;
+    [JsonPropertyName("reply")] public string Reply { get; set; } = string.Empty;
+    [JsonPropertyName("medications")] public List<AssistantMedicationDraftDto> Medications { get; set; } = new();
+    [JsonPropertyName("unclear_notes")] public List<string> UnclearNotes { get; set; } = new();
+    [JsonPropertyName("missing_fields")] public List<string> MissingFields { get; set; } = new();
+}
+
+public sealed record AssistantPhotoResponse(
+    string DraftPrescriptionId,
+    string? SignedImageUrl,
+    string? DoctorName,
+    string RawOcrText,
+    string TranslatedSummary,
+    string Reply,
+    string Provider,
+    bool Blocked,
+    string? SafetyCategory,
+    bool CanCommitStock,
+    List<AssistantMedicationDraftDto> Medications,
+    List<string> UnclearNotes,
+    List<string> MissingFields);
+
+public sealed record ConfirmChatPhotoRequest(
+    string? DoctorName,
+    List<ManualMedicationInput> Medications,
+    string? ExtractionProvider = null);

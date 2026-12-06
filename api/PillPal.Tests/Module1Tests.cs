@@ -344,6 +344,93 @@ public sealed class Module1Tests : IClassFixture<WebApplicationFactory<Program>>
         Assert.False(qDoc.GetProperty("blocked").GetBoolean());
     }
 
+    [Fact]
+    public async Task AssistantPhoto_CreatesDraftWithTranslatedSummary_FillsStockOnlyAfterConfirm_AndCleansUpAbandonedDraft()
+    {
+        var regClient = _factory.CreateClient();
+        var regResp = await regClient.PostAsJsonAsync("/api/v1/auth/sso/google", new
+        {
+            email = $"phototest_{Guid.NewGuid():N}@gmail.com",
+            full_name = "Photo Translator",
+            preferred_language = "gu",
+            timezone = "Asia/Kolkata"
+        });
+        regResp.EnsureSuccessStatusCode();
+        var regToken = (await regResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", regToken);
+        var personResp = await client.PostAsJsonAsync("/api/v1/persons", new { display_name = "Photo Translator", preferred_language = "gu", timezone = "Asia/Kolkata" });
+        personResp.EnsureSuccessStatusCode();
+        var personId = (await personResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+
+        // 1. Upload Rx text file in Chat as photo draft and translate to Gujarati
+        using var form = new MultipartFormDataContent();
+        var rxContent = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes("Dr. R. Mehta\n1) Tab. Pantocid 40 mg OD before breakfast x 15 days"));
+        rxContent.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
+        form.Add(rxContent, "file", "rx.txt");
+        form.Add(new StringContent("gu"), "language");
+        form.Add(new StringContent(""), "message");
+
+        var photoResp = await client.PostAsync($"/api/v1/persons/{personId}/assistant/photo", form);
+        photoResp.EnsureSuccessStatusCode();
+        var photoDoc = await photoResp.Content.ReadFromJsonAsync<JsonElement>();
+        var draftId = photoDoc.GetProperty("draft_prescription_id").GetString()!;
+        Assert.False(string.IsNullOrWhiteSpace(draftId));
+        var summary = photoDoc.GetProperty("translated_summary").GetString()!;
+        Assert.Contains("સવારે", summary);
+        Assert.Contains("જમ્યા પહેલાં", summary);
+        Assert.Equal("Pantocid", photoDoc.GetProperty("medications")[0].GetProperty("drug_name_as_written").GetString());
+
+        // Draft should NOT create active medications yet
+        var medsBefore = await client.GetFromJsonAsync<List<JsonElement>>($"/api/v1/persons/{personId}/medications");
+        Assert.Single(medsBefore!);
+        Assert.Equal("draft", medsBefore![0].GetProperty("status").GetString());
+
+        // 2. Confirm translated card & fill stock atomically
+        var confirmResp = await client.PostAsJsonAsync($"/api/v1/prescriptions/{draftId}/confirm-chat", new
+        {
+            doctor_name = "Dr. R. Mehta",
+            extraction_provider = "voice_chat_photo_confirmed",
+            medications = new[]
+            {
+                new
+                {
+                    drug_name_as_written = "Pantocid",
+                    strength = "40 mg",
+                    form = "tablet",
+                    frequency = "1-0-0",
+                    schedule_times = new[] { "08:00" },
+                    food_timing = "before_food",
+                    duration_days = 20,
+                    quantity = 20.0,
+                    dose_units_per_intake = 1.0
+                }
+            }
+        });
+        confirmResp.EnsureSuccessStatusCode();
+
+        var medsAfter = await client.GetFromJsonAsync<List<JsonElement>>($"/api/v1/persons/{personId}/medications");
+        Assert.Single(medsAfter!);
+        Assert.Equal("active", medsAfter![0].GetProperty("status").GetString());
+        Assert.Equal(20.0, medsAfter![0].GetProperty("quantity_remaining").GetDouble());
+
+        // 3. Upload another draft and discard cleanly
+        using var form2 = new MultipartFormDataContent();
+        var rxContent2 = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes("Tab. Dolo 650 mg OD"));
+        rxContent2.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
+        form2.Add(rxContent2, "file", "rx2.txt");
+        form2.Add(new StringContent("en"), "language");
+        var draft2 = await (await client.PostAsync($"/api/v1/persons/{personId}/assistant/photo", form2)).Content.ReadFromJsonAsync<JsonElement>();
+        var discardId = draft2.GetProperty("draft_prescription_id").GetString()!;
+
+        var delResp = await client.DeleteAsync($"/api/v1/prescriptions/{discardId}/draft");
+        Assert.Equal(HttpStatusCode.NoContent, delResp.StatusCode);
+
+        var rxList = await client.GetFromJsonAsync<List<JsonElement>>($"/api/v1/persons/{personId}/prescriptions");
+        Assert.Single(rxList!);
+    }
+
     private sealed class CapturingResetEmailSender : IPasswordResetEmailSender
     {
         public bool IsConfigured => true;

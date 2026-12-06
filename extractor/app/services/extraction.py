@@ -351,7 +351,10 @@ def _ocr_image_text(file_bytes: bytes) -> str:
             scale = 1800 / max(img.size)
             img = img.resize((int(img.width * scale), int(img.height * scale)))
         img = ImageOps.autocontrast(img)
-        text = pytesseract.image_to_string(img, config="--oem 3 --psm 6")
+        try:
+            text = pytesseract.image_to_string(img, lang="eng+guj+hin", config="--oem 3 --psm 6")
+        except Exception:
+            text = pytesseract.image_to_string(img, config="--oem 3 --psm 6")
         return text.strip()
     except Exception:
         return ""

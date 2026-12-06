@@ -15,6 +15,7 @@ import { LanguageCode, tr } from '../i18n/translations';
 import {
   AssistantChatResponse,
   AssistantMedicationDraftDto,
+  AssistantPhotoResponse,
   ManualMedicationInput,
   PersonDto,
   PillPalApiService,
@@ -23,8 +24,10 @@ import { OfflineAlarmService } from '../services/offline-alarm.service';
 import { PillPalSelectComponent, SelectOption } from './pillpal-select.component';
 
 interface ChatMessageItem {
-  role: 'user' | 'assistant' | 'safety' | 'confirmed';
+  role: 'user' | 'assistant' | 'translation' | 'safety' | 'confirmed';
   text: string;
+  imageUrl?: string | null;
+  unclearNotes?: string[];
 }
 
 interface EditableAssistantDraft {
@@ -124,15 +127,28 @@ interface SpeechRecognitionInstance {
               class="pp-chat-bubble"
               [ngClass]="'role-' + m.role"
             >
-              <ion-icon
-                *ngIf="m.role === 'safety'"
-                name="shield-checkmark-outline"
-              ></ion-icon>
-              <ion-icon
-                *ngIf="m.role === 'confirmed'"
-                name="checkmark-circle-outline"
-              ></ion-icon>
-              <span>{{ m.text }}</span>
+              <img *ngIf="m.imageUrl" [src]="m.imageUrl" class="pp-chat-thumb" alt="Prescription photo" />
+              <div class="pp-chat-bubble-body">
+                <div class="pp-chat-bubble-top">
+                  <ion-icon *ngIf="m.role === 'safety'" name="shield-checkmark-outline"></ion-icon>
+                  <ion-icon *ngIf="m.role === 'confirmed'" name="checkmark-circle-outline"></ion-icon>
+                  <ion-icon *ngIf="m.role === 'translation'" name="document-text-outline"></ion-icon>
+                  <span style="white-space:pre-line;flex:1;">{{ m.text }}</span>
+                  <button
+                    *ngIf="m.role === 'translation'"
+                    type="button"
+                    class="pp-icon-mini-speak"
+                    (click)="hearText(m.text)"
+                    [title]="t('chatHearTranslation')"
+                    [attr.aria-label]="t('chatHearTranslation')"
+                  >
+                    <ion-icon name="volume-high-outline"></ion-icon>
+                  </button>
+                </div>
+                <div *ngIf="m.unclearNotes && m.unclearNotes.length > 0" class="pp-chat-unclear">
+                  {{ t('chatUnclearNote') }} {{ m.unclearNotes.join(' · ') }}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -359,8 +375,25 @@ interface SpeechRecognitionInstance {
 
         <div *ngIf="voiceNotice" class="pp-alert pp-alert-warn" style="margin:0 0 8px;">{{ voiceNotice }}</div>
 
-        <!-- Bottom Composer: Mic + Text + Send -->
+        <!-- Attached Doctor Prescription Photo Preview Strip -->
+        <div *ngIf="attachedFile" class="pp-chat-attach-preview">
+          <img *ngIf="attachedPreviewUrl" [src]="attachedPreviewUrl" alt="Selected prescription" />
+          <ion-icon *ngIf="!attachedPreviewUrl" name="document-text-outline"></ion-icon>
+          <div class="pp-chat-attach-info">
+            <strong>{{ attachedFile.name }}</strong>
+            <span class="pp-muted-sm">{{ t('chatPhotoReadyHint') }}</span>
+          </div>
+          <button type="button" class="pp-close-btn" (click)="clearAttachedFile()" aria-label="Remove attachment">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+
+        <!-- Bottom Composer: Camera + Mic + Text + Send -->
         <form (ngSubmit)="submitTypedMessage()" class="pp-chat-composer">
+          <label class="pp-chat-attach-btn" [title]="t('chatAttachPhotoBtn')" [attr.aria-label]="t('chatAttachPhotoBtn')">
+            <input type="file" accept="image/*,.pdf" (change)="onPhotoPicked($event)" />
+            <ion-icon name="camera-outline"></ion-icon>
+          </label>
           <button
             type="button"
             class="pp-chat-mic-btn"
@@ -375,16 +408,16 @@ interface SpeechRecognitionInstance {
             class="pp-input"
             [(ngModel)]="chatInput"
             name="chatInput"
-            [placeholder]="t('chatInputPh')"
+            [placeholder]="attachedFile ? t('chatPhotoNotePh') : t('chatInputPh')"
             autocomplete="off"
           />
           <button
             type="submit"
             class="pp-primary-btn pp-btn-auto"
-            [disabled]="parsing || !chatInput.trim()"
+            [disabled]="parsing || (!chatInput.trim() && !attachedFile)"
           >
             <ion-icon name="send-outline"></ion-icon>
-            <span>{{ parsing ? '...' : t('sendBtn') }}</span>
+            <span>{{ parsing ? '...' : (attachedFile ? t('chatTranslatePhotoBtn') : t('sendBtn')) }}</span>
           </button>
         </form>
       </div>
@@ -404,6 +437,10 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
 
   chatInput = '';
   pendingVoiceTranscript: string | null = null;
+  attachedFile: File | null = null;
+  attachedPreviewUrl: string | null = null;
+  activePhotoDraftId: string | null = null;
+  activePhotoDoctorName: string | null = null;
   messages: ChatMessageItem[] = [];
   drafts: EditableAssistantDraft[] = [];
   canCommitStock = true;
@@ -499,7 +536,73 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
   close(): void {
     this.stopMic();
     this.alarms.stopSpeech();
+    if (this.token && this.activePhotoDraftId) {
+      const idToDiscard = this.activePhotoDraftId;
+      this.activePhotoDraftId = null;
+      void this.api.discardAssistantDraft(this.token, idToDiscard).catch(() => undefined);
+    }
     this.closed.emit();
+  }
+
+  onPhotoPicked(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] || null;
+    input.value = '';
+    if (!file) return;
+    this.clearAttachedFile();
+    this.attachedFile = file;
+    if (file.type.startsWith('image/')) {
+      this.attachedPreviewUrl = URL.createObjectURL(file);
+    }
+  }
+
+  clearAttachedFile(): void {
+    if (this.attachedPreviewUrl) {
+      URL.revokeObjectURL(this.attachedPreviewUrl);
+      this.attachedPreviewUrl = null;
+    }
+    this.attachedFile = null;
+  }
+
+  private async compressImageIfNeeded(file: File): Promise<File> {
+    if (!file.type.startsWith('image/') || file.size <= 1_100_000) {
+      return file;
+    }
+    return new Promise<File>((resolve) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const maxSide = 1600;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              resolve(file);
+              return;
+            }
+            const name = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+            resolve(new File([blob], name, { type: 'image/jpeg' }));
+          },
+          'image/jpeg',
+          0.86,
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      };
+      img.src = url;
+    });
   }
 
   async hearText(text: string): Promise<void> {
@@ -585,14 +688,92 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
     const text = (this.pendingVoiceTranscript || '').trim();
     if (!text) return;
     this.pendingVoiceTranscript = null;
-    await this.parseUserText(text);
+    if (this.attachedFile) {
+      await this.uploadAndTranslatePhoto(text);
+    } else {
+      await this.parseUserText(text);
+    }
   }
 
   async submitTypedMessage(): Promise<void> {
     const text = this.chatInput.trim();
+    if (this.attachedFile) {
+      this.chatInput = '';
+      await this.uploadAndTranslatePhoto(text);
+      return;
+    }
     if (!text) return;
     this.chatInput = '';
     await this.parseUserText(text);
+  }
+
+  private async uploadAndTranslatePhoto(noteText: string): Promise<void> {
+    if (!this.token || !this.person || !this.attachedFile) return;
+    const rawFile = this.attachedFile;
+    const thumbUrl = this.attachedPreviewUrl;
+    this.attachedFile = null;
+    this.attachedPreviewUrl = null;
+    this.parsing = true;
+    this.commitError = null;
+    this.voiceNotice = null;
+
+    // Discard any prior unconfirmed chat photo draft before replacing
+    if (this.activePhotoDraftId) {
+      const oldId = this.activePhotoDraftId;
+      this.activePhotoDraftId = null;
+      await this.api.discardAssistantDraft(this.token, oldId).catch(() => undefined);
+    }
+
+    const userLabel = noteText ? `${rawFile.name} · ${noteText}` : rawFile.name;
+    this.messages = [...this.messages, { role: 'user', text: userLabel, imageUrl: thumbUrl }];
+
+    try {
+      const uploadFile = await this.compressImageIfNeeded(rawFile);
+      const fd = new FormData();
+      fd.append('file', uploadFile);
+      fd.append('message', noteText);
+      fd.append('language', this.lang);
+
+      const res: AssistantPhotoResponse = await this.api.assistantPhoto(
+        this.token,
+        this.person.id,
+        fd,
+        this.lang,
+        noteText,
+      );
+
+      if (res.blocked) {
+        this.drafts = [];
+        this.messages = [...this.messages, { role: 'safety', text: res.reply }];
+        return;
+      }
+
+      this.canCommitStock = res.can_commit_stock;
+      this.activePhotoDraftId = res.draft_prescription_id || null;
+      this.activePhotoDoctorName = res.doctor_name || null;
+      if (res.raw_ocr_text) {
+        this.initialOcrContext = res.raw_ocr_text;
+      }
+
+      this.messages = [
+        ...this.messages,
+        {
+          role: 'translation',
+          text: res.translated_summary || res.reply,
+          imageUrl: res.signed_image_url || thumbUrl || null,
+          unclearNotes: res.unclear_notes,
+        },
+      ];
+
+      if (res.medications && res.medications.length > 0) {
+        this.drafts = res.medications.map((m) => this.toEditableDraft(m));
+      }
+    } catch (err: unknown) {
+      const msg = (err as { error?: { detail?: string } })?.error?.detail || 'Could not read or translate prescription photo.';
+      this.messages = [...this.messages, { role: 'safety', text: msg }];
+    } finally {
+      this.parsing = false;
+    }
   }
 
   private async parseUserText(text: string): Promise<void> {
@@ -689,6 +870,12 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
   discardDrafts(): void {
     this.drafts = [];
     this.commitError = null;
+    if (this.token && this.activePhotoDraftId) {
+      const oldId = this.activePhotoDraftId;
+      this.activePhotoDraftId = null;
+      this.activePhotoDoctorName = null;
+      void this.api.discardAssistantDraft(this.token, oldId).catch(() => undefined);
+    }
   }
 
   async confirmAndFillStock(): Promise<void> {
@@ -743,11 +930,26 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
           };
         });
 
-        await this.api.createManualPrescription(this.token, this.person.id, {
-          medications: meds,
-          activate_immediately: true,
-          extraction_provider: 'voice_chat_confirmed',
-        });
+        if (this.activePhotoDraftId) {
+          await this.api.confirmAssistantPhotoDraft(this.token, this.activePhotoDraftId, {
+            doctor_name: this.activePhotoDoctorName,
+            medications: meds,
+            extraction_provider: 'voice_chat_photo_confirmed',
+          });
+          this.activePhotoDraftId = null;
+          this.activePhotoDoctorName = null;
+        } else {
+          await this.api.createManualPrescription(this.token, this.person.id, {
+            medications: meds,
+            activate_immediately: true,
+            extraction_provider: 'voice_chat_confirmed',
+          });
+        }
+      } else if (this.activePhotoDraftId) {
+        const oldId = this.activePhotoDraftId;
+        this.activePhotoDraftId = null;
+        this.activePhotoDoctorName = null;
+        await this.api.discardAssistantDraft(this.token, oldId).catch(() => undefined);
       }
 
       const confirmedMsg = this.t('chatStockFilledOk');

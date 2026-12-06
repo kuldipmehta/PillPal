@@ -3,10 +3,12 @@ import {
   AdherenceHistoryDto,
   AssistantChatResponse,
   AssistantMedicationDraftDto,
+  AssistantPhotoResponse,
   AppointmentDto,
   AuditLogDto,
   CareCircleMemberDto,
   DoseEventDto,
+  ManualMedicationInput,
   ManualPrescriptionPayload,
   MedicationDto,
   NotificationDto,
@@ -810,6 +812,130 @@ export class StandaloneStoreService {
       missing_fields: [],
       suggested_chips: ['morning', 'noon', 'night', 'before_food', 'after_food', '15_days', '30_days'],
     };
+  }
+
+  async assistantPhoto(
+    personId: string,
+    formData: FormData,
+    language: string,
+    message: string,
+  ): Promise<AssistantPhotoResponse> {
+    if (message.trim()) {
+      const safety = this.safetyCheck(message);
+      if (safety.blocked) {
+        return {
+          draft_prescription_id: '',
+          doctor_name: null,
+          raw_ocr_text: '',
+          translated_summary: safety.message,
+          reply: safety.message,
+          provider: 'safety_guardrail',
+          blocked: true,
+          safety_category: safety.category,
+          can_commit_stock: false,
+          medications: [],
+          unclear_notes: [],
+          missing_fields: [],
+        };
+      }
+    }
+
+    const rx = await this.uploadPrescription(personId, formData);
+    let drafts: AssistantMedicationDraftDto[] = rx.medications.map((m) => ({
+      drug_name_as_written: m.drug_name_as_written,
+      strength: m.strength,
+      form: m.form,
+      frequency: m.frequency,
+      morning: (m.schedule_times || []).some((t) => Number(t.split(':')[0]) < 11),
+      noon: (m.schedule_times || []).some((t) => Number(t.split(':')[0]) >= 11 && Number(t.split(':')[0]) < 16),
+      night: (m.schedule_times || []).some((t) => Number(t.split(':')[0]) >= 16),
+      schedule_times: m.schedule_times,
+      food_timing: (m.food_timing === 'unspecified' ? 'after_food' : m.food_timing) as AssistantMedicationDraftDto['food_timing'],
+      duration_days: m.duration_days ?? null,
+      quantity: m.quantity ?? null,
+      dose_units_per_intake: m.dose_units_per_intake || 1,
+      action_mode: 'add',
+      missing_fields: [],
+      confidence: m.confidence,
+    }));
+
+    if (drafts.length === 0 && message.trim()) {
+      const fallback = this.assistantChat(personId, { message, language });
+      drafts = fallback.medications;
+    }
+
+    const summary =
+      drafts.length > 0
+        ? drafts
+            .map((d, idx) => `${idx + 1}) ${d.drug_name_as_written} ${d.strength}`.trim())
+            .join('\n')
+        : 'Photo attached. Speak or type the medicine details below to create your stock draft.';
+
+    return {
+      draft_prescription_id: rx.id,
+      signed_image_url: rx.signed_image_url || null,
+      doctor_name: rx.doctor_name || null,
+      raw_ocr_text: rx.raw_ocr_text || '',
+      translated_summary: summary,
+      reply: summary,
+      provider: 'offline_photo_translator',
+      blocked: false,
+      can_commit_stock: true,
+      medications: drafts,
+      unclear_notes: [],
+      missing_fields: [],
+    };
+  }
+
+  confirmAssistantPhotoDraft(
+    rxId: string,
+    payload: { doctor_name?: string | null; medications: ManualMedicationInput[]; extraction_provider?: string | null },
+  ): PrescriptionDto {
+    const db = this.load();
+    const rx = db.prescriptions.find((r) => r.id === rxId);
+    if (!rx) {
+      throw { error: { detail: 'Draft prescription not found' } };
+    }
+    const todayStr = this.localDateStr(new Date());
+    if (payload.doctor_name) rx.doctor_name = payload.doctor_name;
+    if (payload.extraction_provider) rx.extraction_provider = payload.extraction_provider;
+    rx.status = 'confirmed';
+    rx.medications = payload.medications.map((m) => ({
+      id: this.uid(),
+      person_id: rx.person_id,
+      prescription_id: rx.id,
+      drug_name_as_written: m.drug_name_as_written.trim(),
+      strength: (m.strength || '').trim(),
+      form: m.form || 'tablet',
+      frequency: m.frequency,
+      schedule_times: m.schedule_times,
+      food_timing: m.food_timing,
+      duration_days: m.duration_days ?? undefined,
+      quantity: m.quantity ?? undefined,
+      quantity_remaining: m.quantity ?? undefined,
+      dose_units_per_intake: m.dose_units_per_intake || 1,
+      source_snippets: {},
+      field_origins: { drug_name_as_written: 'user_edit', strength: 'user_edit', frequency: 'user_edit', food_timing: 'user_edit' },
+      validation_flags: [],
+      confidence: 1,
+      needs_confirmation: false,
+      status: 'active',
+      version: 1,
+      start_date: todayStr,
+      end_date: m.duration_days ? this.localDateStr(new Date(Date.now() + m.duration_days * 86400000)) : undefined,
+    }));
+
+    const person = this.withMealDefaults(db.persons.find((p) => p.id === rx.person_id) || ({} as PersonDto));
+    for (const med of rx.medications) this.generateDosesForMed(db, med, person);
+    this.audit(db, rx.person_id, 'prescription', rx.id, 'confirm_and_activate');
+    this.save(db);
+    return rx;
+  }
+
+  discardAssistantDraft(rxId: string): void {
+    const db = this.load();
+    db.prescriptions = db.prescriptions.filter((r) => !(r.id === rxId && r.status === 'draft'));
+    this.save(db);
   }
 
   private calcRefillDays(m: MedicationDto): number | undefined {

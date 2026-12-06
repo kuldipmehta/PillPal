@@ -1,7 +1,7 @@
 FROM python:3.11-slim
 # Tesseract OCR reads clearly printed prescription photos when no OpenAI key is configured.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-guj tesseract-ocr-hin \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY requirements.txt .

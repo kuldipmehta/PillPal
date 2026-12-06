@@ -1464,6 +1464,273 @@ public static class PillPalEndpoints
                 MissingFields: parsed.MissingFields,
                 SuggestedChips: parsed.SuggestedChips));
         }).RequireAuthorization();
+
+        api.MapPost("/persons/{personId}/assistant/photo", async (
+            string personId,
+            HttpRequest request,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            PrivateBlobStorageService blobs,
+            ExtractionClient extractor,
+            CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, uid, requireWrite: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var form = await request.ReadFormAsync(ct);
+            var file = form.Files.GetFile("file");
+            var message = form["message"].FirstOrDefault() ?? string.Empty;
+            var language = form["language"].FirstOrDefault() ?? person.PreferredLanguage;
+            var ocrOverride = form["ocr_text_override"].FirstOrDefault();
+
+            if (!string.IsNullOrWhiteSpace(message))
+            {
+                var safety = SafetyGuardrailService.Evaluate(message);
+                if (safety.Blocked)
+                {
+                    return Results.Ok(new AssistantPhotoResponse(
+                        DraftPrescriptionId: string.Empty,
+                        SignedImageUrl: null,
+                        DoctorName: null,
+                        RawOcrText: string.Empty,
+                        TranslatedSummary: safety.Message,
+                        Reply: safety.Message,
+                        Provider: "safety_guardrail",
+                        Blocked: true,
+                        SafetyCategory: safety.Category,
+                        CanCommitStock: false,
+                        Medications: new(),
+                        UnclearNotes: new(),
+                        MissingFields: new()));
+                }
+            }
+
+            if (file is null && string.IsNullOrWhiteSpace(ocrOverride))
+                return Error("Please attach a prescription photo or file.", 400);
+
+            byte[]? bytes = null;
+            string? filename = null;
+            string? contentType = null;
+            string? blobId = null;
+            var sourceType = "photo";
+
+            if (file is not null)
+            {
+                if (file.Length > 10 * 1024 * 1024)
+                    return Error("Prescription file exceeds 10 MB limit", 413);
+                using var ms = new MemoryStream();
+                await file.CopyToAsync(ms, ct);
+                bytes = ms.ToArray();
+                filename = file.FileName;
+                contentType = file.ContentType;
+                blobId = await blobs.SaveAsync(bytes, Path.GetExtension(filename), ct);
+                if (string.Equals(contentType, "application/pdf", StringComparison.OrdinalIgnoreCase))
+                    sourceType = "pdf";
+            }
+
+            var activeMeds = await db.Medications
+                .AsNoTracking()
+                .Where(m => m.PersonId == personId && m.Status == "active")
+                .ToListAsync(ct);
+
+            var parsed = await extractor.ParseAssistantPhotoAsync(
+                bytes,
+                filename,
+                contentType,
+                ocrOverride,
+                message,
+                language,
+                activeMeds.Select(m => (m.Id, m.DrugNameAsWritten, m.Strength)),
+                ct);
+
+            var rx = new Prescription
+            {
+                PersonId = person.Id,
+                UploadedByUserId = uid,
+                BlobId = blobId,
+                OriginalFilename = filename,
+                ContentType = contentType,
+                SourceType = sourceType,
+                DoctorName = parsed.DoctorName,
+                PrescriptionDate = parsed.PrescriptionDate,
+                RawOcrText = parsed.RawText,
+                ExtractionProvider = parsed.Provider,
+                Status = "draft"
+            };
+            db.Prescriptions.Add(rx);
+
+            foreach (var m in parsed.Medications)
+            {
+                var times = m.ScheduleTimes.Count > 0
+                    ? m.ScheduleTimes
+                    : MedicationRuleValidator.DefaultTimesForFrequency(m.Frequency);
+                var origins = new Dictionary<string, string>
+                {
+                    ["drug_name_as_written"] = "ai_extracted",
+                    ["strength"] = "ai_extracted",
+                    ["frequency"] = "ai_extracted",
+                    ["food_timing"] = "ai_extracted"
+                };
+                var (flags, _) = MedicationRuleValidator.ValidateAndGround(
+                    m.DrugNameAsWritten, m.Strength, m.Frequency, times, m.DurationDays, m.Quantity,
+                    new(), origins, m.Confidence, parsed.RawText);
+
+                rx.Medications.Add(new Medication
+                {
+                    PersonId = person.Id,
+                    PrescriptionId = rx.Id,
+                    DrugNameAsWritten = m.DrugNameAsWritten,
+                    Strength = m.Strength,
+                    Form = m.Form,
+                    Frequency = m.Frequency,
+                    ScheduleTimesJson = JsonSerializer.Serialize(times),
+                    FoodTiming = m.FoodTiming,
+                    DurationDays = m.DurationDays,
+                    Quantity = m.Quantity,
+                    QuantityRemaining = m.Quantity,
+                    DoseUnitsPerIntake = m.DoseUnitsPerIntake,
+                    FieldOriginsJson = JsonSerializer.Serialize(origins),
+                    ValidationFlagsJson = JsonSerializer.Serialize(flags),
+                    Confidence = m.Confidence,
+                    NeedsConfirmation = true,
+                    Status = "draft"
+                });
+            }
+
+            CareAccessService.RecordAudit(db, person.Id, uid, "prescription", rx.Id, "upload_and_extract_draft",
+                new { provider = parsed.Provider, med_count = rx.Medications.Count, channel = "chat_photo" });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Ok(new AssistantPhotoResponse(
+                DraftPrescriptionId: rx.Id,
+                SignedImageUrl: rx.BlobId is not null ? blobs.GenerateSignedUrl(rx.BlobId) : null,
+                DoctorName: parsed.DoctorName,
+                RawOcrText: parsed.RawText,
+                TranslatedSummary: parsed.TranslatedSummary,
+                Reply: parsed.Reply,
+                Provider: parsed.Provider,
+                Blocked: false,
+                SafetyCategory: null,
+                CanCommitStock: true,
+                Medications: parsed.Medications,
+                UnclearNotes: parsed.UnclearNotes,
+                MissingFields: parsed.MissingFields));
+        }).RequireAuthorization().DisableAntiforgery();
+
+        api.MapPost("/prescriptions/{prescriptionId}/confirm-chat", async (
+            string prescriptionId,
+            ConfirmChatPhotoRequest req,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            PrivateBlobStorageService blobs,
+            DoseSchedulerService scheduler,
+            CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var rx = await db.Prescriptions.Include(r => r.Medications).FirstOrDefaultAsync(r => r.Id == prescriptionId, ct);
+            if (rx is null) return Results.NotFound(new { detail = "Draft prescription not found" });
+
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, rx.PersonId, uid, requireWrite: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            // Replace draft cards with the user's verified/edited meds while keeping the original doctor photo intact
+            if (rx.Medications.Count > 0)
+            {
+                db.Medications.RemoveRange(rx.Medications);
+                rx.Medications.Clear();
+            }
+
+            if (!string.IsNullOrWhiteSpace(req.DoctorName))
+                rx.DoctorName = req.DoctorName.Trim();
+            if (!string.IsNullOrWhiteSpace(req.ExtractionProvider))
+                rx.ExtractionProvider = req.ExtractionProvider.Trim();
+
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            foreach (var mIn in req.Medications)
+            {
+                var normFreq = MedicationRuleValidator.NormalizeFrequency(mIn.Frequency);
+                var times = mIn.ScheduleTimes ?? MedicationRuleValidator.DefaultTimesForFrequency(normFreq);
+                var origins = new Dictionary<string, string>
+                {
+                    ["drug_name_as_written"] = "user_edit",
+                    ["strength"] = "user_edit",
+                    ["frequency"] = "user_edit",
+                    ["food_timing"] = "user_edit"
+                };
+                var (flags, _) = MedicationRuleValidator.ValidateAndGround(
+                    mIn.DrugNameAsWritten, mIn.Strength, normFreq, times, mIn.DurationDays, mIn.Quantity,
+                    new(), origins, 1.0, rx.RawOcrText);
+
+                var med = new Medication
+                {
+                    PersonId = person.Id,
+                    PrescriptionId = rx.Id,
+                    DrugNameAsWritten = mIn.DrugNameAsWritten,
+                    Strength = mIn.Strength,
+                    Form = mIn.Form,
+                    Frequency = normFreq,
+                    ScheduleTimesJson = JsonSerializer.Serialize(times),
+                    FoodTiming = mIn.FoodTiming,
+                    DurationDays = mIn.DurationDays,
+                    Quantity = mIn.Quantity,
+                    QuantityRemaining = mIn.Quantity,
+                    DoseUnitsPerIntake = mIn.DoseUnitsPerIntake,
+                    FieldOriginsJson = JsonSerializer.Serialize(origins),
+                    ValidationFlagsJson = JsonSerializer.Serialize(flags),
+                    Confidence = 1.0,
+                    NeedsConfirmation = false,
+                    Status = "active",
+                    StartDate = today,
+                    EndDate = mIn.DurationDays.HasValue ? today.AddDays(mIn.DurationDays.Value) : null
+                };
+                rx.Medications.Add(med);
+                db.Medications.Add(med);
+            }
+
+            rx.Status = "confirmed";
+            rx.ConfirmedByUserId = uid;
+            rx.ConfirmedAt = DateTimeOffset.UtcNow;
+
+            await db.SaveChangesAsync(ct);
+
+            foreach (var med in rx.Medications)
+                await scheduler.GenerateDoseEventsAsync(db, med, person, ct: ct);
+
+            CareAccessService.RecordAudit(db, person.Id, uid, "prescription", rx.Id, "confirm_and_activate",
+                new { channel = "chat_photo_confirmed", med_count = rx.Medications.Count });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Ok(ToRxDto(rx, blobs));
+        }).RequireAuthorization();
+
+        api.MapDelete("/prescriptions/{prescriptionId}/draft", async (
+            string prescriptionId,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            PrivateBlobStorageService blobs,
+            CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var rx = await db.Prescriptions.Include(r => r.Medications).FirstOrDefaultAsync(r => r.Id == prescriptionId, ct);
+            if (rx is null) return Results.NotFound();
+            if (!string.Equals(rx.Status, "draft", StringComparison.OrdinalIgnoreCase))
+                return Error("Only unconfirmed drafts can be discarded.", 400);
+
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, rx.PersonId, uid, requireWrite: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            if (!string.IsNullOrWhiteSpace(rx.BlobId))
+                blobs.Delete(rx.BlobId);
+
+            db.Medications.RemoveRange(rx.Medications);
+            db.Prescriptions.Remove(rx);
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        }).RequireAuthorization();
     }
 
     private static string BuildRoutineAnswer(

@@ -1,9 +1,16 @@
+import json
 from typing import Optional
 
 from fastapi import FastAPI, File, Form, UploadFile
 
-from app.schemas import AssistantParseRequest, AssistantParseResult, ExtractionResult
-from app.services.chat_assistant import parse_assistant_message
+from app.schemas import (
+    AssistantParseRequest,
+    AssistantParseResult,
+    AssistantPhotoParseResult,
+    ExistingMedicationRef,
+    ExtractionResult,
+)
+from app.services.chat_assistant import parse_assistant_message, parse_assistant_photo
 from app.services.extraction import extract_prescription
 
 app = FastAPI(
@@ -38,3 +45,31 @@ async def extract_endpoint(
 @app.post("/api/v1/assistant/parse", response_model=AssistantParseResult)
 async def parse_assistant_endpoint(req: AssistantParseRequest):
     return await parse_assistant_message(req)
+
+
+@app.post("/api/v1/assistant/parse-photo", response_model=AssistantPhotoParseResult)
+async def parse_assistant_photo_endpoint(
+    file: Optional[UploadFile] = File(default=None),
+    message: str = Form(default=""),
+    language: str = Form(default="en"),
+    existing_medications_json: str = Form(default="[]"),
+    ocr_text_override: Optional[str] = Form(default=None),
+):
+    file_bytes: Optional[bytes] = None
+    content_type: Optional[str] = None
+    if file is not None:
+        file_bytes = await file.read()
+        content_type = file.content_type or "application/octet-stream"
+    try:
+        raw_existing = json.loads(existing_medications_json or "[]")
+        existing = [ExistingMedicationRef.model_validate(item) for item in raw_existing]
+    except Exception:
+        existing = []
+    return await parse_assistant_photo(
+        file_bytes=file_bytes,
+        content_type=content_type,
+        message=message,
+        language=language,
+        existing_medications=existing,
+        ocr_text_override=ocr_text_override,
+    )

@@ -78,3 +78,15 @@ class AssistantParseResult(BaseModel):
     missing_fields: List[str] = Field(default_factory=list)
     suggested_chips: List[str] = Field(default_factory=list)
     needs_user_confirmation: bool = True
+
+
+class AssistantPhotoParseResult(BaseModel):
+    provider: str = "multilingual_photo_assistant"
+    doctor_name: Optional[str] = None
+    prescription_date: Optional[dt.date] = None
+    raw_text: str = ""
+    translated_summary: str
+    reply: str
+    medications: List[AssistantMedicationDraft] = Field(default_factory=list)
+    unclear_notes: List[str] = Field(default_factory=list)
+    missing_fields: List[str] = Field(default_factory=list)

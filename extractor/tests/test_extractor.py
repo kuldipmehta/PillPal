@@ -116,3 +116,29 @@ def test_assistant_detects_routine_question_without_creating_draft():
     data = resp.json()
     assert data["intent"] == "routine_question"
     assert data["medications"] == []
+
+
+def test_assistant_photo_translates_prescription_into_gujarati_and_prepares_stock():
+    rx_text = (
+        "Dr. S. Patel\n"
+        "1) Tab. Pantocid 40 mg OD before food x 15 days\n"
+        "2) Tab. Metformin 500 mg 1-0-1 after food x 10 days"
+    )
+    resp = client.post(
+        "/api/v1/assistant/parse-photo",
+        data={
+            "ocr_text_override": rx_text,
+            "language": "gu",
+            "message": "",
+            "existing_medications_json": "[]",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["doctor_name"] == "Dr. S. Patel"
+    assert len(data["medications"]) == 2
+    assert data["medications"][0]["quantity"] == 15.0
+    assert data["medications"][1]["quantity"] == 20.0
+    assert "સવારે" in data["translated_summary"]
+    assert "જમ્યા પહેલાં" in data["translated_summary"]
+    assert "દિવસ" in data["translated_summary"]
