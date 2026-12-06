@@ -616,10 +616,42 @@ export class PillPalApiService {
         speechLocale: SPEECH_LOCALES[lang] || 'en-US',
         fallbackSpeech: buildDoseSpeech('en', person.display_name, englishMeds),
         speakEnabled: person.voice_reminders_enabled !== false,
+        doseIds: items.map((d) => d.id),
       };
     });
 
     return this.alarms.scheduleUpcomingDoses(slots);
+  }
+
+  /** Replays any Taken / Snooze taps made from Android Lock-Screen Alarm UI into API & local store. */
+  async syncPendingNativeAlarmActions(token: string): Promise<number> {
+    if (!token) return 0;
+    const pending = await this.alarms.consumePendingNativeActions();
+    if (pending.length === 0) return 0;
+    let applied = 0;
+    for (const item of pending) {
+      for (const doseId of item.doseIds || []) {
+        if (!doseId) continue;
+        try {
+          await this.dispatch(
+            token,
+            () => this.store.actOnDose(doseId, item.action, 15),
+            (headers) =>
+              firstValueFrom(
+                this.http.post<DoseEventDto>(
+                  this.cfg.endpoint(`/api/v1/doses/${doseId}/action`),
+                  { action: item.action, snooze_minutes: 15 },
+                  { headers },
+                ),
+              ),
+          );
+          applied += 1;
+        } catch {
+          // Dose may already be marked or deleted; continue safely
+        }
+      }
+    }
+    return applied;
   }
 
   /** Medicines typed in by the user (name + morning/noon/night + before/after food) — active immediately. */

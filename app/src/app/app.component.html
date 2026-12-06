@@ -648,4 +648,44 @@
     (closed)="showMedChat = false"
     (saved)="onMedChatSaved($event)"
   ></app-med-chat-assistant-modal>
+
+  <!-- Full-Screen In-App Ringing Reminder Overlay (Web/PWA & Interactive Ring Test) -->
+  <div *ngIf="webAlarm as al" class="pp-ringing-backdrop" role="dialog" aria-modal="true">
+    <div class="pp-ringing-card">
+      <div class="pp-ringing-kicker">
+        <ion-icon name="alarm-outline"></ion-icon>
+        <span>PILLPAL REMINDER</span>
+      </div>
+
+      <div class="pp-ringing-emblem">
+        <ion-icon name="medkit-outline"></ion-icon>
+      </div>
+
+      <h2 class="pp-ringing-title">{{ al.title }}</h2>
+      <p class="pp-ringing-body">{{ al.body }}</p>
+
+      <button type="button" class="pp-pill-btn" style="background:#134e4a;color:#ccfbf1;border-color:#2dd4bf;" (click)="replayWebAlarmSpeech()">
+        <ion-icon name="volume-high-outline"></ion-icon>
+        <span>{{ t('speakSample') }}</span>
+      </button>
+
+      <div class="pp-ringing-actions">
+        <button type="button" class="pp-ringing-snooze" (click)="respondWebAlarm('snooze')">
+          <ion-icon name="alarm-outline"></ion-icon>
+          <span>{{ t('snooze') }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="pp-confirm-circle lg"
+          style="width:82px;height:82px;font-size:38px;"
+          (click)="respondWebAlarm('taken')"
+          [title]="t('taken')"
+          [attr.aria-label]="t('taken')"
+        >
+          <ion-icon name="checkmark-outline"></ion-icon>
+        </button>
+      </div>
+    </div>
+  </div>
 </ion-app>

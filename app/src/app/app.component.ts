@@ -24,7 +24,7 @@ import {
   UserDto,
 } from './core/services/pillpal-api.service';
 import { OAuthService } from './core/services/oauth.service';
-import { AlarmDiagnostics, OfflineAlarmService } from './core/services/offline-alarm.service';
+import { ActiveWebAlarm, AlarmDiagnostics, OfflineAlarmService } from './core/services/offline-alarm.service';
 import { DoctorHistoryComponent } from './pages/history/doctor-history.component';
 import { PrescriptionVerifyComponent } from './pages/prescriptions/prescription-verify.component';
 import { RefillsVisitsComponent } from './pages/refills/refills-visits.component';
@@ -116,6 +116,7 @@ export class AppComponent implements OnInit {
 
   errorMsg: string | null = null;
   statusMsg: string | null = null;
+  webAlarm: ActiveWebAlarm | null = null;
 
   alarmDiagnostics: AlarmDiagnostics = {
     platform: 'web',
@@ -146,6 +147,11 @@ export class AppComponent implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
+    this.alarms.activeWebAlarm$.subscribe((al) => {
+      this.zone.run(() => {
+        this.webAlarm = al;
+      });
+    });
     this.alarmDiagnostics = await this.alarms.getDiagnostics();
 
     this.oauth.registerNativeDeepLinkHandler((url) => {
@@ -223,16 +229,43 @@ export class AppComponent implements OnInit {
     await this.refreshAlarms();
   }
 
-  /** Rebuilds the phone's exact dose alarms for all family profiles. */
+  /** Drains any lock-screen Taken/Snooze actions and rebuilds the phone's exact dose alarms. */
   async refreshAlarms(): Promise<void> {
     if (!this.token) return;
     try {
+      const synced = await this.api.syncPendingNativeAlarmActions(this.token);
+      if (synced > 0) {
+        this.refreshSeq += 1;
+      }
       await this.api.syncAllAlarms(this.token);
     } catch (err) {
       // Offline / server asleep: existing alarms on the phone stay in place
       this.alarms.lastSyncError = `Could not refresh reminders (${(err as { status?: number })?.status ?? 'offline'}). Existing alarms stay set.`;
     }
     this.alarmDiagnostics = await this.alarms.getDiagnostics();
+  }
+
+  async respondWebAlarm(action: 'taken' | 'snooze'): Promise<void> {
+    const al = this.webAlarm;
+    this.alarms.stopWebAlarm();
+    if (!al) return;
+    if (this.token && al.doseIds.length > 0) {
+      for (const doseId of al.doseIds) {
+        try {
+          await this.api.actOnDose(this.token, doseId, action, 15);
+        } catch {
+          /* ignore */
+        }
+      }
+      this.refreshSeq += 1;
+    }
+    this.statusMsg = action === 'taken' ? this.t('doseMarkedMsg') : `${this.t('snooze')} ✓`;
+  }
+
+  replayWebAlarmSpeech(): void {
+    const al = this.webAlarm;
+    if (!al) return;
+    void this.alarms.speakCustomText(al.speechText || al.body, this.lang, al.fallbackSpeech);
   }
 
   get activePerson(): PersonDto | null {

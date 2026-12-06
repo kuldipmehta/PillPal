@@ -16,6 +16,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.ArrayList;
 import java.util.List;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** JavaScript bridge: window.Capacitor.Plugins.PillAlarm */
@@ -31,6 +32,7 @@ public class PillAlarmPlugin extends Plugin {
                 for (int i = 0; i < arr.length(); i++) {
                     JSONObject o = arr.getJSONObject(i);
                     String body = o.optString("body", "Time for your medicines.");
+                    String doseIdsJson = o.optString("doseIdsJson", "[]");
                     list.add(
                         new PillAlarmScheduler.Alarm(
                             o.getInt("id"),
@@ -40,7 +42,8 @@ public class PillAlarmPlugin extends Plugin {
                             o.optString("speechText", body),
                             o.optString("speechLocale", "en-US"),
                             o.optString("fallbackSpeech", body),
-                            o.optBoolean("speakEnabled", true)
+                            o.optBoolean("speakEnabled", true),
+                            doseIdsJson
                         )
                     );
                 }
@@ -57,12 +60,20 @@ public class PillAlarmPlugin extends Plugin {
 
     @PluginMethod
     public void scheduleTest(PluginCall call) {
-        int seconds = call.getInt("seconds", 60);
+        int seconds = call.getInt("seconds", 10);
         String speechText = call.getString("speechText", "PillPal test reminder. Please take your scheduled medicine.");
         String speechLocale = call.getString("speechLocale", "en-US");
         String fallbackSpeech = call.getString("fallbackSpeech", "PillPal test reminder. Please take your scheduled medicine.");
         PillAlarmScheduler.armTest(getContext(), System.currentTimeMillis() + seconds * 1000L, speechText, speechLocale, fallbackSpeech);
         call.resolve(status(getContext()));
+    }
+
+    @PluginMethod
+    public void consumePendingActions(PluginCall call) {
+        JSONArray actions = PillAlarmScheduler.consumePendingActions(getContext());
+        JSObject ret = new JSObject();
+        ret.put("actions", actions);
+        call.resolve(ret);
     }
 
     @PluginMethod

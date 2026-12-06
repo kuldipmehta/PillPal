@@ -1,20 +1,22 @@
 package com.pillpal.familyapp;
 
-import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.util.Log;
-import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
-/** Shows the notification and speaks the scheduled medicine reminder when a PillPal alarm fires. */
+/**
+ * Handles firing exact dose alarms (launching lock-screen PillAlarmActivity + persistent PillVoiceService)
+ * and user responses (Taken / Snooze 15m) from either the lock-screen UI or notification buttons.
+ */
 public class PillAlarmReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (intent == null || !PillAlarmScheduler.ACTION_DOSE.equals(intent.getAction())) return;
+        if (intent == null || intent.getAction() == null) return;
+        String action = intent.getAction();
 
         int id = intent.getIntExtra(PillAlarmScheduler.EXTRA_ID, 0);
         String title = intent.getStringExtra(PillAlarmScheduler.EXTRA_TITLE);
@@ -22,54 +24,106 @@ public class PillAlarmReceiver extends BroadcastReceiver {
         String speechText = intent.getStringExtra(PillAlarmScheduler.EXTRA_SPEECH_TEXT);
         String speechLocale = intent.getStringExtra(PillAlarmScheduler.EXTRA_SPEECH_LOCALE);
         String fallbackSpeech = intent.getStringExtra(PillAlarmScheduler.EXTRA_FALLBACK_SPEECH);
+        String doseIdsJson = intent.getStringExtra(PillAlarmScheduler.EXTRA_DOSE_IDS);
         boolean speakEnabled = intent.getBooleanExtra(PillAlarmScheduler.EXTRA_SPEAK_ENABLED, true);
 
         if (title == null || title.isEmpty()) title = "PillPal Medicine Reminder";
         if (body == null || body.isEmpty()) body = "Time for your scheduled medicines.";
 
+        if (PillAlarmScheduler.ACTION_TAKEN.equals(action)) {
+            handleUserResponse(context, id, doseIdsJson, "taken", title, body, speechText, speechLocale, fallbackSpeech);
+            return;
+        }
+        if (PillAlarmScheduler.ACTION_SNOOZE.equals(action)) {
+            handleUserResponse(context, id, doseIdsJson, "snooze", title, body, speechText, speechLocale, fallbackSpeech);
+            return;
+        }
+        if (!PillAlarmScheduler.ACTION_DOSE.equals(action)) return;
+
         PillAlarmScheduler.ensureChannel(context);
 
-        NotificationCompat.Builder b = new NotificationCompat.Builder(context, PillAlarmScheduler.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_pillpal)
-            .setColor(0xFF0C625B)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setAutoCancel(true)
-            .setContentIntent(PillAlarmScheduler.openAppIntent(context, 60000 + id))
-            .setVibrate(new long[] { 0, 450, 220, 450 })
-            .setDefaults(Notification.DEFAULT_LIGHTS);
-
-        // Silence notification sound when voice TTS is about to speak so the tablet name is crystal clear.
-        if (speakEnabled) {
-            b.setSilent(true);
-        }
-
         try {
-            NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) nm.notify(70000 + id, b.build());
-        } catch (SecurityException se) {
-            Log.e(PillAlarmScheduler.TAG, "Notification permission missing", se);
-            PillAlarmScheduler.setLastError(context, "Notifications are blocked for PillPal.");
+            Intent svc = new Intent(context, PillVoiceService.class);
+            svc.putExtra(PillAlarmScheduler.EXTRA_ID, id);
+            svc.putExtra(PillAlarmScheduler.EXTRA_TITLE, title);
+            svc.putExtra(PillAlarmScheduler.EXTRA_BODY, body);
+            svc.putExtra(PillAlarmScheduler.EXTRA_SPEECH_TEXT, (speechText != null && !speechText.isEmpty()) ? speechText : body);
+            svc.putExtra(PillAlarmScheduler.EXTRA_SPEECH_LOCALE, speechLocale != null ? speechLocale : "en-US");
+            svc.putExtra(PillAlarmScheduler.EXTRA_FALLBACK_SPEECH, (fallbackSpeech != null && !fallbackSpeech.isEmpty()) ? fallbackSpeech : body);
+            svc.putExtra(PillAlarmScheduler.EXTRA_DOSE_IDS, doseIdsJson != null ? doseIdsJson : "[]");
+            svc.putExtra(PillAlarmScheduler.EXTRA_SPEAK_ENABLED, speakEnabled);
+            ContextCompat.startForegroundService(context, svc);
+        } catch (Exception ex) {
+            Log.w(PillAlarmScheduler.TAG, "Could not start PillVoiceService", ex);
         }
 
-        if (speakEnabled) {
-            try {
-                Intent svc = new Intent(context, PillVoiceService.class);
-                svc.putExtra(PillAlarmScheduler.EXTRA_TITLE, title);
-                svc.putExtra(PillAlarmScheduler.EXTRA_BODY, body);
-                svc.putExtra(PillAlarmScheduler.EXTRA_SPEECH_TEXT, (speechText != null && !speechText.isEmpty()) ? speechText : body);
-                svc.putExtra(PillAlarmScheduler.EXTRA_SPEECH_LOCALE, speechLocale != null ? speechLocale : "en-US");
-                svc.putExtra(PillAlarmScheduler.EXTRA_FALLBACK_SPEECH, (fallbackSpeech != null && !fallbackSpeech.isEmpty()) ? fallbackSpeech : body);
-                ContextCompat.startForegroundService(context, svc);
-            } catch (Exception ex) {
-                Log.w(PillAlarmScheduler.TAG, "Could not start PillVoiceService", ex);
-            }
+        // Also open full-screen lock-screen UI immediately when unlocked/permitted (fullScreenIntent covers locked screens)
+        try {
+            Intent ui = new Intent(context, PillAlarmActivity.class);
+            ui.setFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_NO_USER_ACTION
+            );
+            ui.putExtra(PillAlarmScheduler.EXTRA_ID, id);
+            ui.putExtra(PillAlarmScheduler.EXTRA_TITLE, title);
+            ui.putExtra(PillAlarmScheduler.EXTRA_BODY, body);
+            ui.putExtra(PillAlarmScheduler.EXTRA_SPEECH_TEXT, (speechText != null && !speechText.isEmpty()) ? speechText : body);
+            ui.putExtra(PillAlarmScheduler.EXTRA_SPEECH_LOCALE, speechLocale != null ? speechLocale : "en-US");
+            ui.putExtra(PillAlarmScheduler.EXTRA_FALLBACK_SPEECH, (fallbackSpeech != null && !fallbackSpeech.isEmpty()) ? fallbackSpeech : body);
+            ui.putExtra(PillAlarmScheduler.EXTRA_DOSE_IDS, doseIdsJson != null ? doseIdsJson : "[]");
+            context.startActivity(ui);
+        } catch (Exception ex) {
+            Log.d(PillAlarmScheduler.TAG, "Direct activity start deferred to fullScreenIntent", ex);
         }
 
         PillAlarmScheduler.markFired(context, id);
+    }
+
+    static void handleUserResponse(
+        Context context,
+        int id,
+        String doseIdsJson,
+        String action,
+        String title,
+        String body,
+        String speechText,
+        String speechLocale,
+        String fallbackSpeech
+    ) {
+        try {
+            context.stopService(new Intent(context, PillVoiceService.class));
+        } catch (Exception ignored) {}
+
+        try {
+            NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.cancel(79001);
+                nm.cancel(70000 + id);
+            }
+        } catch (Exception ignored) {}
+
+        Intent closeUi = new Intent(PillAlarmScheduler.ACTION_ALARM_DISMISSED);
+        closeUi.setPackage(context.getPackageName());
+        context.sendBroadcast(closeUi);
+
+        long now = System.currentTimeMillis();
+        if ("snooze".equals(action)) {
+            long snoozeAt = now + 15L * 60_000L;
+            PillAlarmScheduler.armSnooze(
+                context,
+                id,
+                snoozeAt,
+                title,
+                body,
+                speechText,
+                speechLocale,
+                fallbackSpeech,
+                doseIdsJson
+            );
+        }
+
+        PillAlarmScheduler.queuePendingAction(context, doseIdsJson, action, now);
     }
 }

@@ -16,13 +16,17 @@ import org.json.JSONObject;
 
 /**
  * Schedules PillPal dose reminders with AlarmManager.setAlarmClock().
- * Speaks scheduled tablet name(s) and meal instructions cleanly via PillVoiceService.
+ * Opens full-screen lock-screen reminder UI and loops PillVoiceService until user responds.
  */
 public final class PillAlarmScheduler {
 
     static final String TAG = "PillAlarm";
     static final String ACTION_DOSE = "com.pillpal.familyapp.DOSE_ALARM";
-    static final String CHANNEL_ID = "pillpal_dose_voice_v2";
+    static final String ACTION_TAKEN = "com.pillpal.familyapp.ALARM_TAKEN";
+    static final String ACTION_SNOOZE = "com.pillpal.familyapp.ALARM_SNOOZE";
+    static final String ACTION_ALARM_DISMISSED = "com.pillpal.familyapp.ALARM_DISMISSED";
+    static final String CHANNEL_ID = "pillpal_dose_alarm_v3";
+
     static final String EXTRA_ID = "pillpal_alarm_id";
     static final String EXTRA_TITLE = "pillpal_alarm_title";
     static final String EXTRA_BODY = "pillpal_alarm_body";
@@ -30,9 +34,11 @@ public final class PillAlarmScheduler {
     static final String EXTRA_SPEECH_LOCALE = "pillpal_speech_locale";
     static final String EXTRA_FALLBACK_SPEECH = "pillpal_fallback_speech";
     static final String EXTRA_SPEAK_ENABLED = "pillpal_speak_enabled";
+    static final String EXTRA_DOSE_IDS = "pillpal_dose_ids";
 
     private static final String PREFS = "pillpal_alarms";
     private static final String KEY_ALARMS = "alarms";
+    private static final String KEY_PENDING_ACTIONS = "pending_actions";
     private static final String KEY_LAST_FIRED = "last_fired";
     private static final String KEY_LAST_ERROR = "last_error";
 
@@ -47,8 +53,19 @@ public final class PillAlarmScheduler {
         final String speechLocale;
         final String fallbackSpeech;
         final boolean speakEnabled;
+        final String doseIdsJson;
 
-        Alarm(int id, long at, String title, String body, String speechText, String speechLocale, String fallbackSpeech, boolean speakEnabled) {
+        Alarm(
+            int id,
+            long at,
+            String title,
+            String body,
+            String speechText,
+            String speechLocale,
+            String fallbackSpeech,
+            boolean speakEnabled,
+            String doseIdsJson
+        ) {
             this.id = id;
             this.at = at;
             this.title = title;
@@ -57,6 +74,7 @@ public final class PillAlarmScheduler {
             this.speechLocale = speechLocale != null && !speechLocale.isEmpty() ? speechLocale : "en-US";
             this.fallbackSpeech = fallbackSpeech != null && !fallbackSpeech.isEmpty() ? fallbackSpeech : body;
             this.speakEnabled = speakEnabled;
+            this.doseIdsJson = doseIdsJson != null && !doseIdsJson.isEmpty() ? doseIdsJson : "[]";
         }
 
         JSONObject toJson() throws Exception {
@@ -69,6 +87,7 @@ public final class PillAlarmScheduler {
             o.put("speechLocale", speechLocale);
             o.put("fallbackSpeech", fallbackSpeech);
             o.put("speakEnabled", speakEnabled);
+            o.put("doseIdsJson", doseIdsJson);
             return o;
         }
 
@@ -82,7 +101,8 @@ public final class PillAlarmScheduler {
                 o.optString("speechText", body),
                 o.optString("speechLocale", "en-US"),
                 o.optString("fallbackSpeech", body),
-                o.optBoolean("speakEnabled", true)
+                o.optBoolean("speakEnabled", true),
+                o.optString("doseIdsJson", "[]")
             );
         }
     }
@@ -109,6 +129,32 @@ public final class PillAlarmScheduler {
             prefs(ctx).edit().putString(KEY_ALARMS, arr.toString()).apply();
         } catch (Exception e) {
             Log.w(TAG, "Could not store alarms", e);
+        }
+    }
+
+    static synchronized void queuePendingAction(Context ctx, String doseIdsJson, String action, long actedAtMs) {
+        try {
+            JSONArray doseIds = new JSONArray(doseIdsJson != null && !doseIdsJson.isEmpty() ? doseIdsJson : "[]");
+            if (doseIds.length() == 0) return;
+            JSONArray queue = new JSONArray(prefs(ctx).getString(KEY_PENDING_ACTIONS, "[]"));
+            JSONObject item = new JSONObject();
+            item.put("doseIds", doseIds);
+            item.put("action", action);
+            item.put("actedAt", actedAtMs);
+            queue.put(item);
+            prefs(ctx).edit().putString(KEY_PENDING_ACTIONS, queue.toString()).apply();
+        } catch (Exception e) {
+            Log.w(TAG, "Could not queue pending alarm action", e);
+        }
+    }
+
+    static synchronized JSONArray consumePendingActions(Context ctx) {
+        try {
+            String raw = prefs(ctx).getString(KEY_PENDING_ACTIONS, "[]");
+            prefs(ctx).edit().remove(KEY_PENDING_ACTIONS).apply();
+            return new JSONArray(raw);
+        } catch (Exception e) {
+            return new JSONArray();
         }
     }
 
@@ -144,7 +190,60 @@ public final class PillAlarmScheduler {
         i.putExtra(EXTRA_SPEECH_LOCALE, a.speechLocale);
         i.putExtra(EXTRA_FALLBACK_SPEECH, a.fallbackSpeech);
         i.putExtra(EXTRA_SPEAK_ENABLED, a.speakEnabled);
+        i.putExtra(EXTRA_DOSE_IDS, a.doseIdsJson);
         return PendingIntent.getBroadcast(ctx, a.id, i, PendingIntent.FLAG_UPDATE_CURRENT | immutableFlag());
+    }
+
+    static PendingIntent alarmActivityIntent(
+        Context ctx,
+        int requestCode,
+        int id,
+        String title,
+        String body,
+        String speechText,
+        String speechLocale,
+        String fallbackSpeech,
+        String doseIdsJson
+    ) {
+        Intent i = new Intent(ctx, PillAlarmActivity.class);
+        i.setFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                | Intent.FLAG_ACTIVITY_NO_USER_ACTION
+        );
+        i.putExtra(EXTRA_ID, id);
+        i.putExtra(EXTRA_TITLE, title);
+        i.putExtra(EXTRA_BODY, body);
+        i.putExtra(EXTRA_SPEECH_TEXT, speechText);
+        i.putExtra(EXTRA_SPEECH_LOCALE, speechLocale);
+        i.putExtra(EXTRA_FALLBACK_SPEECH, fallbackSpeech);
+        i.putExtra(EXTRA_DOSE_IDS, doseIdsJson);
+        return PendingIntent.getActivity(ctx, requestCode, i, PendingIntent.FLAG_UPDATE_CURRENT | immutableFlag());
+    }
+
+    static PendingIntent responseActionIntent(
+        Context ctx,
+        String action,
+        int requestCode,
+        int id,
+        String doseIdsJson,
+        String title,
+        String body,
+        String speechText,
+        String speechLocale,
+        String fallbackSpeech
+    ) {
+        Intent i = new Intent(ctx, PillAlarmReceiver.class);
+        i.setAction(action);
+        i.putExtra(EXTRA_ID, id);
+        i.putExtra(EXTRA_DOSE_IDS, doseIdsJson);
+        i.putExtra(EXTRA_TITLE, title);
+        i.putExtra(EXTRA_BODY, body);
+        i.putExtra(EXTRA_SPEECH_TEXT, speechText);
+        i.putExtra(EXTRA_SPEECH_LOCALE, speechLocale);
+        i.putExtra(EXTRA_FALLBACK_SPEECH, fallbackSpeech);
+        return PendingIntent.getBroadcast(ctx, requestCode, i, PendingIntent.FLAG_UPDATE_CURRENT | immutableFlag());
     }
 
     static PendingIntent openAppIntent(Context ctx, int requestCode) {
@@ -175,7 +274,34 @@ public final class PillAlarmScheduler {
         }
     }
 
-    /** One-off spoken alarm for the "ring in 1 minute" test. */
+    /** Re-arms a snoozed dose alarm 15 minutes from now. */
+    static synchronized void armSnooze(
+        Context ctx,
+        int origId,
+        long at,
+        String title,
+        String body,
+        String speechText,
+        String speechLocale,
+        String fallbackSpeech,
+        String doseIdsJson
+    ) {
+        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        ensureChannel(ctx);
+        int snoozeId = origId >= 9000 ? origId : (9000 + Math.abs(origId % 500));
+        Alarm snoozeAlarm = new Alarm(snoozeId, at, title, body, speechText, speechLocale, fallbackSpeech, true, doseIdsJson);
+        arm(ctx, am, snoozeAlarm);
+        List<Alarm> current = load(ctx);
+        List<Alarm> updated = new ArrayList<>();
+        for (Alarm existing : current) {
+            if (existing.id != snoozeId) updated.add(existing);
+        }
+        updated.add(snoozeAlarm);
+        save(ctx, updated);
+    }
+
+    /** One-off spoken alarm for testing the lock-screen UI, voice, and vibration. */
     static void armTest(Context ctx, long at, String speechText, String speechLocale, String fallbackSpeech) {
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
@@ -186,7 +312,7 @@ public final class PillAlarmScheduler {
         String fb = (fallbackSpeech != null && !fallbackSpeech.isEmpty())
             ? fallbackSpeech
             : "PillPal test reminder. Time for your scheduled medicine.";
-        arm(ctx, am, new Alarm(1001, at, "PillPal spoken test reminder", msg, msg, speechLocale, fb, true));
+        arm(ctx, am, new Alarm(1001, at, "PillPal Medicine Reminder", msg, msg, speechLocale, fb, true, "[]"));
     }
 
     private static void disarm(Context ctx, AlarmManager am, Alarm a) {
@@ -238,10 +364,14 @@ public final class PillAlarmScheduler {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null || nm.getNotificationChannel(CHANNEL_ID) != null) return;
-        NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Spoken medicine reminders", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("Speaks scheduled medicine names loudly when dose reminders trigger.");
+        NotificationChannel ch = new NotificationChannel(
+            CHANNEL_ID,
+            "Medicine Lock-Screen Alarms",
+            NotificationManager.IMPORTANCE_HIGH
+        );
+        ch.setDescription("Rings at full alarm volume with vibration and lock-screen Taken/Snooze controls.");
         ch.enableVibration(true);
-        ch.setVibrationPattern(new long[] { 0, 450, 220, 450 });
+        ch.setVibrationPattern(new long[] { 0, 700, 350, 700 });
         ch.enableLights(true);
         ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
         ch.setBypassDnd(true);

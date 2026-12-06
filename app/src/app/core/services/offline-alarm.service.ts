@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
+import { BehaviorSubject } from 'rxjs';
 import { buildDoseSpeech, buildSampleSpeech, LanguageCode, SPEECH_LOCALES } from '../i18n/translations';
 
 export interface AlarmDiagnostics {
@@ -39,6 +40,22 @@ export interface DoseSpeechSlot {
   speechLocale: string;
   fallbackSpeech: string;
   speakEnabled: boolean;
+  doseIds?: string[];
+}
+
+export interface PendingNativeAlarmAction {
+  doseIds: string[];
+  action: 'taken' | 'snooze';
+  actedAt: number;
+}
+
+export interface ActiveWebAlarm {
+  title: string;
+  body: string;
+  speechText: string;
+  speechLocale: string;
+  fallbackSpeech: string;
+  doseIds: string[];
 }
 
 /** Native Android exact-alarm plugin (AlarmManager.setAlarmClock) — see android/.../PillAlarmPlugin.java */
@@ -53,9 +70,11 @@ interface PillAlarmPlugin {
       speechLocale: string;
       fallbackSpeech: string;
       speakEnabled: boolean;
+      doseIdsJson?: string;
     }>;
   }): Promise<PillAlarmStatus>;
   scheduleTest(opts: { seconds: number; speechText?: string; speechLocale?: string; fallbackSpeech?: string }): Promise<PillAlarmStatus>;
+  consumePendingActions(): Promise<{ actions: PendingNativeAlarmAction[] }>;
   cancelAll(): Promise<PillAlarmStatus>;
   getStatus(): Promise<PillAlarmStatus>;
   openBatterySettings(): Promise<void>;
@@ -143,7 +162,7 @@ export class OfflineAlarmService {
     if (this.nativeAlarmAvailable()) await PillAlarm.openBatterySettings();
   }
 
-  /** Real end-to-end test: arms a native spoken alarm 60 s from now (lock the phone to check it speaks). */
+  /** Real end-to-end test: arms a native full-screen lock-screen alarm 10 s from now (or opens ringing UI on web). */
   async scheduleTestInOneMinute(personName = 'Family', lang: LanguageCode = 'en', medLabel = 'Metformin 500 mg'): Promise<string> {
     const speechText = buildDoseSpeech(lang, personName, medLabel);
     const fallbackSpeech = buildDoseSpeech('en', personName, medLabel);
@@ -151,10 +170,28 @@ export class OfflineAlarmService {
     if (this.nativeAlarmAvailable()) {
       const perm = await LocalNotifications.requestPermissions();
       if (perm.display !== 'granted') return 'Notifications are blocked for PillPal. Turn them on in phone Settings → Apps → PillPal → Notifications.';
-      await PillAlarm.scheduleTest({ seconds: 60, speechText, speechLocale, fallbackSpeech });
-      return `Spoken test reminder set for 1 minute from now (${medLabel}). Lock your phone and wait — it will speak.`;
+      await PillAlarm.scheduleTest({ seconds: 10, speechText, speechLocale, fallbackSpeech });
+      return `Lock-screen alarm set for 10 seconds from now (${medLabel}). Lock your phone now to see Taken & Snooze ring at full volume!`;
     }
-    return this.sendPrivacySafeTestAlarm('test');
+    this.triggerWebAlarm({
+      title: `PillPal · ${medLabel}`,
+      body: speechText,
+      speechText,
+      speechLocale,
+      fallbackSpeech,
+      doseIds: [],
+    });
+    return `Ringing test alarm launched (${medLabel}). Tap Taken ✓ or Snooze 15m.`;
+  }
+
+  async consumePendingNativeActions(): Promise<PendingNativeAlarmAction[]> {
+    if (!this.nativeAlarmAvailable()) return [];
+    try {
+      const res = await PillAlarm.consumePendingActions();
+      return Array.isArray(res?.actions) ? res.actions : [];
+    } catch {
+      return [];
+    }
   }
 
   async openExactAlarmSettings(): Promise<void> {
@@ -171,6 +208,8 @@ export class OfflineAlarmService {
   private channelReady = false;
   private syncChain: Promise<unknown> = Promise.resolve();
   private webTimers: ReturnType<typeof setTimeout>[] = [];
+  private webLoopTimer: ReturnType<typeof setInterval> | null = null;
+  readonly activeWebAlarm$ = new BehaviorSubject<ActiveWebAlarm | null>(null);
 
   constructor() {
     if (Capacitor.isNativePlatform() && !this.nativeAlarmAvailable()) {
@@ -309,6 +348,7 @@ export class OfflineAlarmService {
         speechLocale: s.speechLocale,
         fallbackSpeech: s.fallbackSpeech,
         speakEnabled: s.speakEnabled,
+        doseIdsJson: JSON.stringify(s.doseIds || []),
       }));
       if (upcoming.length > 0) {
         const last = upcoming[upcoming.length - 1];
@@ -321,6 +361,7 @@ export class OfflineAlarmService {
           speechLocale: 'en-US',
           fallbackSpeech: '',
           speakEnabled: false,
+          doseIdsJson: '[]',
         });
       }
       try {
@@ -392,9 +433,79 @@ export class OfflineAlarmService {
       if (s.at.getTime() > horizon) break;
       this.webTimers.push(
         setTimeout(() => {
-          new Notification(s.title, { body: s.body });
+          this.triggerWebAlarm({
+            title: s.title,
+            body: s.body,
+            speechText: s.speechText,
+            speechLocale: s.speechLocale,
+            fallbackSpeech: s.fallbackSpeech,
+            doseIds: s.doseIds || [],
+          });
+          if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+            new Notification(s.title, { body: s.body });
+          }
         }, s.at.getTime() - Date.now()),
       );
+    }
+  }
+
+  triggerWebAlarm(alarm: ActiveWebAlarm): void {
+    this.stopWebAlarm();
+    this.activeWebAlarm$.next(alarm);
+    const ringOnce = () => {
+      this.playWebChimeBurst();
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate([700, 350, 700]);
+        } catch {
+          /* ignore */
+        }
+      }
+      const lang = (localStorage.getItem('pillpal_lang') as LanguageCode) || 'en';
+      void this.speakText(alarm.speechText || alarm.body, lang, alarm.fallbackSpeech || alarm.body);
+    };
+    ringOnce();
+    this.webLoopTimer = setInterval(ringOnce, 5200);
+  }
+
+  stopWebAlarm(): void {
+    if (this.webLoopTimer) {
+      clearInterval(this.webLoopTimer);
+      this.webLoopTimer = null;
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate(0);
+      } catch {
+        /* ignore */
+      }
+    }
+    this.stopSpeech();
+    this.activeWebAlarm$.next(null);
+  }
+
+  private playWebChimeBurst(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const now = ctx.currentTime;
+      [0, 0.28].forEach((offset) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now + offset);
+        gain.gain.setValueAtTime(0.25, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.23);
+      });
+      setTimeout(() => void ctx.close().catch(() => undefined), 900);
+    } catch {
+      /* Web Audio blocked without gesture */
     }
   }
 
