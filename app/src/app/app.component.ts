@@ -98,6 +98,7 @@ export class AppComponent implements OnInit {
   showAddProfile = false;
   showSettings = false;
   showUserProfile = false;
+  readonly carePlansEnabled = false;
   showPlans = false;
   showAboutApp = false;
   showEmergencyCard = false;

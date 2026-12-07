@@ -6543,6 +6543,10 @@ textarea.pp-input {
   gap: 8px;
 }
 
+.pp-about-actions.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .pp-about-actions .pp-pill-btn {
   width: 100%;
   min-width: 0;

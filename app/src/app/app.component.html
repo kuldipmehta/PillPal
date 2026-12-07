@@ -281,7 +281,9 @@
 
           <div class="pp-login-footer">
             Reminder &amp; record tool only · Never gives medical advice ·
-            <a href="javascript:void(0)" (click)="openPlans()" style="color:#0c625b;text-decoration:none;font-weight:600;">{{ t('carePlansBtn') }}</a> ·
+            <ng-container *ngIf="carePlansEnabled">
+              <a href="javascript:void(0)" (click)="openPlans()" style="color:#0c625b;text-decoration:none;font-weight:600;">{{ t('carePlansBtn') }}</a> ·
+            </ng-container>
             <a href="javascript:void(0)" (click)="openAboutApp()" style="color:#0c625b;text-decoration:none;font-weight:600;">{{ t('aboutVersionLbl') }}</a> ·
             <a href="/privacy.html" style="color:#0c625b;text-decoration:none;font-weight:600;">Privacy</a> ·
             <a href="/terms.html" style="color:#0c625b;text-decoration:none;font-weight:600;">Terms</a>
@@ -333,11 +335,11 @@
               <ion-icon name="person-circle-outline"></ion-icon><span>{{ t('myProfileBtn') }}</span>
             </button>
             <div class="pp-side-meta-links">
-              <button type="button" class="pp-link-btn" (click)="openPlans()">
+              <button *ngIf="carePlansEnabled" type="button" class="pp-link-btn" (click)="openPlans()">
                 <ion-icon name="card-outline"></ion-icon><span>{{ t('carePlansBtn') }}</span>
               </button>
               <button type="button" class="pp-link-btn" (click)="openAboutApp()">
-                <ion-icon name="information-circle-outline"></ion-icon><span>v1.0 · Info</span>
+                <ion-icon name="information-circle-outline"></ion-icon><span>{{ t('aboutAppModalTitle') }}</span>
               </button>
             </div>
             <div class="pp-muted-sm">{{ user?.email }}</div>
@@ -470,7 +472,7 @@
                 </button>
               </div>
 
-              <div class="pp-settings-actions">
+              <div *ngIf="carePlansEnabled; else aboutOnlySettingsBtn" class="pp-settings-actions">
                 <button type="button" class="pp-pill-btn guide" (click)="openPlans()">
                   <ion-icon name="card-outline"></ion-icon><span>{{ t('carePlansBtn') }}</span>
                 </button>
@@ -478,6 +480,11 @@
                   <ion-icon name="information-circle-outline"></ion-icon><span>{{ t('aboutVersionLbl') }}</span>
                 </button>
               </div>
+              <ng-template #aboutOnlySettingsBtn>
+                <button type="button" class="pp-pill-btn full" (click)="openAboutApp()">
+                  <ion-icon name="information-circle-outline"></ion-icon><span>{{ t('aboutAppModalTitle') }}</span>
+                </button>
+              </ng-template>
 
               <button type="button" class="pp-pill-btn danger full" (click)="signOut()">
                 <ion-icon name="log-out-outline"></ion-icon><span>{{ t('signOut') }}</span>
@@ -862,6 +869,7 @@
   ></app-med-chat-assistant-modal>
 
   <app-plans-modal
+    *ngIf="carePlansEnabled"
     [open]="showPlans"
     [token]="token"
     [lang]="lang"
@@ -871,6 +879,7 @@
   <app-about-app-modal
     [open]="showAboutApp"
     [lang]="lang"
+    [showPlansLink]="carePlansEnabled"
     (closed)="showAboutApp = false"
     (openPlans)="openPlans()"
   ></app-about-app-modal>

@@ -57,7 +57,7 @@ import { PillPalLogoComponent } from './pillpal-logo.component';
               <span>{{ t('aboutServerLbl') }}</span>
               <strong class="pp-about-url">{{ v.apiBaseUrl }}</strong>
             </div>
-            <div class="pp-about-kv">
+            <div *ngIf="showPlansLink" class="pp-about-kv">
               <span>{{ t('aboutPaymentLbl') }}</span>
               <strong>{{ t('aboutPaymentNotConfigured') }}</strong>
             </div>
@@ -67,13 +67,13 @@ import { PillPalLogoComponent } from './pillpal-logo.component';
             {{ checkMessage }}
           </div>
 
-          <div class="pp-about-actions">
+          <div class="pp-about-actions" [class.single]="!showPlansLink">
             <button type="button" class="pp-pill-btn guide" [disabled]="checking" (click)="checkNow()">
               <ion-icon name="refresh-outline"></ion-icon>
               <span>{{ checking ? t('loading') : t('checkUpdatesBtn') }}</span>
             </button>
 
-            <button type="button" class="pp-pill-btn" (click)="openPlansClicked()">
+            <button *ngIf="showPlansLink" type="button" class="pp-pill-btn" (click)="openPlansClicked()">
               <ion-icon name="card-outline"></ion-icon>
               <span>{{ t('carePlansBtn') }}</span>
             </button>
@@ -98,6 +98,7 @@ import { PillPalLogoComponent } from './pillpal-logo.component';
 export class AboutAppModalComponent implements OnChanges {
   @Input() open = false;
   @Input() lang: LanguageCode = 'en';
+  @Input() showPlansLink = false;
   @Output() closed = new EventEmitter<void>();
   @Output() openPlans = new EventEmitter<void>();
 
