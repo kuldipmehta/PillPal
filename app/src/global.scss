@@ -461,6 +461,15 @@ ion-content {
   border-bottom: 1px solid rgba(94, 234, 212, 0.35);
 }
 
+/* Avoid double safe-area top padding on notched iOS / edge-to-edge Android when update banner sits above */
+.pp-update-banner ~ .pp-top-safety {
+  padding-top: 7px;
+}
+
+.pp-update-banner + .pp-login-wrap .pp-login-hero {
+  padding-top: 16px;
+}
+
 .pp-update-copy {
   display: inline-flex;
   align-items: center;
@@ -1205,7 +1214,7 @@ ion-content {
   min-width: 0;
   width: 100%;
   min-height: 42px;
-  padding: 8px 12px;
+  padding: 8px 10px;
 }
 
 .pp-seg.pp-seg-3 {
@@ -1220,7 +1229,7 @@ ion-content {
 
 .pp-seg.pp-seg-3 button {
   min-height: 38px;
-  font-size: 0.8em;
+  font-size: 0.76em;
   padding: 6px 4px;
   white-space: nowrap;
   overflow: hidden;
@@ -1235,6 +1244,9 @@ ion-content {
 .pp-desktop-layout {
   display: flex;
   min-height: calc(100vh - 34px);
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 .pp-sidebar {
@@ -1311,8 +1323,10 @@ ion-content {
 .pp-content-column {
   flex: 1;
   min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
 }
 
 .pp-sticky-top {
@@ -1529,6 +1543,7 @@ ion-content {
 
 .pp-main-pane {
   flex: 1;
+  min-width: 0;
   padding: 20px 22px calc(86px + env(safe-area-inset-bottom));
   max-width: 1060px;
   margin: 0 auto;
@@ -1548,6 +1563,8 @@ ion-content {
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.035);
   padding: 16px 18px;
   margin-bottom: 14px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 body.senior-mode .pp-card {
@@ -1557,19 +1574,24 @@ body.senior-mode .pp-card {
 
 .pp-grid-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pp-grid-3 {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
+  min-width: 0;
 }
 
 .pp-input {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: 10px 13px;
   border: 1px solid var(--pp-border);
   border-radius: 11px;
@@ -1709,7 +1731,10 @@ body.senior-mode .pp-card {
 
 .pp-stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pp-inline {
@@ -2158,9 +2183,10 @@ textarea.pp-input {
 }
 
 .pp-pill-btn {
-  white-space: normal;
+  white-space: nowrap;
+  max-width: 100%;
   text-align: center;
-  line-height: 1.28;
+  line-height: 1.25;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2170,10 +2196,15 @@ textarea.pp-input {
   color: var(--pp-text);
   border-radius: 999px;
   padding: 7px 13px;
-  min-height: 38px;
-  font-size: 0.85em;
+  min-height: 36px;
+  font-size: 0.84em;
   font-weight: 700;
   cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pp-pill-btn.full {
+  white-space: normal;
 }
 
 .pp-pill-btn ion-icon {
@@ -2269,13 +2300,15 @@ textarea.pp-input {
 
 .pp-alert-action {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
 }
 
 .pp-alert-action > span {
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .pp-alert-action > ion-icon {
@@ -2530,10 +2563,16 @@ textarea.pp-input {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
   gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pp-rx-layout > * {
+  min-width: 0;
 }
 
 .pp-rx-layout.single {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .pp-rx-preview-head {
@@ -2617,14 +2656,26 @@ textarea.pp-input {
   grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
   gap: 18px;
   align-items: start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pp-today-main,
+.pp-today-side,
+.pp-care-wrap {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pp-page-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 10px 12px;
   margin-bottom: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pp-page-head h2 {
@@ -2632,12 +2683,16 @@ textarea.pp-input {
   font-size: 1.28em;
   font-weight: 800;
   letter-spacing: -0.02em;
+  min-width: 0;
 }
 
 .pp-head-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 7px 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pp-greeting-row {
@@ -3359,6 +3414,8 @@ textarea.pp-input {
   border: 1px solid var(--pp-border);
   border-radius: 14px;
   padding: 10px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pp-lock-phone {
@@ -3380,6 +3437,9 @@ textarea.pp-input {
   display: grid;
   gap: 2px;
   font-size: 0.8em;
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
 }
 
 .pp-lock-bubble span {
@@ -3531,9 +3591,10 @@ textarea.pp-input {
 
 .pp-refill-top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 10px;
+  gap: 8px 10px;
 }
 
 .pp-refill-left {
@@ -3541,12 +3602,14 @@ textarea.pp-input {
   align-items: center;
   gap: 12px;
   min-width: 0;
+  flex: 1 1 180px;
 }
 
 .pp-refill-title {
   font-weight: 800;
   font-size: 1.04em;
   color: var(--pp-text);
+  overflow-wrap: anywhere;
 }
 
 .pp-refill-bar {
@@ -3573,13 +3636,17 @@ textarea.pp-input {
   border-radius: 16px;
   padding: 13px 15px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pp-visit-info {
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* =========================================================
@@ -4095,7 +4162,7 @@ textarea.pp-input {
   }
 
   .pp-med-fields-row {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .pp-field-span-mobile {
@@ -4104,7 +4171,7 @@ textarea.pp-input {
 
   .pp-grid-2,
   .pp-grid-3 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .pp-bottom-tabs {
@@ -4117,7 +4184,7 @@ textarea.pp-input {
     border-top: 1px solid var(--pp-border);
     display: flex;
     justify-content: space-around;
-    padding: 4px 2px calc(6px + env(safe-area-inset-bottom));
+    padding: 4px calc(2px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(2px + env(safe-area-inset-left));
     box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.05);
   }
 
@@ -4169,7 +4236,25 @@ textarea.pp-input {
   }
 
   .pp-main-pane {
-    padding: 12px 12px calc(88px + env(safe-area-inset-bottom));
+    padding: 12px 12px calc(124px + env(safe-area-inset-bottom));
+  }
+
+  .pp-page-head,
+  .pp-greeting-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .pp-head-actions {
+    width: 100%;
+    gap: 7px;
+  }
+
+  .pp-pill-btn {
+    padding: 6px 12px;
+    min-height: 35px;
+    font-size: 0.8em;
   }
 
   .pp-top-safety span {
@@ -4193,7 +4278,7 @@ textarea.pp-input {
 
   .pp-today-layout,
   .pp-rx-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .pp-dash-hero-top {
@@ -4206,12 +4291,16 @@ textarea.pp-input {
     text-align: center;
   }
 
+  .pp-dash-badge-group {
+    justify-content: center;
+  }
+
   .pp-ring-box {
     align-self: center;
   }
 
   .pp-meal-anchor-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .pp-report-card {
@@ -4228,7 +4317,7 @@ textarea.pp-input {
   }
 
   .pp-stat-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
 
@@ -4286,7 +4375,7 @@ textarea.pp-input {
   }
 
   .pp-report-row {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 6px;
   }
 
@@ -4296,17 +4385,23 @@ textarea.pp-input {
   }
 
   .pp-field-row-3 {
-    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .pp-seg {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .pp-field-row {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 380px) {
   .pp-field-row-3 {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .pp-action-sub {
@@ -4356,13 +4451,13 @@ textarea.pp-input {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: calc(16px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
 }
 
 .pp-guide-dialog {
   width: 100%;
   max-width: 560px;
-  max-height: 92vh;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-y: auto;
   background: #ffffff;
   border: 1px solid #d5e2df;
@@ -5357,7 +5452,7 @@ textarea.pp-input {
 
 @media (max-width: 720px) {
   .pp-action-tiles.pp-action-tiles-3 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -5368,13 +5463,16 @@ textarea.pp-input {
 
 .pp-chat-fab {
   position: fixed;
-  right: 18px;
-  bottom: 84px;
+  right: calc(14px + env(safe-area-inset-right));
+  bottom: calc(76px + env(safe-area-inset-bottom));
   z-index: 900;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  padding: 12px 18px;
+  width: 50px;
+  height: 50px;
+  padding: 0;
   border: 0;
   border-radius: 999px;
   background: linear-gradient(135deg, #0c625b 0%, #0f766e 100%);
@@ -5386,19 +5484,32 @@ textarea.pp-input {
 }
 
 .pp-chat-fab ion-icon {
-  font-size: 19px;
+  font-size: 22px;
+}
+
+@media (max-width: 899px) {
+  .pp-chat-fab span {
+    display: none;
+  }
 }
 
 @media (min-width: 900px) {
   .pp-chat-fab {
+    width: auto;
+    height: auto;
+    padding: 12px 18px;
     bottom: 24px;
     right: 26px;
+  }
+
+  .pp-chat-fab ion-icon {
+    font-size: 19px;
   }
 }
 
 .pp-chat-dialog {
   max-width: 680px;
-  max-height: 90vh;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
 }
@@ -5880,7 +5991,7 @@ textarea.pp-input {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: calc(18px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));
 }
 
 .pp-ringing-card {
