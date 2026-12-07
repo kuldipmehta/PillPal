@@ -2,7 +2,9 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { IonButton, IonIcon } from '@ionic/angular/standalone';
 import { LanguageCode, tr } from '../../core/i18n/translations';
-import { AdherenceHistoryDto, PillPalApiService, VitalReadingDto } from '../../core/services/pillpal-api.service';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
+import { AdherenceHistoryDto, PillPalApiService, PreBriefResultDto, VitalReadingDto } from '../../core/services/pillpal-api.service';
 
 @Component({
   selector: 'app-doctor-history',
@@ -18,6 +20,7 @@ export class DoctorHistoryComponent implements OnChanges {
   @Output() openGuide = new EventEmitter<void>();
 
   history: AdherenceHistoryDto | null = null;
+  insights: PreBriefResultDto | null = null;
 
   constructor(private readonly api: PillPalApiService) {}
 
@@ -36,7 +39,27 @@ export class DoctorHistoryComponent implements OnChanges {
 
   async ngOnChanges(): Promise<void> {
     if (this.token && this.personId) {
-      this.history = await this.api.getHistory(this.token, this.personId);
+      const [hist, brief] = await Promise.all([
+        this.api.getHistory(this.token, this.personId),
+        this.api.getPreVisitInsights(this.token, this.personId, this.lang).catch(() => null),
+      ]);
+      this.history = hist;
+      this.insights = brief;
+    }
+  }
+
+  async shareBriefWhatsApp(): Promise<void> {
+    if (!this.history) return;
+    const lines = [
+      `PillPal · ${this.t('doctorSummary')} — ${this.history.person_name}`,
+      this.insights?.summary || `${this.history.summary.adherence_rate_percent}% adherence (30d)`,
+    ];
+    for (const tip of this.insights?.routine_tips || []) lines.push(`• ${tip}`);
+    const url = `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+    if (Capacitor.isNativePlatform()) {
+      await Browser.open({ url }).catch(() => window.open(url, '_blank'));
+    } else {
+      window.open(url, '_blank');
     }
   }
 

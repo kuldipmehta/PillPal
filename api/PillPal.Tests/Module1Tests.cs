@@ -627,6 +627,80 @@ public sealed class Module1Tests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal("Anita Caregiver", patDigest.GetProperty("acknowledged_by_name").GetString());
     }
 
+    [Fact]
+    public async Task TalkToLog_RxDiff_And_PreVisitInsights_WorkEndToEnd()
+    {
+        var client = _factory.CreateClient();
+        var reg = await client.PostAsJsonAsync("/api/v1/auth/sso/google", new
+        {
+            email = $"ai_features_{Guid.NewGuid():N}@example.com",
+            full_name = "Suresh Mehta",
+            preferred_language = "en"
+        });
+        reg.EnsureSuccessStatusCode();
+        var token = (await reg.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var personResp = await client.PostAsJsonAsync("/api/v1/persons", new { display_name = "Suresh Mehta", preferred_language = "en" });
+        personResp.EnsureSuccessStatusCode();
+        var personId = (await personResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+
+        // 1. Existing active Metformin 500 mg
+        var rx1Resp = await client.PostAsJsonAsync($"/api/v1/persons/{personId}/prescriptions/manual", new
+        {
+            activate_immediately = true,
+            medications = new[]
+            {
+                new { drug_name_as_written = "Metformin", strength = "500 mg", form = "tablet", frequency = "1-0-1", food_timing = "after_food" }
+            }
+        });
+        rx1Resp.EnsureSuccessStatusCode();
+
+        // 2. Upload new Rx changing Metformin -> 1000 mg & adding Dolo
+        using var form = new MultipartFormDataContent();
+        var rxBytes = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes("1) Tab. Metformin 1000 mg 1-0-1 after food\n2) Tab. Dolo 650 mg OD"));
+        rxBytes.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
+        form.Add(rxBytes, "file", "rx.txt");
+        var uploadResp = await client.PostAsync($"/api/v1/persons/{personId}/prescriptions/upload", form);
+        uploadResp.EnsureSuccessStatusCode();
+        var rx2Id = (await uploadResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+
+        var diff = await client.GetFromJsonAsync<JsonElement>($"/api/v1/persons/{personId}/prescriptions/{rx2Id}/diff?lang=en");
+        var items = diff.GetProperty("items");
+        Assert.Equal("strength_changed", items[0].GetProperty("change_type").GetString());
+        Assert.Equal("added", items[1].GetProperty("change_type").GetString());
+
+        // 3. Talk-to-Log parse + commit BP & Sugar
+        var chatResp = await client.PostAsJsonAsync($"/api/v1/persons/{personId}/assistant/chat", new
+        {
+            message = "I took morning medicine and BP 134/84 sugar 116",
+            language = "en"
+        });
+        chatResp.EnsureSuccessStatusCode();
+        var chatDoc = await chatResp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("log_action", chatDoc.GetProperty("intent").GetString());
+        var logDraft = chatDoc.GetProperty("log_draft");
+        Assert.Equal(134, logDraft.GetProperty("systolic").GetInt32());
+
+        var commitResp = await client.PostAsJsonAsync($"/api/v1/persons/{personId}/assistant/commit-log", new
+        {
+            mark_dose_taken = true,
+            dose_slot = "morning",
+            systolic = 134,
+            diastolic = 84,
+            blood_sugar_mg_dl = 116,
+            sugar_context = "fasting"
+        });
+        commitResp.EnsureSuccessStatusCode();
+        var commitDoc = await commitResp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(134, commitDoc.GetProperty("vital_saved").GetProperty("systolic").GetInt32());
+
+        // 4. Doctor Pre-Visit Brief
+        var brief = await client.GetFromJsonAsync<JsonElement>($"/api/v1/persons/{personId}/insights?lang=en");
+        Assert.Contains("134/84", brief.GetProperty("summary").GetString());
+        Assert.Contains("not medical advice", brief.GetProperty("disclaimer").GetString(), StringComparison.OrdinalIgnoreCase);
+    }
+
     private sealed class CapturingResetEmailSender : IPasswordResetEmailSender
     {
         public bool IsConfigured => true;

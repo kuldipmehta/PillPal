@@ -1838,7 +1838,188 @@ public static class PillPalEndpoints
                 NeedsUserConfirmation: parsed.NeedsUserConfirmation,
                 Medications: parsed.Medications,
                 MissingFields: parsed.MissingFields,
-                SuggestedChips: parsed.SuggestedChips));
+                SuggestedChips: parsed.SuggestedChips,
+                LogDraft: parsed.LogDraft));
+        }).RequireAuthorization();
+
+        api.MapPost("/persons/{personId}/assistant/commit-log", async (
+            string personId,
+            LogActionDraftDto req,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, uid, requireWrite: true, ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var dosesMarked = 0;
+            if (req.MarkDoseTaken)
+            {
+                var tz = DoseSchedulerService.ResolveTimeZone(person.Timezone);
+                var nowLocal = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz);
+                var todayStartUtc = new DateTimeOffset(nowLocal.Date, tz.GetUtcOffset(nowLocal)).ToUniversalTime();
+                var todayEndUtc = todayStartUtc.AddDays(1);
+
+                var candidates = (await db.DoseEvents
+                    .Where(d => d.PersonId == personId && (d.Status == "pending" || d.Status == "snoozed" || d.Status == "missed"))
+                    .ToListAsync(ct))
+                    .Where(d => d.PlannedAt >= todayStartUtc && d.PlannedAt < todayEndUtc)
+                    .ToList();
+
+                var medMap = await db.Medications.Where(m => m.PersonId == personId).ToDictionaryAsync(m => m.Id, ct);
+                foreach (var ev in candidates)
+                {
+                    var localHr = TimeZoneInfo.ConvertTime(ev.SnoozedUntil ?? ev.PlannedAt, tz).Hour;
+                    var slotMatch = req.DoseSlot switch
+                    {
+                        "morning" => localHr < 12,
+                        "noon" => localHr >= 12 && localHr < 17,
+                        "night" => localHr >= 17,
+                        _ => true
+                    };
+                    if (!slotMatch) continue;
+                    ev.Status = "taken";
+                    ev.ActedAt = DateTimeOffset.UtcNow;
+                    ev.ActedByUserId = uid;
+                    ev.SnoozedUntil = null;
+                    if (medMap.TryGetValue(ev.MedicationId, out var med) && med.QuantityRemaining is not null)
+                        med.QuantityRemaining = Math.Max(0, med.QuantityRemaining.Value - med.DoseUnitsPerIntake);
+                    dosesMarked++;
+                }
+            }
+
+            VitalReadingDto? vitalDto = null;
+            if (req.Systolic.HasValue || req.Diastolic.HasValue || req.BloodSugarMgDl.HasValue || req.WeightKg.HasValue)
+            {
+                var reading = new VitalReading
+                {
+                    PersonId = person.Id,
+                    RecordedByUserId = uid,
+                    Systolic = req.Systolic,
+                    Diastolic = req.Diastolic,
+                    BloodSugarMgDl = req.BloodSugarMgDl,
+                    SugarContext = req.BloodSugarMgDl.HasValue ? (req.SugarContext ?? "fasting") : null,
+                    WeightKg = req.WeightKg,
+                    Note = CleanOptionalText(req.Note, 180),
+                    RecordedAt = DateTimeOffset.UtcNow
+                };
+                db.VitalReadings.Add(reading);
+                vitalDto = ToVitalDto(reading);
+            }
+
+            CareAccessService.RecordAudit(db, person.Id, uid, "assistant", person.Id, "voice_commit_log",
+                new { dosesMarked, hasVital = vitalDto is not null });
+            await db.SaveChangesAsync(ct);
+
+            var msg = dosesMarked > 0 && vitalDto is not null
+                ? $"Marked {dosesMarked} dose(s) taken and saved health vitals."
+                : dosesMarked > 0
+                    ? $"Marked {dosesMarked} dose(s) taken."
+                    : vitalDto is not null
+                        ? "Health vitals saved."
+                        : "No matching pending doses found for today.";
+
+            return Results.Ok(new AssistantCommitLogResponse(dosesMarked, vitalDto, msg));
+        }).RequireAuthorization();
+
+        api.MapGet("/persons/{personId}/prescriptions/{prescriptionId}/diff", async (
+            string personId,
+            string prescriptionId,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            ExtractionClient extractor,
+            CancellationToken ct,
+            string lang = "en") =>
+        {
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, GetUserId(principal), ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var rx = await db.Prescriptions.Include(r => r.Medications)
+                .FirstOrDefaultAsync(r => r.Id == prescriptionId && r.PersonId == personId, ct);
+            if (rx is null) return Results.NotFound(new { detail = "Prescription not found." });
+
+            var otherActive = await db.Medications.AsNoTracking()
+                .Where(m => m.PersonId == personId && m.Status == "active" && m.PrescriptionId != prescriptionId)
+                .ToListAsync(ct);
+
+            var diff = await extractor.ComputeRxDiffAsync(
+                string.IsNullOrWhiteSpace(lang) ? person.PreferredLanguage : lang,
+                rx.Medications.Select(m => (m.DrugNameAsWritten, m.Strength, m.Frequency, m.FoodTiming)),
+                otherActive.Select(m => (m.Id, m.DrugNameAsWritten, m.Strength, m.Frequency, m.FoodTiming)),
+                ct);
+            return Results.Ok(diff);
+        }).RequireAuthorization();
+
+        api.MapGet("/persons/{personId}/insights", async (
+            string personId,
+            ClaimsPrincipal principal,
+            PillPalDbContext db,
+            CareAccessService access,
+            ExtractionClient extractor,
+            CancellationToken ct,
+            int days = 30,
+            string lang = "en") =>
+        {
+            var (person, _, code, err) = await access.ResolveAccessAsync(db, personId, GetUserId(principal), ct: ct);
+            if (person is null) return Error(err ?? "Access denied.", code);
+
+            var cutoff = DateTimeOffset.UtcNow.AddDays(-Math.Clamp(days, 1, 365));
+            var events = (await db.DoseEvents.AsNoTracking().Where(d => d.PersonId == personId).ToListAsync(ct))
+                .Where(d => d.PlannedAt >= cutoff)
+                .ToList();
+            var taken = events.Count(e => e.Status == "taken");
+            var skipped = events.Count(e => e.Status == "skipped");
+            var missed = events.Count(e => e.Status == "missed");
+            var completed = taken + skipped + missed;
+            var rate = completed > 0 ? Math.Round((double)taken / completed * 100.0, 1) : 100.0;
+
+            var tz = DoseSchedulerService.ResolveTimeZone(person.Timezone);
+            int mMiss = 0, nMiss = 0, eMiss = 0;
+            foreach (var ev in events.Where(x => x.Status == "missed"))
+            {
+                var h = TimeZoneInfo.ConvertTime(ev.PlannedAt, tz).Hour;
+                if (h < 12) mMiss++;
+                else if (h < 17) nMiss++;
+                else eMiss++;
+            }
+
+            var vitals = (await db.VitalReadings.AsNoTracking().Where(v => v.PersonId == personId).ToListAsync(ct))
+                .Where(v => v.RecordedAt >= cutoff)
+                .OrderByDescending(v => v.RecordedAt)
+                .ToList();
+
+            var bpList = vitals.Where(v => v.Systolic.HasValue && v.Diastolic.HasValue).ToList();
+            string? latestBp = bpList.Count > 0 ? $"{bpList[0].Systolic}/{bpList[0].Diastolic}" : null;
+            string? avgBp = bpList.Count > 0
+                ? $"{Math.Round(bpList.Average(v => v.Systolic!.Value))}/{Math.Round(bpList.Average(v => v.Diastolic!.Value))}"
+                : null;
+            var sugList = vitals.Where(v => v.BloodSugarMgDl.HasValue).ToList();
+            string? latestSugar = sugList.Count > 0 ? $"{sugList[0].BloodSugarMgDl} mg/dL" : null;
+            int? avgSugar = sugList.Count > 0 ? (int)Math.Round(sugList.Average(v => v.BloodSugarMgDl!.Value)) : null;
+            double? latestWeight = vitals.FirstOrDefault(v => v.WeightKg.HasValue)?.WeightKg;
+
+            var brief = await extractor.GeneratePreBriefAsync(
+                person.DisplayName,
+                string.IsNullOrWhiteSpace(lang) ? person.PreferredLanguage : lang,
+                days,
+                events.Count,
+                taken,
+                skipped,
+                missed,
+                rate,
+                mMiss,
+                nMiss,
+                eMiss,
+                latestBp,
+                avgBp,
+                latestSugar,
+                avgSugar,
+                latestWeight,
+                ct);
+            return Results.Ok(brief);
         }).RequireAuthorization();
 
         api.MapPost("/persons/{personId}/assistant/photo", async (
@@ -1992,7 +2173,8 @@ public static class PillPalEndpoints
                 CanCommitStock: true,
                 Medications: parsed.Medications,
                 UnclearNotes: parsed.UnclearNotes,
-                MissingFields: parsed.MissingFields));
+                MissingFields: parsed.MissingFields,
+                VitalsDraft: parsed.VitalsDraft));
         }).RequireAuthorization().DisableAntiforgery();
 
         api.MapPost("/prescriptions/{prescriptionId}/confirm-chat", async (

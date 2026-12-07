@@ -13,6 +13,7 @@ from app.schemas import (
     ExtractedAppointmentItem,
     ExtractedMedicationItem,
     ExtractionResult,
+    LabVitalDraft,
 )
 from app.services.validation import (
     default_times_for_frequency,
@@ -269,6 +270,19 @@ def parse_prescription_text(raw_text: str, provider: str = "local_parser") -> Ex
             )
         )
 
+    vitals_draft = extract_vitals_and_labs(raw_text)
+    if vitals_draft and vitals_draft.lab_notes:
+        for note in vitals_draft.lab_notes:
+            if not any(note in (a.notes or "") for a in appointments):
+                appointments.append(
+                    ExtractedAppointmentItem(
+                        kind="lab_test",
+                        title=note,
+                        notes=note,
+                        source_snippet=note,
+                    )
+                )
+
     return ExtractionResult(
         doctor_name=doctor_name,
         prescription_date=rx_date,
@@ -276,6 +290,7 @@ def parse_prescription_text(raw_text: str, provider: str = "local_parser") -> Ex
         provider=provider,
         medications=medications,
         appointments_or_tests=appointments,
+        vitals_draft=vitals_draft,
     )
 
 
@@ -336,6 +351,126 @@ async def _extract_with_openai_vision(file_bytes: bytes, content_type: str, api_
         return result
 
 
+async def _extract_with_gemini_vision(
+    file_bytes: bytes, content_type: str, api_key: str, model: str = "gemini-2.0-flash"
+) -> Optional[ExtractionResult]:
+    b64 = base64.b64encode(file_bytes).decode("ascii")
+    prompt = (
+        "Extract this prescription or lab/discharge report into strict JSON matching: "
+        "{doctor_name, prescription_date (YYYY-MM-DD or null), raw_text, "
+        "medications: [{drug_name_as_written, strength, form, frequency, schedule_times, "
+        "food_timing, duration_days, quantity, source_snippets, confidence}], "
+        "appointments_or_tests: [{kind, title, days_from_now, notes, source_snippet}]}. "
+        "Do NOT give medical advice or guess unclear values."
+    )
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": prompt},
+                    {"inline_data": {"mime_type": content_type, "data": b64}},
+                ]
+            }
+        ],
+        "generationConfig": {"responseMimeType": "application/json"},
+    }
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.post(url, json=payload)
+        resp.raise_for_status()
+        candidates = resp.json().get("candidates") or []
+        parts = (candidates[0].get("content") or {}).get("parts") or [] if candidates else []
+        raw_json = (parts[0].get("text") or "").strip() if parts else ""
+        if not raw_json:
+            return None
+        parsed = json.loads(raw_json)
+        parsed["provider"] = "gemini_vision"
+        result = ExtractionResult.model_validate(parsed)
+        for med in result.medications:
+            flags, needs_conf = validate_and_ground_medication(
+                drug_name_as_written=med.drug_name_as_written,
+                strength=med.strength,
+                form=med.form,
+                frequency=med.frequency,
+                schedule_times=med.schedule_times,
+                food_timing=med.food_timing,
+                duration_days=med.duration_days,
+                quantity=med.quantity,
+                source_snippets=med.source_snippets,
+                confidence=med.confidence,
+                raw_ocr_text=result.raw_text,
+            )
+            med.validation_flags = flags
+            med.needs_confirmation = needs_conf
+        result.vitals_draft = result.vitals_draft or extract_vitals_and_labs(result.raw_text)
+        return result
+
+
+def extract_vitals_and_labs(raw_text: str) -> Optional[LabVitalDraft]:
+    """Parses BP, Blood Sugar (FBS/PPBS/RBS), Weight, and key Lab metrics (HbA1c, TSH, Creatinine, Lipid) from OCR/PDF text."""
+    if not raw_text or not raw_text.strip():
+        return None
+    text = raw_text.translate(str.maketrans("૦૧૨૩૪૫૬૭૮૯०१२३४५६७८९", "01234567890123456789"))
+
+    systolic: Optional[int] = None
+    diastolic: Optional[int] = None
+    bp_m = re.search(r"(?:\bBP\b|blood\s*pressure)\s*[:\-]?\s*(\d{2,3})\s*/\s*(\d{2,3})", text, re.IGNORECASE)
+    if bp_m:
+        s_v, d_v = int(bp_m.group(1)), int(bp_m.group(2))
+        if 60 <= s_v <= 260 and 30 <= d_v <= 180:
+            systolic, diastolic = s_v, d_v
+
+    sugar: Optional[int] = None
+    sugar_ctx = "fasting"
+    sug_m = re.search(
+        r"\b(FBS|Fasting\s+(?:Blood\s+)?Sugar|PPBS|PP\s*Sugar|Post\s*Prandial|RBS|Random\s+(?:Blood\s+)?Sugar|Blood\s+Sugar|Glucose)\b(?:\s*\([^)\n]{1,45}\))?\s*[:\-]?\s*(\d{2,3}(?:\.\d+)?)\s*(?:mg\s*/?\s*dL)?",
+        text,
+        re.IGNORECASE,
+    )
+    if sug_m:
+        label = sug_m.group(1).lower()
+        val = int(round(float(sug_m.group(2))))
+        if 30 <= val <= 800:
+            sugar = val
+            if "pp" in label or "post" in label:
+                sugar_ctx = "after_meal"
+            elif "rbs" in label or "random" in label:
+                sugar_ctx = "random"
+            else:
+                sugar_ctx = "fasting"
+
+    weight: Optional[float] = None
+    wt_m = re.search(r"\b(?:Wt|Weight)\b\s*[:\-]?\s*(\d{2,3}(?:\.\d+)?)\s*(?:kg|kgs)?", text, re.IGNORECASE)
+    if wt_m:
+        wv = float(wt_m.group(1))
+        if 10.0 <= wv <= 300.0:
+            weight = wv
+
+    lab_notes: List[str] = []
+    for pat, label in (
+        (r"\bHbA1c\b\s*[:\-]?\s*(\d{1,2}(?:\.\d+)?)\s*%?", "HbA1c"),
+        (r"\bTSH\b\s*[:\-]?\s*(\d{1,2}(?:\.\d+)?)\s*(?:mIU|uIU)?", "TSH"),
+        (r"\bCreatinine\b\s*[:\-]?\s*(\d(?:\.\d+)?)\s*(?:mg/dL)?", "Creatinine"),
+        (r"\bLDL\b\s*[:\-]?\s*(\d{2,3}(?:\.\d+)?)\s*(?:mg/dL)?", "LDL Cholesterol"),
+        (r"\bHemoglobin|Hb\b\s*[:\-]?\s*(\d{1,2}(?:\.\d+)?)\s*(?:g/dL)?", "Hemoglobin"),
+    ):
+        m = re.search(pat, text, re.IGNORECASE)
+        if m:
+            unit = "%" if label == "HbA1c" else ""
+            lab_notes.append(f"{label}: {m.group(1)}{unit}")
+
+    if systolic is None and sugar is None and weight is None and not lab_notes:
+        return None
+    return LabVitalDraft(
+        systolic=systolic,
+        diastolic=diastolic,
+        blood_sugar_mg_dl=sugar,
+        sugar_context=sugar_ctx,
+        weight_kg=weight,
+        lab_notes=lab_notes,
+    )
+
+
 def _ocr_image_text(file_bytes: bytes) -> str:
     """Free, offline OCR for clearly printed prescriptions (Tesseract). Returns '' if OCR is unavailable."""
     try:
@@ -381,13 +516,22 @@ async def extract_prescription(
                 try:
                     res = await _extract_with_openai_vision(file_bytes, ct, settings.openai_api_key)
                     if res:
+                        if not res.vitals_draft:
+                            res.vitals_draft = extract_vitals_and_labs(res.raw_text)
+                        return res
+                except Exception:
+                    pass
+            if settings.gemini_api_key:
+                try:
+                    res = await _extract_with_gemini_vision(file_bytes, ct, settings.gemini_api_key, settings.gemini_model)
+                    if res:
                         return res
                 except Exception:
                     pass
             ocr_text = _ocr_image_text(file_bytes)
             if ocr_text:
                 result = parse_prescription_text(ocr_text, provider="tesseract_ocr")
-                if result.medications:
+                if result.medications or result.vitals_draft:
                     return result
                 return ExtractionResult(raw_text=ocr_text, provider="tesseract_ocr_no_medicines_found")
             return ExtractionResult(raw_text="", provider="image_pending_manual_review")

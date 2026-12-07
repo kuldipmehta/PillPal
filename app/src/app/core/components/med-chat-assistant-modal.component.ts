@@ -16,6 +16,8 @@ import {
   AssistantChatResponse,
   AssistantMedicationDraftDto,
   AssistantPhotoResponse,
+  LabVitalDraftDto,
+  LogActionDraftDto,
   ManualMedicationInput,
   PersonDto,
   PillPalApiService,
@@ -198,6 +200,68 @@ interface SpeechRecognitionInstance {
                 <ion-icon name="checkmark-outline"></ion-icon>
               </button>
             </div>
+          </section>
+
+          <!-- TALK-TO-LOG CONFIRMATION CARD (Dose Taken + BP / Sugar / Weight) -->
+          <section *ngIf="pendingLogDraft as ld" class="pp-talklog-card">
+            <div class="pp-card-head" style="margin-bottom:8px;">
+              <strong><ion-icon name="checkmark-circle-outline"></ion-icon> {{ t('talkLogTitle') }}</strong>
+              <button type="button" class="pp-close-btn" (click)="pendingLogDraft = null" aria-label="Close">
+                <ion-icon name="close-outline"></ion-icon>
+              </button>
+            </div>
+            <label class="pp-toggle-row" style="margin-bottom:8px;">
+              <span>{{ t('talkLogMarkTaken') }}</span>
+              <input type="checkbox" class="pp-switch" [(ngModel)]="ld.mark_dose_taken" name="ldTaken" />
+            </label>
+            <div *ngIf="ld.mark_dose_taken" class="pp-chip-row compact" style="margin-bottom:10px;">
+              <button type="button" class="pp-chip sm" [class.on]="ld.dose_slot === 'morning'" (click)="ld.dose_slot = 'morning'">{{ t('morning') }}</button>
+              <button type="button" class="pp-chip sm" [class.on]="ld.dose_slot === 'noon'" (click)="ld.dose_slot = 'noon'">{{ t('noon') }}</button>
+              <button type="button" class="pp-chip sm" [class.on]="ld.dose_slot === 'night'" (click)="ld.dose_slot = 'night'">{{ t('night') }}</button>
+              <button type="button" class="pp-chip sm" [class.on]="ld.dose_slot === 'all' || !ld.dose_slot" (click)="ld.dose_slot = 'all'">{{ t('allDueLbl') }}</button>
+            </div>
+            <div class="pp-field-row pp-field-row-3">
+              <label class="pp-field">
+                <span class="pp-label">{{ t('bpSysLbl') }}</span>
+                <input class="pp-input" type="number" [(ngModel)]="ld.systolic" name="ldSys" placeholder="120" />
+              </label>
+              <label class="pp-field">
+                <span class="pp-label">{{ t('bpDiaLbl') }}</span>
+                <input class="pp-input" type="number" [(ngModel)]="ld.diastolic" name="ldDia" placeholder="80" />
+              </label>
+              <label class="pp-field">
+                <span class="pp-label">{{ t('sugarShortLbl') }}</span>
+                <input class="pp-input" type="number" [(ngModel)]="ld.blood_sugar_mg_dl" name="ldSug" placeholder="110" />
+              </label>
+            </div>
+            <button type="button" class="pp-primary-btn" style="margin-top:8px;" [disabled]="savingLog || !canCommitStock" (click)="commitTalkLog()">
+              {{ savingLog ? t('saving') : t('saveTalkLogBtn') }}
+            </button>
+          </section>
+
+          <!-- LAB REPORT / VITALS DETECTED CARD -->
+          <section *ngIf="pendingLabVitals as lv" class="pp-talklog-card lab">
+            <div class="pp-card-head" style="margin-bottom:6px;">
+              <strong><ion-icon name="flask-outline"></ion-icon> {{ t('labVitalsFoundTitle') }}</strong>
+              <button type="button" class="pp-close-btn" (click)="pendingLabVitals = null" aria-label="Close">
+                <ion-icon name="close-outline"></ion-icon>
+              </button>
+            </div>
+            <div class="pp-vitals-latest">
+              <span *ngIf="lv.systolic && lv.diastolic" class="pp-vital-chip">BP {{ lv.systolic }}/{{ lv.diastolic }}</span>
+              <span *ngIf="lv.blood_sugar_mg_dl" class="pp-vital-chip sugar">{{ t('sugarShortLbl') }} {{ lv.blood_sugar_mg_dl }} mg/dL</span>
+              <span *ngIf="lv.weight_kg" class="pp-vital-chip">{{ lv.weight_kg }} kg</span>
+              <span *ngFor="let ln of lv.lab_notes || []" class="pp-vital-chip">{{ ln }}</span>
+            </div>
+            <button
+              *ngIf="lv.systolic || lv.blood_sugar_mg_dl || lv.weight_kg"
+              type="button"
+              class="pp-primary-btn"
+              [disabled]="savingLog || !canCommitStock"
+              (click)="saveExtractedLabVitals()"
+            >
+              {{ savingLog ? t('saving') : t('saveLabVitalsBtn') }}
+            </button>
           </section>
 
           <!-- STEP 2: Preview & Confirm Draft BEFORE Stock & Reminders Are Filled -->
@@ -458,10 +522,13 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
   activePhotoDoctorName: string | null = null;
   messages: ChatMessageItem[] = [];
   drafts: EditableAssistantDraft[] = [];
+  pendingLogDraft: LogActionDraftDto | null = null;
+  pendingLabVitals: LabVitalDraftDto | null = null;
   canCommitStock = true;
   listening = false;
   parsing = false;
   saving = false;
+  savingLog = false;
   voiceBursting = false;
   stockBursting = false;
   voiceNotice: string | null = null;
@@ -510,23 +577,23 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
   get examplePrompts(): ExamplePrompt[] {
     if (this.lang === 'gu') {
       return [
+        { label: 'ઝડપી લૉગ', text: 'સવારની દવા લીધી અને બીપી ૧૩૦/૮૫' },
         { label: 'ગુજરાતી બોલી', text: 'સવારે જમ્યા પહેલા પૅન-ડી ૪૦ ૧૫ દિવસ માટે ઉમેરો' },
         { label: 'સવાર-રાત', text: 'Dolo 650 savare ane raatre jamya pachi 5 divas mate' },
         { label: 'રિફિલ / સ્ટોક', text: 'Refill Pantocid 15 tablets' },
-        { label: 'આજનું શેડ્યૂલ', text: 'આજે રાત્રે કઈ દવા લેવાની છે?' },
       ];
     }
     if (this.lang === 'hi') {
       return [
+        { label: 'बोलकर लॉग', text: 'सुबह की दवा ली और बीपी 130/85' },
         { label: 'हिन्दी में बोलें', text: 'सुबह खाने से पहले पैन-डी 40 15 दिन के लिए जोड़ें' },
         { label: 'सुबह-रात', text: 'Dolo 650 सुबह और रात खाने के बाद 5 दिन के लिए' },
         { label: 'स्टॉक रिफिल', text: 'Refill Dolo 650 15 tablets' },
-        { label: 'आज की दवा', text: 'आज रात कौन सी दवा लेनी है?' },
       ];
     }
     return [
+      { label: 'Talk to Log', text: 'I took morning medicine and BP 130/85' },
       { label: 'Add Tablet', text: 'Add Pantocid 40 mg morning before food for 15 days' },
-      { label: 'Twice Daily', text: 'Add Metformin 500 mg morning and night after food for 30 days' },
       { label: 'Refill Stock', text: 'Refill Dolo 650 15 tablets' },
       { label: 'Check Schedule', text: 'What medicines do I take tonight?' },
     ];
@@ -792,6 +859,7 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
       if (res.medications && res.medications.length > 0) {
         this.drafts = res.medications.map((m) => this.toEditableDraft(m));
       }
+      this.pendingLabVitals = res.vitals_draft ?? null;
     } catch (err: unknown) {
       const msg = (err as { error?: { detail?: string } })?.error?.detail || 'Could not read or translate prescription photo.';
       this.messages = [...this.messages, { role: 'safety', text: msg }];
@@ -825,6 +893,10 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
         this.messages = [...this.messages, { role: 'assistant', text: res.reply }];
       }
 
+      if (res.log_draft && res.intent === 'log_action') {
+        this.pendingLogDraft = { ...res.log_draft };
+      }
+
       if (res.medications && res.medications.length > 0) {
         this.drafts = res.medications.map((m) => this.toEditableDraft(m));
       }
@@ -833,6 +905,45 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
       this.messages = [...this.messages, { role: 'safety', text: msg }];
     } finally {
       this.parsing = false;
+    }
+  }
+
+  async commitTalkLog(): Promise<void> {
+    if (!this.token || !this.person || !this.pendingLogDraft) return;
+    this.savingLog = true;
+    try {
+      const res = await this.api.commitAssistantLog(this.token, this.person.id, this.pendingLogDraft);
+      this.pendingLogDraft = null;
+      this.messages = [...this.messages, { role: 'confirmed', text: res.message }];
+      this.saved.emit(res.message);
+    } catch (err: unknown) {
+      this.commitError = (err as { error?: { detail?: string } })?.error?.detail || 'Could not save voice log.';
+    } finally {
+      this.savingLog = false;
+    }
+  }
+
+  async saveExtractedLabVitals(): Promise<void> {
+    if (!this.token || !this.person || !this.pendingLabVitals) return;
+    const lv = this.pendingLabVitals;
+    this.savingLog = true;
+    try {
+      await this.api.addVital(this.token, this.person.id, {
+        systolic: lv.systolic ?? null,
+        diastolic: lv.diastolic ?? null,
+        blood_sugar_mg_dl: lv.blood_sugar_mg_dl ?? null,
+        sugar_context: lv.sugar_context || 'fasting',
+        weight_kg: lv.weight_kg ?? null,
+        note: lv.lab_notes && lv.lab_notes.length > 0 ? lv.lab_notes.join(' · ') : 'From lab report scan',
+      });
+      this.pendingLabVitals = null;
+      const okMsg = this.t('labVitalsSavedMsg');
+      this.messages = [...this.messages, { role: 'confirmed', text: okMsg }];
+      this.saved.emit(okMsg);
+    } catch (err: unknown) {
+      this.commitError = (err as { error?: { detail?: string } })?.error?.detail || 'Could not save lab vitals.';
+    } finally {
+      this.savingLog = false;
     }
   }
 

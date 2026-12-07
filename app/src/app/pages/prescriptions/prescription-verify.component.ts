@@ -10,6 +10,7 @@ import {
   PersonDto,
   PillPalApiService,
   PrescriptionDto,
+  RxDiffResultDto,
 } from '../../core/services/pillpal-api.service';
 
 type FoodTiming = 'before_food' | 'after_food' | 'with_food' | 'unspecified';
@@ -53,6 +54,7 @@ export class PrescriptionVerifyComponent implements OnChanges {
 
   prescriptions: PrescriptionDto[] = [];
   selectedRxId = '';
+  rxDiff: RxDiffResultDto | null = null;
   rxFile: File | null = null;
   rxPreviewUrl: string | null = null;
   rxOcrText = '';
@@ -277,9 +279,19 @@ export class PrescriptionVerifyComponent implements OnChanges {
       if (this.prescriptions.length > 0 && !this.prescriptions.some((r) => r.id === this.selectedRxId)) {
         this.selectedRxId = this.prescriptions[0].id;
       }
+      await this.loadSelectedRxDiff();
     } catch (err: unknown) {
       this.errorOccurred.emit((err as { error?: { detail?: string } })?.error?.detail || 'Failed to load prescriptions.');
     }
+  }
+
+  async loadSelectedRxDiff(): Promise<void> {
+    const rx = this.selectedRx;
+    if (!rx || !this.token || !this.personId || rx.medications.length === 0) {
+      this.rxDiff = null;
+      return;
+    }
+    this.rxDiff = await this.api.getPrescriptionDiff(this.token, this.personId, rx.id, this.lang).catch(() => null);
   }
 
   async uploadAndExtract(): Promise<void> {

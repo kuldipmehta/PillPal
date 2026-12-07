@@ -9,9 +9,14 @@ from app.schemas import (
     AssistantPhotoParseResult,
     ExistingMedicationRef,
     ExtractionResult,
+    PreBriefRequest,
+    PreBriefResult,
+    RxDiffRequest,
+    RxDiffResult,
 )
 from app.services.chat_assistant import parse_assistant_message, parse_assistant_photo
 from app.services.extraction import extract_prescription
+from app.services.insights_and_diff import compute_rx_diff, generate_pre_visit_brief
 
 app = FastAPI(
     title="PillPal Extraction Service",
@@ -73,3 +78,13 @@ async def parse_assistant_photo_endpoint(
         existing_medications=existing,
         ocr_text_override=ocr_text_override,
     )
+
+
+@app.post("/api/v1/rx/diff", response_model=RxDiffResult)
+async def rx_diff_endpoint(req: RxDiffRequest):
+    return compute_rx_diff(req)
+
+
+@app.post("/api/v1/insights/pre-brief", response_model=PreBriefResult)
+async def pre_brief_endpoint(req: PreBriefRequest):
+    return await generate_pre_visit_brief(req)

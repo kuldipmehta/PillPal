@@ -214,6 +214,7 @@
       ariaLabel="Prescription"
       [options]="rxOptions"
       [(ngModel)]="selectedRxId"
+      (ngModelChange)="loadSelectedRxDiff()"
     ></app-select>
   </div>
 
@@ -238,6 +239,20 @@
         <button *ngIf="!isReadOnly" type="button" class="pp-mini-btn" (click)="openChat.emit(rx.raw_ocr_text || null)">
           <ion-icon name="chatbubbles-outline"></ion-icon> {{ t('fixWithChatBtn') }}
         </button>
+      </div>
+
+      <!-- AI "WHAT CHANGED?" DIFF PANEL vs ACTIVE ROUTINE -->
+      <div *ngIf="rxDiff && rxDiff.items.length > 0 && rx.source_type !== 'manual'" class="pp-diff-card">
+        <div class="pp-diff-head">
+          <ion-icon name="sparkles-outline"></ion-icon>
+          <strong>{{ rxDiff.summary }}</strong>
+        </div>
+        <div class="pp-diff-list">
+          <div *ngFor="let item of rxDiff.items" class="pp-diff-row" [ngClass]="'diff-' + item.change_type">
+            <span class="pp-diff-tag">{{ t('diffTag_' + item.change_type) }}</span>
+            <span>{{ item.summary }}</span>
+          </div>
+        </div>
       </div>
 
       <div *ngIf="rx.medications.length === 0" class="pp-empty">
@@ -271,6 +286,9 @@
             </div>
           </div>
           <div class="pp-badge-row">
+            <span *ngIf="rx.source_type !== 'manual'" class="pp-pill-status" [ngClass]="m.confidence >= 0.85 ? 'st-taken' : 'st-due'">
+              {{ (m.confidence * 100) | number:'1.0-0' }}%
+            </span>
             <span *ngIf="rx.source_type !== 'manual'" class="pp-pill-status" [ngClass]="m.validation_flags.length === 0 ? 'st-taken' : 'st-due'">
               {{ m.validation_flags.length === 0 ? t('groundedOk') : t('needsCheck') }}
             </span>

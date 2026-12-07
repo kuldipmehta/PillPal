@@ -43,6 +43,23 @@
     </div>
   </div>
 
+  <!-- AI PRE-VISIT INSIGHTS BRIEF -->
+  <div *ngIf="insights as ins" class="pp-insights-card">
+    <div class="pp-card-head" style="margin-bottom:6px;">
+      <div class="pp-inline" style="gap:8px;">
+        <span class="pp-logo-badge teal sm"><ion-icon name="sparkles-outline"></ion-icon></span>
+        <strong>{{ t('preVisitBriefTitle') }}</strong>
+      </div>
+      <button type="button" class="pp-pill-btn wa no-print" (click)="shareBriefWhatsApp()">
+        <ion-icon name="logo-whatsapp"></ion-icon><span>{{ t('shareWaShort') }}</span>
+      </button>
+    </div>
+    <p class="pp-insights-summary">{{ ins.summary }}</p>
+    <ul *ngIf="ins.routine_tips.length > 0" class="pp-insights-tips">
+      <li *ngFor="let tip of ins.routine_tips">{{ tip }}</li>
+    </ul>
+  </div>
+
   <div class="pp-report-table">
     <div *ngFor="let ev of history.events.slice(0, 25)" class="pp-report-row">
       <span class="pp-report-date">{{ ev.planned_at | date:'MMM d, h:mm a' }}</span>

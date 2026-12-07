@@ -264,6 +264,268 @@ public sealed class ExtractionClient
         return ParseAssistantFallback(message, language, existingMeds.ToList());
     }
 
+    private static readonly Dictionary<string, string> SaltGroups = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["metformin"] = "metformin", ["glycomet"] = "metformin", ["gluconorm"] = "metformin", ["obimet"] = "metformin",
+        ["telmisartan"] = "telmisartan", ["telma"] = "telmisartan", ["telmikind"] = "telmisartan", ["tazloc"] = "telmisartan",
+        ["amlodipine"] = "amlodipine", ["amlogard"] = "amlodipine", ["stamlo"] = "amlodipine",
+        ["atorvastatin"] = "atorvastatin", ["atorva"] = "atorvastatin", ["tonact"] = "atorvastatin",
+        ["rosuvastatin"] = "rosuvastatin", ["rosuvas"] = "rosuvastatin",
+        ["pantoprazole"] = "pantoprazole", ["pantocid"] = "pantoprazole", ["pan"] = "pantoprazole",
+        ["paracetamol"] = "paracetamol", ["dolo"] = "paracetamol", ["crocin"] = "paracetamol",
+        ["glimepiride"] = "glimepiride", ["amaryl"] = "glimepiride",
+        ["losartan"] = "losartan", ["losar"] = "losartan",
+        ["ecosprin"] = "aspirin", ["aspirin"] = "aspirin",
+    };
+
+    public async Task<RxDiffResultDto> ComputeRxDiffAsync(
+        string language,
+        IEnumerable<(string Name, string Strength, string Frequency, string FoodTiming)> incomingMeds,
+        IEnumerable<(string Id, string Name, string Strength, string Frequency, string FoodTiming)> existingMeds,
+        CancellationToken ct = default)
+    {
+        var incList = incomingMeds.Select(m => new
+        {
+            drug_name_as_written = m.Name,
+            strength = m.Strength,
+            frequency = m.Frequency,
+            food_timing = m.FoodTiming
+        }).ToList();
+        var exList = existingMeds.Select(m => new
+        {
+            id = m.Id,
+            drug_name_as_written = m.Name,
+            strength = m.Strength,
+            frequency = m.Frequency,
+            food_timing = m.FoodTiming
+        }).ToList();
+
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(_baseUrl))
+            {
+                var body = JsonSerializer.Serialize(new { language, incoming_medications = incList, existing_medications = exList });
+                using var content = new StringContent(body, Encoding.UTF8, "application/json");
+                var resp = await _http.PostAsync($"{_baseUrl}/api/v1/rx/diff", content, ct);
+                if (resp.IsSuccessStatusCode)
+                {
+                    var json = await resp.Content.ReadAsStringAsync(ct);
+                    var parsed = JsonSerializer.Deserialize<RxDiffResultDto>(json);
+                    if (parsed is not null) return parsed;
+                }
+            }
+        }
+        catch
+        {
+            // Fall through to deterministic .NET diff fallback
+        }
+
+        var lang = (language ?? "en").ToLowerInvariant();
+        var existingList = existingMeds.ToList();
+        var items = new List<RxDiffItemDto>();
+        foreach (var inc in incomingMeds)
+        {
+            var (incClean, incSalt) = NormDrugToken(inc.Name);
+            var incLabel = $"{inc.Name} {inc.Strength}".Trim();
+            var matched = existingList.FirstOrDefault(ex =>
+            {
+                var (exClean, _) = NormDrugToken(ex.Name);
+                return !string.IsNullOrEmpty(incClean) && !string.IsNullOrEmpty(exClean) &&
+                       (incClean == exClean || (incClean.Length >= 4 && (incClean.Contains(exClean) || exClean.Contains(incClean))));
+            });
+
+            if (matched != default)
+            {
+                var exLabel = $"{matched.Name} {matched.Strength}".Trim();
+                if (!string.Equals(matched.Strength?.Trim(), inc.Strength?.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    items.Add(new RxDiffItemDto
+                    {
+                        ChangeType = "strength_changed",
+                        DrugName = inc.Name,
+                        PreviousLabel = exLabel,
+                        NewLabel = incLabel,
+                        Summary = lang == "gu" ? $"{matched.Name}: માપ બદલાયું ({matched.Strength} → {inc.Strength})"
+                            : lang == "hi" ? $"{matched.Name}: खुराक बदली ({matched.Strength} → {inc.Strength})"
+                            : $"{matched.Name}: strength changed ({matched.Strength} → {inc.Strength})"
+                    });
+                }
+                else if (!string.Equals(matched.Frequency, inc.Frequency, StringComparison.OrdinalIgnoreCase))
+                {
+                    items.Add(new RxDiffItemDto
+                    {
+                        ChangeType = "schedule_changed",
+                        DrugName = inc.Name,
+                        PreviousLabel = exLabel,
+                        NewLabel = incLabel,
+                        Summary = $"{matched.Name}: schedule changed ({matched.Frequency} → {inc.Frequency})"
+                    });
+                }
+                else
+                {
+                    items.Add(new RxDiffItemDto
+                    {
+                        ChangeType = "unchanged",
+                        DrugName = inc.Name,
+                        PreviousLabel = exLabel,
+                        NewLabel = incLabel,
+                        Summary = $"{incLabel} matches active routine"
+                    });
+                }
+                continue;
+            }
+
+            var sameSalt = incSalt is null ? default : existingList.FirstOrDefault(ex => NormDrugToken(ex.Name).Salt == incSalt);
+            if (sameSalt != default)
+            {
+                var exLabel = $"{sameSalt.Name} {sameSalt.Strength}".Trim();
+                items.Add(new RxDiffItemDto
+                {
+                    ChangeType = "possible_duplicate_salt",
+                    DrugName = inc.Name,
+                    PreviousLabel = exLabel,
+                    NewLabel = incLabel,
+                    Summary = lang == "gu" ? $"{incLabel} અને ચાલુ {exLabel} માં સમાન ઘટક ({incSalt}) હોઈ શકે છે."
+                        : lang == "hi" ? $"{incLabel} और सक्रिय {exLabel} में समान सॉल्ट ({incSalt}) हो सकता है।"
+                        : $"{incLabel} may share active ingredient ({incSalt}) with active {exLabel}."
+                });
+            }
+            else
+            {
+                items.Add(new RxDiffItemDto
+                {
+                    ChangeType = "added",
+                    DrugName = inc.Name,
+                    NewLabel = incLabel,
+                    Summary = lang == "gu" ? $"નવી દવા ઉમેરાઈ: {incLabel}"
+                        : lang == "hi" ? $"नई दवा जोड़ी गई: {incLabel}"
+                        : $"New medicine added: {incLabel}"
+                });
+            }
+        }
+
+        var changes = items.Count(i => i.ChangeType != "unchanged");
+        return new RxDiffResultDto
+        {
+            Provider = "dotnet_rx_diff",
+            Summary = lang == "gu" ? $"ચાલુ દવાઓ સાથે સરખામણી: {changes} ફેરફાર / નવી દવા."
+                : lang == "hi" ? $"सक्रिय रूटीन से तुलना: {changes} बदलाव / नई दवा।"
+                : $"Compared with your active routine: {changes} change(s) or new item(s) detected.",
+            Items = items
+        };
+    }
+
+    private static (string Clean, string? Salt) NormDrugToken(string name)
+    {
+        var clean = Regex.Replace((name ?? "").ToLowerInvariant(), @"\b\d+(?:\.\d+)?\s*(?:mg|mcg|ml|g|iu)\b", " ");
+        clean = Regex.Replace(clean, @"\b(?:tab|tablet|tablets|cap|capsule|syp|syrup|inj|dr)\b", " ");
+        clean = Regex.Replace(clean, @"[^a-z0-9]+", " ").Trim();
+        var first = clean.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
+        SaltGroups.TryGetValue(first, out var salt);
+        return (clean, salt);
+    }
+
+    public async Task<PreBriefResultDto> GeneratePreBriefAsync(
+        string personName,
+        string language,
+        int days,
+        int totalEvents,
+        int taken,
+        int skipped,
+        int missed,
+        double adherenceRatePercent,
+        int morningMissed,
+        int noonMissed,
+        int nightMissed,
+        string? latestBp,
+        string? avgBp,
+        string? latestSugar,
+        int? avgSugarMgDl,
+        double? latestWeightKg,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(_baseUrl))
+            {
+                var body = JsonSerializer.Serialize(new
+                {
+                    person_name = personName,
+                    language,
+                    days,
+                    total_events = totalEvents,
+                    taken,
+                    skipped,
+                    missed,
+                    adherence_rate_percent = adherenceRatePercent,
+                    morning_missed = morningMissed,
+                    noon_missed = noonMissed,
+                    night_missed = nightMissed,
+                    latest_bp = latestBp,
+                    avg_bp = avgBp,
+                    latest_sugar = latestSugar,
+                    avg_sugar_mg_dl = avgSugarMgDl,
+                    latest_weight_kg = latestWeightKg
+                });
+                using var content = new StringContent(body, Encoding.UTF8, "application/json");
+                var resp = await _http.PostAsync($"{_baseUrl}/api/v1/insights/pre-brief", content, ct);
+                if (resp.IsSuccessStatusCode)
+                {
+                    var json = await resp.Content.ReadAsStringAsync(ct);
+                    var parsed = JsonSerializer.Deserialize<PreBriefResultDto>(json);
+                    if (parsed is not null) return parsed;
+                }
+            }
+        }
+        catch
+        {
+            // Fall through to deterministic .NET pre-brief fallback
+        }
+
+        var lang = (language ?? "en").ToLowerInvariant();
+        string? weakest = null;
+        var maxMiss = Math.Max(morningMissed, Math.Max(noonMissed, nightMissed));
+        if (maxMiss > 0)
+            weakest = maxMiss == nightMissed ? "night" : maxMiss == noonMissed ? "noon" : "morning";
+
+        var tips = new List<string>();
+        string summary;
+        string disclaimer;
+        if (lang == "gu")
+        {
+            summary = $"છેલ્લા {days} દિવસમાં {personName} નું દવા પાલન {adherenceRatePercent}% રહ્યું ({taken} લીધી, {missed} ચૂકી).";
+            if (!string.IsNullOrEmpty(avgBp ?? latestBp)) summary += $" BP: {avgBp ?? latestBp} mmHg.";
+            if (avgSugarMgDl.HasValue) summary += $" સરેરાશ શુગર: {avgSugarMgDl} mg/dL.";
+            if (weakest is not null) tips.Add($"{(weakest == "night" ? "રાત" : weakest == "noon" ? "બપોર" : "સવાર")} ના ડોઝ વધુ ({maxMiss} વખત) ચૂક્યા છે — ભોજનનો સમય ૧૫-૩૦ મિનિટ ખસેડો.");
+            disclaimer = "આ માત્ર નોંધાયેલા રિમાઇન્ડર અને હેલ્થ રીડિંગ્સનો સારાંશ છે — કોઈ તબીબી સલાહ નથી.";
+        }
+        else if (lang == "hi")
+        {
+            summary = $"पिछले {days} दिनों में {personName} का दवा पालन {adherenceRatePercent}% रहा ({taken} ली गईं, {missed} छूटीं)।";
+            if (!string.IsNullOrEmpty(avgBp ?? latestBp)) summary += $" BP: {avgBp ?? latestBp} mmHg।";
+            if (avgSugarMgDl.HasValue) summary += $" औसत शुगर: {avgSugarMgDl} mg/dL।";
+            if (weakest is not null) tips.Add($"{(weakest == "night" ? "रात" : weakest == "noon" ? "दोपहर" : "सुबह")} की खुराक अधिक ({maxMiss} बार) छूटी — भोजन समय 15-30 मिनट समायोजित करें।");
+            disclaimer = "यह केवल दर्ज रिमाइंडर और वाइटल्स का सारांश है — चिकित्सीय सलाह नहीं है।";
+        }
+        else
+        {
+            summary = $"Over the last {days} days, {personName} achieved {adherenceRatePercent}% adherence ({taken} taken, {missed} missed, {skipped} skipped).";
+            if (!string.IsNullOrEmpty(avgBp ?? latestBp)) summary += $" BP avg/latest: {avgBp ?? latestBp} mmHg.";
+            if (avgSugarMgDl.HasValue) summary += $" Sugar avg: {avgSugarMgDl} mg/dL.";
+            if (weakest is not null) tips.Add($"{char.ToUpperInvariant(weakest[0])}{weakest[1..]} doses were missed most often ({maxMiss}x) — consider adjusting Meal Settings by 15–30 minutes.");
+            disclaimer = "Summary of recorded reminders and vitals only — not medical advice. Discuss changes with your doctor.";
+        }
+
+        return new PreBriefResultDto
+        {
+            Provider = "dotnet_insights_summarizer",
+            Summary = summary,
+            RoutineTips = tips,
+            WeakestSlot = weakest,
+            Disclaimer = disclaimer
+        };
+    }
+
     private static string NormalizeIndicDigits(string input)
     {
         if (string.IsNullOrEmpty(input)) return string.Empty;
@@ -284,6 +546,59 @@ public sealed class ExtractionClient
     {
         var norm = NormalizeIndicDigits(message).Trim();
         var lower = norm.ToLowerInvariant();
+
+        var hasTook = (Regex.IsMatch(lower, @"\b(took|i\s+took|taken|already\s+took|lidhi|lidhu|khadhi|le\s+li|le\s+liya|kha\s+li)\b") ||
+                       lower.Contains("લીધી") || lower.Contains("લીધું") || lower.Contains("ખાધી") ||
+                       lower.Contains("ली है") || lower.Contains("लिया") || lower.Contains("खाई") || lower.Contains("दवा ली")) &&
+                      !Regex.IsMatch(lower, @"\b(add|start|prescribe)\b") && !lower.Contains("ઉમેરો") && !lower.Contains("जोड़ें");
+        var bpLogMatch = Regex.Match(lower, @"(?:\bbp\b|blood\s*pressure|બીપી|बीपी)\s*[:\-is]*\s*(\d{2,3})\s*/\s*(\d{2,3})");
+        if (!bpLogMatch.Success) bpLogMatch = Regex.Match(lower, @"\b(\d{2,3})\s*/\s*(\d{2,3})\b");
+        var sugLogMatch = Regex.Match(lower, @"(?:\bsugar\b|\bglucose\b|\bfbs\b|\bppbs\b|\brbs\b|શુગર|સુગર|शुगर)\s*[:\-is]*\s*(\d{2,3})");
+        var wtLogMatch = Regex.Match(lower, @"(?:\bweight\b|\bwt\b|વજન|वजन)\s*[:\-is]*\s*(\d{2,3}(?:\.\d+)?)\s*(?:kg|kgs)?");
+        int? logSys = null, logDia = null, logSugar = null;
+        double? logWt = null;
+        if (bpLogMatch.Success && int.TryParse(bpLogMatch.Groups[1].Value, out var sv) && int.TryParse(bpLogMatch.Groups[2].Value, out var dv) && sv is >= 60 and <= 260 && dv is >= 30 and <= 180)
+        {
+            logSys = sv; logDia = dv;
+        }
+        if (sugLogMatch.Success && int.TryParse(sugLogMatch.Groups[1].Value, out var sgv) && sgv is >= 30 and <= 800)
+            logSugar = sgv;
+        if (wtLogMatch.Success && double.TryParse(wtLogMatch.Groups[1].Value, out var wtv) && wtv is >= 10 and <= 300)
+            logWt = wtv;
+
+        if (hasTook || logSys.HasValue || logSugar.HasValue || logWt.HasValue)
+        {
+            string? slot = null;
+            if (hasTook)
+            {
+                if (Regex.IsMatch(lower, @"\b(morning|savare|savar|subah|breakfast)\b") || lower.Contains("સવાર") || lower.Contains("सुबह")) slot = "morning";
+                else if (Regex.IsMatch(lower, @"\b(noon|afternoon|bapore|dopahar|lunch)\b") || lower.Contains("બપોર") || lower.Contains("दोपहर")) slot = "noon";
+                else if (Regex.IsMatch(lower, @"\b(night|bedtime|dinner|raatre|raat|sham)\b") || lower.Contains("રાત") || lower.Contains("रात")) slot = "night";
+                else slot = "all";
+            }
+            var sugCtx = lower.Contains("after") || lower.Contains("pp") || lower.Contains("જમ્યા પછી") || lower.Contains("खाने के बाद") ? "after_meal" : "fasting";
+            return new FastApiAssistantParseResult
+            {
+                Intent = "log_action",
+                Provider = "dotnet_talk_to_log",
+                Reply = language == "gu" ? "નોંધ તૈયાર છે. સેવ કરવા નીચે 'Save Log' દબાવો."
+                    : language == "hi" ? "लॉग तैयार है। सेव करने के लिए नीचे 'Save Log' दबाएँ।"
+                    : "Ready to log. Review below and tap Save Log to record it.",
+                LogDraft = new LogActionDraftDto
+                {
+                    MarkDoseTaken = hasTook,
+                    DoseSlot = slot,
+                    Systolic = logSys,
+                    Diastolic = logDia,
+                    BloodSugarMgDl = logSugar,
+                    SugarContext = sugCtx,
+                    WeightKg = logWt,
+                    Note = norm.Length > 140 ? norm[..140] : norm
+                },
+                NeedsUserConfirmation = true
+            };
+        }
+
         var isQuestion = lower.Contains('?') ||
                          Regex.IsMatch(lower, @"\b(what|which|when|how many|missed|running out|tonight|today|tomorrow|schedule|summary)\b") ||
                          lower.Contains("કઈ દવા") || lower.Contains("આજે") || lower.Contains("ક્યારે") ||
@@ -536,7 +851,8 @@ public sealed class ExtractionClient
             RawText = extracted.RawText,
             TranslatedSummary = summary,
             Reply = reply,
-            Medications = drafts
+            Medications = drafts,
+            VitalsDraft = extracted.VitalsDraft
         };
     }
 
@@ -739,6 +1055,40 @@ public sealed class ExtractionClient
                 SourceSnippets = snippets
             });
         }
+        result.VitalsDraft = ExtractVitalsFallback(rawText);
         return result;
+    }
+
+    private static LabVitalDraftDto? ExtractVitalsFallback(string rawText)
+    {
+        var text = NormalizeIndicDigits(rawText ?? "");
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        int? sys = null, dia = null, sug = null;
+        double? wt = null;
+        var bpM = Regex.Match(text, @"(?:\bBP\b|blood\s*pressure)\s*[:\-]?\s*(\d{2,3})\s*/\s*(\d{2,3})", RegexOptions.IgnoreCase);
+        if (bpM.Success && int.TryParse(bpM.Groups[1].Value, out var sv) && int.TryParse(bpM.Groups[2].Value, out var dv) && sv is >= 60 and <= 260 && dv is >= 30 and <= 180)
+        {
+            sys = sv; dia = dv;
+        }
+        var sgM = Regex.Match(text, @"\b(FBS|Fasting\s+(?:Blood\s+)?Sugar|PPBS|PP\s*Sugar|Post\s*Prandial|RBS|Random\s+(?:Blood\s+)?Sugar|Blood\s+Sugar|Glucose)\b(?:\s*\([^)\n]{1,45}\))?\s*[:\-]?\s*(\d{2,3}(?:\.\d+)?)\s*(?:mg\s*/?\s*dL)?", RegexOptions.IgnoreCase);
+        var ctx = "fasting";
+        if (sgM.Success && double.TryParse(sgM.Groups[2].Value, out var sgv) && sgv is >= 30 and <= 800)
+        {
+            sug = (int)Math.Round(sgv);
+            var lbl = sgM.Groups[1].Value.ToLowerInvariant();
+            if (lbl.Contains("pp") || lbl.Contains("post")) ctx = "after_meal";
+            else if (lbl.Contains("rbs") || lbl.Contains("random")) ctx = "random";
+        }
+        var wtM = Regex.Match(text, @"\b(?:Wt|Weight)\b\s*[:\-]?\s*(\d{2,3}(?:\.\d+)?)\s*(?:kg|kgs)?", RegexOptions.IgnoreCase);
+        if (wtM.Success && double.TryParse(wtM.Groups[1].Value, out var wtv) && wtv is >= 10 and <= 300)
+            wt = wtv;
+        var notes = new List<string>();
+        foreach (var (pat, lbl, unit) in new[] { (@"\bHbA1c\b\s*[:\-]?\s*(\d{1,2}(?:\.\d+)?)\s*%?", "HbA1c", "%"), (@"\bTSH\b\s*[:\-]?\s*(\d{1,2}(?:\.\d+)?)", "TSH", "") })
+        {
+            var m = Regex.Match(text, pat, RegexOptions.IgnoreCase);
+            if (m.Success) notes.Add($"{lbl}: {m.Groups[1].Value}{unit}");
+        }
+        if (!sys.HasValue && !sug.HasValue && !wt.HasValue && notes.Count == 0) return null;
+        return new LabVitalDraftDto { Systolic = sys, Diastolic = dia, BloodSugarMgDl = sug, SugarContext = ctx, WeightKg = wt, LabNotes = notes };
     }
 }

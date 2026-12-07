@@ -171,6 +171,16 @@ public sealed record AuditLogDto(
 // Prescriptions, AI Extraction & Medications
 // =========================================================================
 
+public sealed class LabVitalDraftDto
+{
+    [JsonPropertyName("systolic")] public int? Systolic { get; set; }
+    [JsonPropertyName("diastolic")] public int? Diastolic { get; set; }
+    [JsonPropertyName("blood_sugar_mg_dl")] public int? BloodSugarMgDl { get; set; }
+    [JsonPropertyName("sugar_context")] public string SugarContext { get; set; } = "fasting";
+    [JsonPropertyName("weight_kg")] public double? WeightKg { get; set; }
+    [JsonPropertyName("lab_notes")] public List<string> LabNotes { get; set; } = new();
+}
+
 public sealed class FastApiExtractionResult
 {
     [JsonPropertyName("doctor_name")] public string? DoctorName { get; set; }
@@ -179,6 +189,7 @@ public sealed class FastApiExtractionResult
     [JsonPropertyName("provider")] public string Provider { get; set; } = "local_parser";
     [JsonPropertyName("medications")] public List<FastApiExtractedMed> Medications { get; set; } = new();
     [JsonPropertyName("appointments_or_tests")] public List<FastApiExtractedAppt> AppointmentsOrTests { get; set; } = new();
+    [JsonPropertyName("vitals_draft")] public LabVitalDraftDto? VitalsDraft { get; set; }
 }
 
 public sealed class FastApiExtractedAppt
@@ -420,12 +431,26 @@ public sealed class AssistantMedicationDraftDto
     [JsonPropertyName("confidence")] public double Confidence { get; set; } = 0.85;
 }
 
+public sealed class LogActionDraftDto
+{
+    [JsonPropertyName("mark_dose_taken")] public bool MarkDoseTaken { get; set; }
+    [JsonPropertyName("dose_slot")] public string? DoseSlot { get; set; }
+    [JsonPropertyName("drug_hint")] public string? DrugHint { get; set; }
+    [JsonPropertyName("systolic")] public int? Systolic { get; set; }
+    [JsonPropertyName("diastolic")] public int? Diastolic { get; set; }
+    [JsonPropertyName("blood_sugar_mg_dl")] public int? BloodSugarMgDl { get; set; }
+    [JsonPropertyName("sugar_context")] public string SugarContext { get; set; } = "fasting";
+    [JsonPropertyName("weight_kg")] public double? WeightKg { get; set; }
+    [JsonPropertyName("note")] public string? Note { get; set; }
+}
+
 public sealed class FastApiAssistantParseResult
 {
     [JsonPropertyName("intent")] public string Intent { get; set; } = "add_medication";
     [JsonPropertyName("provider")] public string Provider { get; set; } = "multilingual_rule_assistant";
     [JsonPropertyName("reply")] public string Reply { get; set; } = string.Empty;
     [JsonPropertyName("medications")] public List<AssistantMedicationDraftDto> Medications { get; set; } = new();
+    [JsonPropertyName("log_draft")] public LogActionDraftDto? LogDraft { get; set; }
     [JsonPropertyName("missing_fields")] public List<string> MissingFields { get; set; } = new();
     [JsonPropertyName("suggested_chips")] public List<string> SuggestedChips { get; set; } = new();
     [JsonPropertyName("needs_user_confirmation")] public bool NeedsUserConfirmation { get; set; } = true;
@@ -441,7 +466,8 @@ public sealed record AssistantChatResponse(
     bool NeedsUserConfirmation,
     List<AssistantMedicationDraftDto> Medications,
     List<string> MissingFields,
-    List<string> SuggestedChips);
+    List<string> SuggestedChips,
+    LogActionDraftDto? LogDraft = null);
 
 public sealed class FastApiAssistantPhotoResult
 {
@@ -452,6 +478,7 @@ public sealed class FastApiAssistantPhotoResult
     [JsonPropertyName("translated_summary")] public string TranslatedSummary { get; set; } = string.Empty;
     [JsonPropertyName("reply")] public string Reply { get; set; } = string.Empty;
     [JsonPropertyName("medications")] public List<AssistantMedicationDraftDto> Medications { get; set; } = new();
+    [JsonPropertyName("vitals_draft")] public LabVitalDraftDto? VitalsDraft { get; set; }
     [JsonPropertyName("unclear_notes")] public List<string> UnclearNotes { get; set; } = new();
     [JsonPropertyName("missing_fields")] public List<string> MissingFields { get; set; } = new();
 }
@@ -469,7 +496,38 @@ public sealed record AssistantPhotoResponse(
     bool CanCommitStock,
     List<AssistantMedicationDraftDto> Medications,
     List<string> UnclearNotes,
-    List<string> MissingFields);
+    List<string> MissingFields,
+    LabVitalDraftDto? VitalsDraft = null);
+
+public sealed class RxDiffItemDto
+{
+    [JsonPropertyName("change_type")] public string ChangeType { get; set; } = "added";
+    [JsonPropertyName("drug_name")] public string DrugName { get; set; } = string.Empty;
+    [JsonPropertyName("previous_label")] public string? PreviousLabel { get; set; }
+    [JsonPropertyName("new_label")] public string NewLabel { get; set; } = string.Empty;
+    [JsonPropertyName("summary")] public string Summary { get; set; } = string.Empty;
+}
+
+public sealed class RxDiffResultDto
+{
+    [JsonPropertyName("provider")] public string Provider { get; set; } = "rx_diff_analyzer";
+    [JsonPropertyName("summary")] public string Summary { get; set; } = string.Empty;
+    [JsonPropertyName("items")] public List<RxDiffItemDto> Items { get; set; } = new();
+}
+
+public sealed class PreBriefResultDto
+{
+    [JsonPropertyName("provider")] public string Provider { get; set; } = "insights_summarizer";
+    [JsonPropertyName("summary")] public string Summary { get; set; } = string.Empty;
+    [JsonPropertyName("routine_tips")] public List<string> RoutineTips { get; set; } = new();
+    [JsonPropertyName("weakest_slot")] public string? WeakestSlot { get; set; }
+    [JsonPropertyName("disclaimer")] public string Disclaimer { get; set; } = string.Empty;
+}
+
+public sealed record AssistantCommitLogResponse(
+    int DosesMarked,
+    VitalReadingDto? VitalSaved,
+    string Message);
 
 public sealed record ConfirmChatPhotoRequest(
     string? DoctorName,

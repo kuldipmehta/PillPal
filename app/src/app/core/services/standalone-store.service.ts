@@ -1,21 +1,27 @@
 import { Injectable } from '@angular/core';
 import {
   AdherenceHistoryDto,
+  AppointmentDto,
   AssistantChatResponse,
+  AssistantCommitLogResponse,
   AssistantMedicationDraftDto,
   AssistantPhotoResponse,
-  AppointmentDto,
   AuditLogDto,
   CareCircleMemberDto,
   DoseEventDto,
+  LabVitalDraftDto,
+  LogActionDraftDto,
   LoginHistoryItemDto,
   ManualMedicationInput,
   ManualPrescriptionPayload,
   MedicationDto,
   NotificationDto,
   PersonDto,
+  PreBriefResultDto,
   PrescriptionDto,
   RegisterResponse,
+  RxDiffItemDto,
+  RxDiffResultDto,
   SafetyCheckResponse,
   UserDto,
   VitalCreatePayload,
@@ -850,6 +856,53 @@ export class StandaloneStoreService {
 
     const lower = raw.toLowerCase();
     const activeMeds = this.listMedications(personId).filter((m) => m.status === 'active');
+
+    const hasTook =
+      (/\b(took|i\s+took|taken|already\s+took|lidhi|lidhu|khadhi|le\s+li|le\s+liya|kha\s+li)\b/i.test(lower) ||
+        /લીધી|લીધું|ખાધી|લઈ લીધી|ली है|लिया|खाई|दवा ली/.test(lower)) &&
+      !/\b(add|start|prescribe)\b|ઉમેરો|जोड़ें/i.test(lower);
+    const bpM = lower.match(/(?:\bbp\b|blood\s*pressure|બીપી|बीपी)\s*[:\-is]*\s*(\d{2,3})\s*\/\s*(\d{2,3})/i) || lower.match(/\b(\d{2,3})\s*\/\s*(\d{2,3})\b/);
+    const sgM = lower.match(/(?:\bsugar\b|\bglucose\b|\bfbs\b|\bppbs\b|\brbs\b|શુગર|સુગર|शुगर)\s*[:\-is]*\s*(\d{2,3})/i);
+    const wtM = lower.match(/(?:\bweight\b|\bwt\b|વજન|वजन)\s*[:\-is]*\s*(\d{2,3}(?:\.\d+)?)\s*(?:kg|kgs)?/i);
+    const sysV = bpM ? Number(bpM[1]) : null;
+    const diaV = bpM ? Number(bpM[2]) : null;
+    const validBp = sysV && diaV && sysV >= 60 && sysV <= 260 && diaV >= 30 && diaV <= 180;
+    const sugV = sgM && Number(sgM[1]) >= 30 && Number(sgM[1]) <= 800 ? Number(sgM[1]) : null;
+    const wtV = wtM && Number(wtM[1]) >= 10 && Number(wtM[1]) <= 300 ? Number(wtM[1]) : null;
+
+    if (hasTook || validBp || sugV || wtV) {
+      const slot: LogActionDraftDto['dose_slot'] = hasTook
+        ? /\b(morning|savare|subah)\b|સવાર|सुबह/i.test(lower)
+          ? 'morning'
+          : /\b(noon|afternoon|bapore|dopahar)\b|બપોર|दोपहर/i.test(lower)
+            ? 'noon'
+            : /\b(night|raatre|raat|sham)\b|રાત|रात/i.test(lower)
+              ? 'night'
+              : 'all'
+        : null;
+      return {
+        intent: 'log_action',
+        provider: 'offline_talk_to_log',
+        blocked: false,
+        reply: 'Ready to log. Review below and tap Save Log to record it.',
+        can_commit_stock: true,
+        needs_user_confirmation: true,
+        medications: [],
+        log_draft: {
+          mark_dose_taken: hasTook,
+          dose_slot: slot,
+          systolic: validBp ? sysV : null,
+          diastolic: validBp ? diaV : null,
+          blood_sugar_mg_dl: sugV,
+          sugar_context: /after|pp|જમ્યા પછી|खाने के बाद/i.test(lower) ? 'after_meal' : 'fasting',
+          weight_kg: wtV,
+          note: raw.slice(0, 140),
+        },
+        missing_fields: [],
+        suggested_chips: [],
+      };
+    }
+
     const isQuestion =
       lower.includes('?') ||
       /\b(what|which|when|missed|running out|tonight|today|tomorrow|schedule|summary)\b/i.test(lower) ||
@@ -1038,8 +1091,148 @@ export class StandaloneStoreService {
       blocked: false,
       can_commit_stock: true,
       medications: drafts,
+      vitals_draft: this.extractVitalsLocal(rx.raw_ocr_text || ''),
       unclear_notes: [],
       missing_fields: [],
+    };
+  }
+
+  private extractVitalsLocal(rawText: string): LabVitalDraftDto | null {
+    const text = (rawText || '')
+      .replace(/[૦-૯]/g, (c) => String(c.charCodeAt(0) - '૦'.charCodeAt(0)))
+      .replace(/[०-९]/g, (c) => String(c.charCodeAt(0) - '०'.charCodeAt(0)));
+    if (!text.trim()) return null;
+    const bpM = text.match(/(?:\bBP\b|blood\s*pressure)\s*[:\-]?\s*(\d{2,3})\s*\/\s*(\d{2,3})/i);
+    const sgM = text.match(/\b(FBS|Fasting\s+(?:Blood\s+)?Sugar|PPBS|PP\s*Sugar|RBS|Blood\s+Sugar)\b(?:\s*\([^)\n]{1,45}\))?\s*[:\-]?\s*(\d{2,3}(?:\.\d+)?)/i);
+    const wtM = text.match(/\b(?:Wt|Weight)\b\s*[:\-]?\s*(\d{2,3}(?:\.\d+)?)/i);
+    const sys = bpM ? Number(bpM[1]) : null;
+    const dia = bpM ? Number(bpM[2]) : null;
+    const sug = sgM ? Math.round(Number(sgM[2])) : null;
+    const wt = wtM ? Number(wtM[1]) : null;
+    const labNotes: string[] = [];
+    const hba1c = text.match(/\bHbA1c\b\s*[:\-]?\s*(\d{1,2}(?:\.\d+)?)\s*%?/i);
+    if (hba1c) labNotes.push(`HbA1c: ${hba1c[1]}%`);
+    if (!sys && !sug && !wt && labNotes.length === 0) return null;
+    return {
+      systolic: sys,
+      diastolic: dia,
+      blood_sugar_mg_dl: sug,
+      sugar_context: sgM && /pp/i.test(sgM[1]) ? 'after_meal' : 'fasting',
+      weight_kg: wt,
+      lab_notes: labNotes,
+    };
+  }
+
+  commitAssistantLog(personId: string, payload: LogActionDraftDto): AssistantCommitLogResponse {
+    const db = this.load();
+    let dosesMarked = 0;
+    if (payload.mark_dose_taken) {
+      const todayStr = new Date().toDateString();
+      for (const ev of db.doses) {
+        if (ev.person_id !== personId) continue;
+        if (ev.status !== 'pending' && ev.status !== 'snoozed' && ev.status !== 'missed') continue;
+        if (new Date(ev.planned_at).toDateString() !== todayStr) continue;
+        const hr = new Date(ev.snoozed_until || ev.planned_at).getHours();
+        const match =
+          payload.dose_slot === 'morning'
+            ? hr < 12
+            : payload.dose_slot === 'noon'
+              ? hr >= 12 && hr < 17
+              : payload.dose_slot === 'night'
+                ? hr >= 17
+                : true;
+        if (!match) continue;
+        ev.status = 'taken';
+        ev.acted_at = new Date().toISOString();
+        ev.snoozed_until = undefined;
+        dosesMarked++;
+      }
+      if (dosesMarked > 0) this.save(db);
+    }
+
+    let vitalSaved: VitalReadingDto | null = null;
+    if (payload.systolic || payload.diastolic || payload.blood_sugar_mg_dl || payload.weight_kg) {
+      vitalSaved = this.addVital(personId, {
+        systolic: payload.systolic ?? null,
+        diastolic: payload.diastolic ?? null,
+        blood_sugar_mg_dl: payload.blood_sugar_mg_dl ?? null,
+        sugar_context: payload.sugar_context || 'fasting',
+        weight_kg: payload.weight_kg ?? null,
+        note: payload.note ?? null,
+      });
+    }
+    return {
+      doses_marked: dosesMarked,
+      vital_saved: vitalSaved,
+      message: dosesMarked > 0 || vitalSaved ? 'Saved via Talk-to-Log.' : 'No matching pending doses found for today.',
+    };
+  }
+
+  getPrescriptionDiff(personId: string, rxId: string, _lang = 'en'): RxDiffResultDto {
+    const db = this.load();
+    const rx = db.prescriptions.find((r) => r.id === rxId && r.person_id === personId);
+    if (!rx) return { provider: 'offline_diff', summary: '', items: [] };
+    const otherActive = db.prescriptions
+      .filter((r) => r.person_id === personId && r.id !== rxId)
+      .flatMap((r) => r.medications)
+      .filter((m) => m.status === 'active');
+
+    const items: RxDiffItemDto[] = rx.medications.map((m) => {
+      const mLower = m.drug_name_as_written.toLowerCase();
+      const match = otherActive.find((x) => x.drug_name_as_written.toLowerCase() === mLower);
+      const newLabel = `${m.drug_name_as_written} ${m.strength || ''}`.trim();
+      if (match) {
+        const exLabel = `${match.drug_name_as_written} ${match.strength || ''}`.trim();
+        if ((match.strength || '').toLowerCase() !== (m.strength || '').toLowerCase()) {
+          return {
+            change_type: 'strength_changed',
+            drug_name: m.drug_name_as_written,
+            previous_label: exLabel,
+            new_label: newLabel,
+            summary: `${m.drug_name_as_written}: strength changed (${match.strength} → ${m.strength})`,
+          };
+        }
+        return {
+          change_type: 'unchanged',
+          drug_name: m.drug_name_as_written,
+          previous_label: exLabel,
+          new_label: newLabel,
+          summary: `${newLabel} matches active routine`,
+        };
+      }
+      return {
+        change_type: 'added',
+        drug_name: m.drug_name_as_written,
+        new_label: newLabel,
+        summary: `New medicine added: ${newLabel}`,
+      };
+    });
+    const changes = items.filter((i) => i.change_type !== 'unchanged').length;
+    return {
+      provider: 'offline_diff',
+      summary: `Compared with your active routine: ${changes} change(s) or new item(s) detected.`,
+      items,
+    };
+  }
+
+  getPreVisitInsights(personId: string, _lang = 'en'): PreBriefResultDto {
+    const hist = this.getHistory(personId);
+    const vits = hist.vitals || [];
+    const bp = vits.find((v) => v.systolic && v.diastolic);
+    const sug = vits.find((v) => v.blood_sugar_mg_dl);
+    const parts = [
+      `Over the last 30 days, ${hist.person_name} achieved ${hist.summary.adherence_rate_percent}% adherence (${hist.summary.taken} taken, ${hist.summary.missed} missed).`,
+    ];
+    if (bp) parts.push(`Latest BP: ${bp.systolic}/${bp.diastolic} mmHg.`);
+    if (sug) parts.push(`Latest Blood Sugar: ${sug.blood_sugar_mg_dl} mg/dL.`);
+    return {
+      provider: 'offline_insights',
+      summary: parts.join(' '),
+      routine_tips:
+        hist.summary.missed > 0
+          ? ['Review missed dose slots and adjust Meal Settings by 15–30 minutes if needed.']
+          : ['Great consistency — zero missed doses recorded.'],
+      disclaimer: 'Summary of recorded reminders and vitals only — not medical advice.',
     };
   }
 

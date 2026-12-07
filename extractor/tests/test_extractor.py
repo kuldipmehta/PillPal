@@ -142,3 +142,89 @@ def test_assistant_photo_translates_prescription_into_gujarati_and_prepares_stoc
     assert "સવારે" in data["translated_summary"]
     assert "જમ્યા પહેલાં" in data["translated_summary"]
     assert "દિવસ" in data["translated_summary"]
+
+
+def test_talk_to_log_parses_combined_gujarati_dose_and_vitals():
+    resp = client.post(
+        "/api/v1/assistant/parse",
+        json={
+            "message": "સવારની દવા લીધી અને બીપી ૧૩૦/૮૫ અને શુગર 118",
+            "language": "gu",
+            "existing_medications": [],
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["intent"] == "log_action"
+    log = data["log_draft"]
+    assert log["mark_dose_taken"] is True
+    assert log["dose_slot"] == "morning"
+    assert log["systolic"] == 130
+    assert log["diastolic"] == 85
+    assert log["blood_sugar_mg_dl"] == 118
+
+
+def test_lab_report_extraction_parses_bp_sugar_weight_and_hba1c():
+    report = (
+        "City Diagnostics Lab Report\n"
+        "BP: 128/82 mmHg\n"
+        "FBS (Fasting Blood Sugar): 114 mg/dL\n"
+        "HbA1c: 6.8%\n"
+        "Weight: 67.5 kg\n"
+    )
+    resp = client.post("/api/v1/extract", data={"ocr_text_override": report})
+    assert resp.status_code == 200, resp.text
+    vitals = resp.json()["vitals_draft"]
+    assert vitals["systolic"] == 128
+    assert vitals["diastolic"] == 82
+    assert vitals["blood_sugar_mg_dl"] == 114
+    assert vitals["sugar_context"] == "fasting"
+    assert vitals["weight_kg"] == 67.5
+    assert any("HbA1c: 6.8%" in n for n in vitals["lab_notes"])
+
+
+def test_rx_diff_and_pre_brief_work_without_llm_key():
+    diff_resp = client.post(
+        "/api/v1/rx/diff",
+        json={
+            "language": "en",
+            "incoming_medications": [
+                {"drug_name_as_written": "Metformin", "strength": "1000 mg", "frequency": "1-0-1", "food_timing": "after_food"},
+                {"drug_name_as_written": "Telma", "strength": "40 mg", "frequency": "OD", "food_timing": "after_food"},
+                {"drug_name_as_written": "Dolo", "strength": "650 mg", "frequency": "OD", "food_timing": "after_food"},
+            ],
+            "existing_medications": [
+                {"id": "m1", "drug_name_as_written": "Metformin", "strength": "500 mg", "frequency": "1-0-1", "food_timing": "after_food"},
+                {"id": "m2", "drug_name_as_written": "Telmisartan", "strength": "40 mg", "frequency": "OD", "food_timing": "after_food"},
+            ],
+        },
+    )
+    assert diff_resp.status_code == 200, diff_resp.text
+    items = diff_resp.json()["items"]
+    assert items[0]["change_type"] == "strength_changed"
+    assert items[1]["change_type"] == "possible_duplicate_salt"
+    assert items[2]["change_type"] == "added"
+
+    brief_resp = client.post(
+        "/api/v1/insights/pre-brief",
+        json={
+            "person_name": "Kantilal",
+            "language": "en",
+            "days": 30,
+            "total_events": 30,
+            "taken": 24,
+            "skipped": 1,
+            "missed": 5,
+            "adherence_rate_percent": 80.0,
+            "morning_missed": 1,
+            "noon_missed": 0,
+            "night_missed": 4,
+            "avg_bp": "132/84",
+            "avg_sugar_mg_dl": 122,
+        },
+    )
+    assert brief_resp.status_code == 200, brief_resp.text
+    brief = brief_resp.json()
+    assert brief["weakest_slot"] == "night"
+    assert "80.0%" in brief["summary"]
+    assert len(brief["routine_tips"]) >= 1

@@ -167,8 +167,57 @@ export interface AssistantMedicationDraftDto {
   confidence: number;
 }
 
+export interface LogActionDraftDto {
+  mark_dose_taken: boolean;
+  dose_slot?: 'morning' | 'noon' | 'night' | 'all' | null;
+  drug_hint?: string | null;
+  systolic?: number | null;
+  diastolic?: number | null;
+  blood_sugar_mg_dl?: number | null;
+  sugar_context?: 'fasting' | 'after_meal' | 'random';
+  weight_kg?: number | null;
+  note?: string | null;
+}
+
+export interface LabVitalDraftDto {
+  systolic?: number | null;
+  diastolic?: number | null;
+  blood_sugar_mg_dl?: number | null;
+  sugar_context?: string;
+  weight_kg?: number | null;
+  lab_notes?: string[];
+}
+
+export interface AssistantCommitLogResponse {
+  doses_marked: number;
+  vital_saved?: VitalReadingDto | null;
+  message: string;
+}
+
+export interface RxDiffItemDto {
+  change_type: 'added' | 'strength_changed' | 'schedule_changed' | 'possible_duplicate_salt' | 'unchanged';
+  drug_name: string;
+  previous_label?: string | null;
+  new_label: string;
+  summary: string;
+}
+
+export interface RxDiffResultDto {
+  provider: string;
+  summary: string;
+  items: RxDiffItemDto[];
+}
+
+export interface PreBriefResultDto {
+  provider: string;
+  summary: string;
+  routine_tips: string[];
+  weakest_slot?: string | null;
+  disclaimer: string;
+}
+
 export interface AssistantChatResponse {
-  intent: 'add_medication' | 'refill' | 'routine_question' | 'clarify' | 'safety_blocked';
+  intent: 'add_medication' | 'refill' | 'routine_question' | 'log_action' | 'clarify' | 'safety_blocked';
   provider: string;
   blocked: boolean;
   safety_category?: string | null;
@@ -176,6 +225,7 @@ export interface AssistantChatResponse {
   can_commit_stock: boolean;
   needs_user_confirmation: boolean;
   medications: AssistantMedicationDraftDto[];
+  log_draft?: LogActionDraftDto | null;
   missing_fields: string[];
   suggested_chips: string[];
 }
@@ -192,6 +242,7 @@ export interface AssistantPhotoResponse {
   safety_category?: string | null;
   can_commit_stock: boolean;
   medications: AssistantMedicationDraftDto[];
+  vitals_draft?: LabVitalDraftDto | null;
   unclear_notes: string[];
   missing_fields: string[];
 }
@@ -1189,6 +1240,41 @@ export class PillPalApiService {
       (headers) =>
         firstValueFrom(
           this.http.delete<void>(this.cfg.endpoint(`/api/v1/prescriptions/${rxId}/draft`), { headers }),
+        ),
+    );
+  }
+
+  async commitAssistantLog(token: string, personId: string, payload: LogActionDraftDto): Promise<AssistantCommitLogResponse> {
+    const res = await this.dispatch(
+      token,
+      () => this.store.commitAssistantLog(personId, payload),
+      (headers) =>
+        firstValueFrom(
+          this.http.post<AssistantCommitLogResponse>(this.cfg.endpoint(`/api/v1/persons/${personId}/assistant/commit-log`), payload, { headers }),
+        ),
+    );
+    await this.syncAllAlarms(token).catch(() => 0);
+    return res;
+  }
+
+  getPrescriptionDiff(token: string, personId: string, rxId: string, lang = 'en'): Promise<RxDiffResultDto> {
+    return this.dispatch(
+      token,
+      () => this.store.getPrescriptionDiff(personId, rxId, lang),
+      (headers) =>
+        firstValueFrom(
+          this.http.get<RxDiffResultDto>(this.cfg.endpoint(`/api/v1/persons/${personId}/prescriptions/${rxId}/diff?lang=${encodeURIComponent(lang)}`), { headers }),
+        ),
+    );
+  }
+
+  getPreVisitInsights(token: string, personId: string, lang = 'en'): Promise<PreBriefResultDto> {
+    return this.dispatch(
+      token,
+      () => this.store.getPreVisitInsights(personId, lang),
+      (headers) =>
+        firstValueFrom(
+          this.http.get<PreBriefResultDto>(this.cfg.endpoint(`/api/v1/persons/${personId}/insights?days=30&lang=${encodeURIComponent(lang)}`), { headers }),
         ),
     );
   }

@@ -13,8 +13,10 @@ from app.schemas import (
     AssistantParseResult,
     AssistantPhotoParseResult,
     ExistingMedicationRef,
+    LabVitalDraft,
+    LogActionDraft,
 )
-from app.services.extraction import extract_prescription
+from app.services.extraction import extract_prescription, extract_vitals_and_labs
 from app.services.validation import default_times_for_frequency, normalize_frequency
 
 _DIGIT_TRANS = str.maketrans("૦૧૨૩૪૫૬૭૮૯०१२३४५६७८९", "01234567890123456789")
@@ -628,9 +630,113 @@ async def _try_openai_parse(req: AssistantParseRequest, api_key: str) -> Optiona
     )
 
 
+def _try_parse_log_action(norm_msg: str, lower: str, language: str) -> Optional[AssistantParseResult]:
+    """Detects natural EN/HI/GU Talk-to-Log statements for marking doses taken and/or logging BP, Sugar, Weight."""
+    took_words = (
+        "took ", "i took", "taken", "marked ", "already took", "completed ",
+        "lidhi", "lidhu", "khadhi", "le li", "le liya", "kha li", "kha liya",
+        "લીધી", "લીધું", "ખાધી", "લઈ લીધી",
+        "ली", "लिया", "ली है", "खाई", "खा ली",
+    )
+    is_add_word = _contains_any(lower, ("add ", "start ", "prescribe", "ઉમેરો", "શરૂ", "जोड़ें", "शुरू"))
+    has_took = _contains_any(lower, took_words) and not is_add_word
+
+    bp_m = re.search(r"(?:\bbp\b|blood\s*pressure|બીપી|बीपी)\s*[:\-is]*\s*(\d{2,3})\s*/\s*(\d{2,3})", lower)
+    if not bp_m:
+        bp_m = re.search(r"\b(\d{2,3})\s*/\s*(\d{2,3})\b", lower)
+    sys_v: Optional[int] = None
+    dia_v: Optional[int] = None
+    if bp_m:
+        sv, dv = int(bp_m.group(1)), int(bp_m.group(2))
+        if 60 <= sv <= 260 and 30 <= dv <= 180:
+            sys_v, dia_v = sv, dv
+
+    sug_m = re.search(r"(?:\bsugar\b|\bglucose\b|\bfbs\b|\bppbs\b|\brbs\b|શુગર|સુગર|शुगर)\s*[:\-is]*\s*(\d{2,3})", lower)
+    sug_v: Optional[int] = None
+    sug_ctx = "fasting"
+    if sug_m:
+        val = int(sug_m.group(1))
+        if 30 <= val <= 800:
+            sug_v = val
+            if _contains_any(lower, ("after", "pp", "meal", "jamya pachi", "જમ્યા પછી", "खाने के बाद")):
+                sug_ctx = "after_meal"
+            elif _contains_any(lower, ("random", "anytime", "rbs", "ગમે ત્યારે", "कभी भी")):
+                sug_ctx = "random"
+
+    wt_m = re.search(r"(?:\bweight\b|\bwt\b|વજન|वजन)\s*[:\-is]*\s*(\d{2,3}(?:\.\d+)?)\s*(?:kg|kgs)?", lower)
+    wt_v: Optional[float] = None
+    if wt_m:
+        wv = float(wt_m.group(1))
+        if 10.0 <= wv <= 300.0:
+            wt_v = wv
+
+    if not has_took and sys_v is None and sug_v is None and wt_v is None:
+        return None
+
+    slot: Optional[str] = None
+    if has_took:
+        if _contains_any(lower, MORNING_WORDS):
+            slot = "morning"
+        elif _contains_any(lower, NOON_WORDS):
+            slot = "noon"
+        elif _contains_any(lower, NIGHT_WORDS):
+            slot = "night"
+        else:
+            slot = "all"
+
+    log = LogActionDraft(
+        mark_dose_taken=has_took,
+        dose_slot=slot,  # type: ignore[arg-type]
+        systolic=sys_v,
+        diastolic=dia_v,
+        blood_sugar_mg_dl=sug_v,
+        sugar_context=sug_ctx,  # type: ignore[arg-type]
+        weight_kg=wt_v,
+        note=norm_msg[:140],
+    )
+
+    l = (language or "en").lower()
+    parts: List[str] = []
+    if has_took:
+        slot_lbl = {
+            "en": {"morning": "Morning dose", "noon": "Afternoon dose", "night": "Night dose", "all": "Due dose(s)"},
+            "hi": {"morning": "सुबह की दवा", "noon": "दोपहर की दवा", "night": "रात की दवा", "all": "बाकी दवा"},
+            "gu": {"morning": "સવારની દવા", "noon": "બપોરની દવા", "night": "રાતની દવા", "all": "બાકી દવા"},
+        }.get(l, {"morning": "Morning dose", "noon": "Afternoon dose", "night": "Night dose", "all": "Due dose(s)"})
+        parts.append(slot_lbl.get(slot or "all", "Dose"))
+    if sys_v and dia_v:
+        parts.append(f"BP {sys_v}/{dia_v}")
+    if sug_v:
+        parts.append(f"Sugar {sug_v} mg/dL")
+    if wt_v:
+        parts.append(f"{wt_v} kg")
+
+    joined = " + ".join(parts)
+    if l == "gu":
+        reply = f"તૈયાર છે: {joined}. નીચે 'Save Log' દબાવો એટલે નોંધાઈ જશે."
+    elif l == "hi":
+        reply = f"तैयार है: {joined}। नीचे 'Save Log' दबाएँ ताकि यह लॉग सेव हो जाए।"
+    else:
+        reply = f"Ready to log: {joined}. Review below and tap Save Log to record it."
+
+    return AssistantParseResult(
+        intent="log_action",
+        provider="talk_to_log_assistant",
+        reply=reply,
+        medications=[],
+        log_draft=log,
+        suggested_chips=[],
+        needs_user_confirmation=True,
+    )
+
+
 async def parse_assistant_message(req: AssistantParseRequest) -> AssistantParseResult:
     norm_msg = _norm_digits(req.message).strip()
     lower = norm_msg.lower()
+
+    log_hit = _try_parse_log_action(norm_msg, lower, req.language)
+    if log_hit is not None:
+        return log_hit
 
     is_question = _contains_any(lower, QUESTION_KEYWORDS) or ("?" in norm_msg and not _contains_any(lower, ("add", "refill", "ઉમેરો", "जोड़ें")))
     if is_question:
@@ -648,6 +754,61 @@ async def parse_assistant_message(req: AssistantParseRequest) -> AssistantParseR
             ai_res = await _try_openai_parse(req, settings.openai_api_key)
             if ai_res is not None:
                 return ai_res
+        except Exception:
+            pass
+    elif settings.gemini_api_key:
+        try:
+            gemini_url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent"
+                f"?key={settings.gemini_api_key}"
+            )
+            prompt = (
+                "You are PillPal's multilingual medication entry parser (EN/HI/GU/Hinglish/Gujlish). Never give medical advice. "
+                f"Language: {req.language}. Message: {req.message}. "
+                'Return strict JSON: {"intent":"add_medication|refill|routine_question|clarify","reply":"short message",'
+                '"medications":[{"drug_name_as_written":"","strength":"","form":"tablet","morning":true,"noon":false,"night":false,'
+                '"food_timing":"after_food","duration_days":null,"quantity":null,"action_mode":"add"}],"missing_fields":[]}'
+            )
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                resp = await client.post(
+                    gemini_url,
+                    json={
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {"responseMimeType": "application/json"},
+                    },
+                )
+                resp.raise_for_status()
+                cands = resp.json().get("candidates") or []
+                parts = (cands[0].get("content") or {}).get("parts") or [] if cands else []
+                raw = json.loads(parts[0]["text"]) if parts else {}
+                g_meds = raw.get("medications") or []
+                if g_meds:
+                    drafts_g = [
+                        AssistantMedicationDraft(
+                            drug_name_as_written=str(it.get("drug_name_as_written") or "").strip(),
+                            strength=str(it.get("strength") or "").strip(),
+                            form=str(it.get("form") or "tablet").lower(),
+                            frequency=f"{1 if it.get('morning', True) else 0}-{1 if it.get('noon', False) else 0}-{1 if it.get('night', False) else 0}",
+                            morning=bool(it.get("morning", True)),
+                            noon=bool(it.get("noon", False)),
+                            night=bool(it.get("night", False)),
+                            schedule_times=_slots_to_times(bool(it.get("morning", True)), bool(it.get("noon", False)), bool(it.get("night", False))),
+                            food_timing=str(it.get("food_timing") or "after_food"),
+                            duration_days=it.get("duration_days"),
+                            quantity=it.get("quantity"),
+                            action_mode="add",
+                        )
+                        for it in g_meds
+                        if len(str(it.get("drug_name_as_written") or "").strip()) >= 2
+                    ]
+                    if drafts_g:
+                        return AssistantParseResult(
+                            intent=raw.get("intent", "add_medication"),
+                            provider="gemini_assistant",
+                            reply=str(raw.get("reply") or _localized_reply(req.language, "add_medication", drafts_g, [])),
+                            medications=drafts_g,
+                            needs_user_confirmation=True,
+                        )
         except Exception:
             pass
 
@@ -921,8 +1082,83 @@ async def _try_openai_vision_chat(
         translated_summary=summary,
         reply=reply,
         medications=drafts,
+        vitals_draft=extract_vitals_and_labs(str(raw.get("raw_text") or "")),
         unclear_notes=unclear,
         missing_fields=all_missing,
+    )
+
+
+async def _try_gemini_vision_chat(
+    file_bytes: bytes,
+    content_type: str,
+    note: str,
+    language: str,
+    existing: List[ExistingMedicationRef],
+    api_key: str,
+    model: str = "gemini-2.0-flash",
+) -> Optional[AssistantPhotoParseResult]:
+    b64 = base64.b64encode(file_bytes).decode("ascii")
+    lang_name = {"gu": "Gujarati", "hi": "Hindi", "en": "English"}.get((language or "en").lower(), "English")
+    prompt = (
+        f"Read this prescription or lab report image and summarize medicines, timings, and any BP/sugar/weight lab numbers in {lang_name}. "
+        f"Note: {note or 'none'}. NEVER invent unclear values or give medical advice. Return strict JSON: "
+        '{"doctor_name":null,"raw_text":"","translated_summary":"","unclear_notes":[],"medications":[{"drug_name_as_written":"","strength":"","form":"tablet","morning":true,"noon":false,"night":false,"food_timing":"after_food","duration_days":null,"quantity":null}]}'
+    )
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.post(
+            url,
+            json={
+                "contents": [{"parts": [{"text": prompt}, {"inline_data": {"mime_type": content_type, "data": b64}}]}],
+                "generationConfig": {"responseMimeType": "application/json"},
+            },
+        )
+        resp.raise_for_status()
+        cands = resp.json().get("candidates") or []
+        parts = (cands[0].get("content") or {}).get("parts") or [] if cands else []
+        raw = json.loads(parts[0]["text"]) if parts else None
+    if not raw:
+        return None
+    drafts: List[AssistantMedicationDraft] = []
+    for item in raw.get("medications") or []:
+        name = str(item.get("drug_name_as_written") or "").strip()
+        if len(name) < 2:
+            continue
+        m = bool(item.get("morning", True))
+        n = bool(item.get("noon", False))
+        e = bool(item.get("night", False))
+        times = _slots_to_times(m, n, e)
+        matched = _match_existing(name, name.lower(), existing)
+        drafts.append(
+            AssistantMedicationDraft(
+                drug_name_as_written=name,
+                strength=str(item.get("strength") or "").strip(),
+                form=str(item.get("form") or "tablet").lower(),
+                frequency=f"{1 if m else 0}-{1 if n else 0}-{1 if e else 0}",
+                morning=m,
+                noon=n,
+                night=e,
+                schedule_times=times,
+                food_timing=str(item.get("food_timing") or "after_food"),
+                duration_days=item.get("duration_days"),
+                quantity=item.get("quantity"),
+                matched_existing_med_id=matched.id if matched else None,
+                matched_existing_med_name=matched.drug_name_as_written if matched else None,
+            )
+        )
+    raw_text = str(raw.get("raw_text") or "")
+    vitals = extract_vitals_and_labs(raw_text)
+    summary = str(raw.get("translated_summary") or "").strip() or build_localized_rx_summary(language, raw.get("doctor_name"), drafts)
+    reply = _localized_reply(language, "add_medication" if drafts else "clarify", drafts, [])
+    return AssistantPhotoParseResult(
+        provider="gemini_vision_translator",
+        doctor_name=raw.get("doctor_name"),
+        raw_text=raw_text,
+        translated_summary=summary,
+        reply=reply,
+        medications=drafts,
+        vitals_draft=vitals,
+        unclear_notes=[str(x) for x in (raw.get("unclear_notes") or [])],
     )
 
 
@@ -939,15 +1175,25 @@ async def parse_assistant_photo(
     ct = (content_type or "image/jpeg").lower()
     settings = get_settings()
 
-    if file_bytes and ct.startswith("image/") and settings.openai_api_key and not ocr_text_override:
-        try:
-            ai_res = await _try_openai_vision_chat(
-                file_bytes, ct, note, language, existing_medications, settings.openai_api_key
-            )
-            if ai_res is not None:
-                return ai_res
-        except Exception:
-            pass
+    if file_bytes and ct.startswith("image/") and not ocr_text_override:
+        if settings.openai_api_key:
+            try:
+                ai_res = await _try_openai_vision_chat(
+                    file_bytes, ct, note, language, existing_medications, settings.openai_api_key
+                )
+                if ai_res is not None:
+                    return ai_res
+            except Exception:
+                pass
+        if settings.gemini_api_key:
+            try:
+                ai_res = await _try_gemini_vision_chat(
+                    file_bytes, ct, note, language, existing_medications, settings.gemini_api_key, settings.gemini_model
+                )
+                if ai_res is not None:
+                    return ai_res
+            except Exception:
+                pass
 
     extracted = await extract_prescription(
         file_bytes=file_bytes,
@@ -1034,6 +1280,7 @@ async def parse_assistant_photo(
         translated_summary=translated_summary,
         reply=reply,
         medications=drafts,
+        vitals_draft=extracted.vitals_draft,
         unclear_notes=unclear,
         missing_fields=all_missing,
     )
