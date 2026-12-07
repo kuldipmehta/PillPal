@@ -1080,6 +1080,158 @@ ion-content {
   color: #be123c;
 }
 
+.pp-vitals-card,
+.pp-vitals-card * {
+  box-sizing: border-box;
+}
+
+.pp-vitals-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pp-vitals-title {
+  font-size: 0.98em;
+  color: #0f172a;
+}
+
+.pp-vitals-time {
+  font-size: 0.76em;
+  font-weight: 700;
+  color: #64748b;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+
+.pp-vitals-snap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.pp-vital-snap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #f0fdfa;
+  border: 1px solid #ccfbf1;
+  border-radius: 12px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+
+.pp-vital-snap.sugar {
+  background: #eff6ff;
+  border-color: #dbeafe;
+}
+
+.pp-vital-snap.weight {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+.pp-vital-snap small {
+  font-size: 0.72em;
+  font-weight: 700;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pp-vital-snap strong {
+  font-size: 0.96em;
+  color: #0f766e;
+  line-height: 1.2;
+}
+
+.pp-vital-snap.sugar strong {
+  color: #1d4ed8;
+}
+
+.pp-vital-snap.weight strong {
+  color: #0f172a;
+}
+
+.pp-vital-snap strong span {
+  font-size: 0.72em;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.pp-vitals-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pp-vitals-bp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: end;
+}
+
+.pp-vitals-slash {
+  font-size: 1.25em;
+  font-weight: 700;
+  color: #94a3b8;
+  padding-bottom: 11px;
+  user-select: none;
+}
+
+.pp-vitals-pair-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 10px;
+}
+
+.pp-vitals-card .pp-label {
+  font-size: 0.78em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pp-vitals-card .pp-input {
+  min-width: 0;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+}
+
+.pp-seg.pp-seg-3 {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  width: 100%;
+  gap: 4px;
+  padding: 4px;
+  background: #f1f5f9;
+  border-radius: 14px;
+}
+
+.pp-seg.pp-seg-3 button {
+  min-height: 38px;
+  font-size: 0.8em;
+  padding: 6px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pp-vitals-submit {
+  margin-top: 2px;
+  width: 100%;
+}
+
 .pp-desktop-layout {
   display: flex;
   min-height: calc(100vh - 34px);

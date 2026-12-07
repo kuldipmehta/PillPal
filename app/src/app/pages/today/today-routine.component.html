@@ -556,32 +556,49 @@
       </div>
     </div>
 
-    <div class="pp-card">
-      <div class="pp-card-head" style="margin-bottom:8px;">
-        <div class="pp-inline" style="gap:8px;">
+    <div class="pp-card pp-vitals-card">
+      <div class="pp-vitals-head">
+        <div class="pp-inline" style="gap:8px;min-width:0;">
           <span class="pp-logo-badge teal sm"><ion-icon name="heart-outline"></ion-icon></span>
-          <strong>{{ t('vitalsCardTitle') }}</strong>
+          <strong class="pp-vitals-title">{{ t('vitalsCardTitle') }}</strong>
         </div>
-        <span *ngIf="latestVital as lv" class="pp-muted-sm">
+        <span *ngIf="latestVital as lv" class="pp-vitals-time">
           {{ lv.recorded_at | date:'MMM d, h:mm a' }}
         </span>
       </div>
 
-      <div *ngIf="latestVital as lv" class="pp-vitals-latest">
-        <span *ngIf="lv.systolic && lv.diastolic" class="pp-vital-chip">BP {{ lv.systolic }}/{{ lv.diastolic }}</span>
-        <span *ngIf="lv.blood_sugar_mg_dl" class="pp-vital-chip sugar">{{ t('sugarShortLbl') }} {{ lv.blood_sugar_mg_dl }} mg/dL ({{ t('sugarCtx_' + (lv.sugar_context || 'fasting')) }})</span>
-        <span *ngIf="lv.weight_kg" class="pp-vital-chip">{{ lv.weight_kg }} kg</span>
+      <div *ngIf="latestVital as lv" class="pp-vitals-snap-grid">
+        <div *ngIf="lv.systolic && lv.diastolic" class="pp-vital-snap">
+          <small>BP</small>
+          <strong>{{ lv.systolic }}/{{ lv.diastolic }} <span>mmHg</span></strong>
+        </div>
+        <div *ngIf="lv.blood_sugar_mg_dl" class="pp-vital-snap sugar">
+          <small>{{ t('sugarShortLbl') }} · {{ t('sugarCtx_' + (lv.sugar_context || 'fasting')) }}</small>
+          <strong>{{ lv.blood_sugar_mg_dl }} <span>mg/dL</span></strong>
+        </div>
+        <div *ngIf="lv.weight_kg" class="pp-vital-snap weight">
+          <small>{{ t('weightLbl') }}</small>
+          <strong>{{ lv.weight_kg }} <span>kg</span></strong>
+        </div>
       </div>
 
-      <form *ngIf="!isReadOnly" (ngSubmit)="logVitalReading()" class="pp-stack" style="margin-top:8px;">
-        <div class="pp-field-row pp-field-row-3">
+      <form *ngIf="!isReadOnly" (ngSubmit)="logVitalReading()" class="pp-vitals-form">
+        <div class="pp-vitals-bp-row">
           <label class="pp-field">
             <span class="pp-label">{{ t('bpSysLbl') }}</span>
             <input class="pp-input" type="number" inputmode="numeric" placeholder="120" [(ngModel)]="vitalSystolic" name="vitalSys" />
           </label>
+          <span class="pp-vitals-slash" aria-hidden="true">/</span>
           <label class="pp-field">
             <span class="pp-label">{{ t('bpDiaLbl') }}</span>
             <input class="pp-input" type="number" inputmode="numeric" placeholder="80" [(ngModel)]="vitalDiastolic" name="vitalDia" />
+          </label>
+        </div>
+
+        <div class="pp-vitals-pair-row">
+          <label class="pp-field">
+            <span class="pp-label">{{ t('sugarLbl') }}</span>
+            <input class="pp-input" type="number" inputmode="numeric" placeholder="110" [(ngModel)]="vitalSugar" name="vitalSug" />
           </label>
           <label class="pp-field">
             <span class="pp-label">{{ t('weightLbl') }}</span>
@@ -589,23 +606,17 @@
           </label>
         </div>
 
-        <div class="pp-field-row">
-          <label class="pp-field">
-            <span class="pp-label">{{ t('sugarLbl') }}</span>
-            <input class="pp-input" type="number" inputmode="numeric" placeholder="110" [(ngModel)]="vitalSugar" name="vitalSug" />
-          </label>
-          <div class="pp-field">
-            <span class="pp-label">{{ t('sugarTimingLbl') }}</span>
-            <div class="pp-seg pp-seg-compact">
-              <button type="button" [class.on]="vitalSugarContext === 'fasting'" (click)="vitalSugarContext = 'fasting'">{{ t('sugarCtx_fasting') }}</button>
-              <button type="button" [class.on]="vitalSugarContext === 'after_meal'" (click)="vitalSugarContext = 'after_meal'">{{ t('sugarCtx_after_meal') }}</button>
-              <button type="button" [class.on]="vitalSugarContext === 'random'" (click)="vitalSugarContext = 'random'">{{ t('sugarCtx_random') }}</button>
-            </div>
+        <div class="pp-field">
+          <span class="pp-label">{{ t('sugarTimingLbl') }}</span>
+          <div class="pp-seg pp-seg-3">
+            <button type="button" [class.on]="vitalSugarContext === 'fasting'" (click)="vitalSugarContext = 'fasting'">{{ t('sugarCtx_fasting') }}</button>
+            <button type="button" [class.on]="vitalSugarContext === 'after_meal'" (click)="vitalSugarContext = 'after_meal'">{{ t('sugarCtx_after_meal') }}</button>
+            <button type="button" [class.on]="vitalSugarContext === 'random'" (click)="vitalSugarContext = 'random'">{{ t('sugarCtx_random') }}</button>
           </div>
         </div>
 
         <div *ngIf="vitalError" class="pp-alert pp-alert-error">{{ vitalError }}</div>
-        <button type="submit" class="pp-primary-btn" [disabled]="savingVital">{{ savingVital ? t('saving') : t('logVitalBtn') }}</button>
+        <button type="submit" class="pp-primary-btn pp-vitals-submit" [disabled]="savingVital">{{ savingVital ? t('saving') : t('logVitalBtn') }}</button>
       </form>
     </div>
 
