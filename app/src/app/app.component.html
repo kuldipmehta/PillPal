@@ -32,16 +32,16 @@
       <div class="pp-login-grid">
         <div class="pp-login-hero">
           <svg class="pp-hero-watermark" viewBox="0 0 180 180" aria-hidden="true">
-            <path d="M90 14L154 40V92C154 134 126 164 90 174C54 164 26 134 26 92V40L90 14Z" fill="none" stroke="white" stroke-width="5"/>
-            <rect x="64" y="68" width="52" height="24" rx="12" transform="rotate(-35 90 80)" fill="none" stroke="white" stroke-width="5"/>
+            <g transform="rotate(-26 90 90)">
+              <rect x="62" y="34" width="56" height="112" rx="28" fill="none" stroke="white" stroke-width="5"/>
+              <line x1="62" y1="90" x2="118" y2="90" stroke="white" stroke-width="4"/>
+            </g>
           </svg>
 
           <div>
             <div class="pp-login-hero-top">
               <div class="pp-brand-row">
-                <span class="pp-logo-badge">
-                  <ion-icon name="shield-checkmark-outline"></ion-icon>
-                </span>
+                <app-pill-logo [size]="36" variant="glass"></app-pill-logo>
                 <span>PillPal</span>
               </div>
 
@@ -67,8 +67,15 @@
               </div>
             </div>
 
-            <h1>{{ t('heroTitle') }}</h1>
-            <p class="pp-hero-desc">{{ t('heroSub') }}</p>
+            <div class="pp-login-adult-showcase">
+              <div class="pp-adult-art-frame">
+                <img src="/assets/adult-taking-pill.png" alt="Taking daily medicine" />
+              </div>
+              <div class="pp-login-adult-copy">
+                <h1>{{ t('heroTitle') }}</h1>
+                <p class="pp-hero-desc">{{ t('heroSub') }}</p>
+              </div>
+            </div>
           </div>
 
           <div class="pp-trust-row">
@@ -294,7 +301,7 @@
         <!-- Desktop Sidebar (Matches Screenshot 4) -->
         <aside *ngIf="activePerson" class="pp-sidebar no-print">
           <div class="pp-side-brand">
-            <span class="pp-logo-badge teal"><ion-icon name="shield-checkmark-outline"></ion-icon></span>
+            <app-pill-logo [size]="38"></app-pill-logo>
             <div>
               <div class="pp-side-brand-title">PillPal</div>
               <div class="pp-side-brand-sub">{{ t('appSubtitle') }}</div>
@@ -334,7 +341,7 @@
           <div class="pp-sticky-top no-print">
             <header class="pp-app-header">
               <div class="pp-header-brand">
-                <span class="pp-logo-badge teal sm"><ion-icon name="shield-checkmark-outline"></ion-icon></span>
+                <app-pill-logo [size]="30"></app-pill-logo>
                 <span>PillPal</span>
               </div>
 
@@ -848,7 +855,7 @@
       </div>
 
       <div class="pp-ringing-emblem">
-        <ion-icon name="medkit-outline"></ion-icon>
+        <img src="/assets/adult-taking-pill.png" alt="Take medicine reminder" class="pp-ringing-adult-img" />
       </div>
 
       <h2 class="pp-ringing-title">{{ al.title }}</h2>

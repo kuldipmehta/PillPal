@@ -4,12 +4,13 @@ import { IonButton, IonIcon } from '@ionic/angular/standalone';
 import { LanguageCode, tr } from '../../core/i18n/translations';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
+import { PillPalLogoComponent } from '../../core/components/pillpal-logo.component';
 import { AdherenceHistoryDto, PillPalApiService, PreBriefResultDto, VitalReadingDto } from '../../core/services/pillpal-api.service';
 
 @Component({
   selector: 'app-doctor-history',
   standalone: true,
-  imports: [CommonModule, IonButton, IonIcon],
+  imports: [CommonModule, IonButton, IonIcon, PillPalLogoComponent],
   templateUrl: './doctor-history.component.html',
 })
 export class DoctorHistoryComponent implements OnChanges {

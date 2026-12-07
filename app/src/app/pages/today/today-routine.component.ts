@@ -5,6 +5,7 @@ import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { IonIcon } from '@ionic/angular/standalone';
 import { LANGUAGES, LanguageCode, SPEECH_LOCALES, tr } from '../../core/i18n/translations';
+import { PillPalLogoComponent } from '../../core/components/pillpal-logo.component';
 import {
   AdherenceHistoryDto,
   DoseEventDto,
@@ -19,7 +20,7 @@ import { AlarmDiagnostics, OfflineAlarmService } from '../../core/services/offli
 @Component({
   selector: 'app-today-routine',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonIcon],
+  imports: [CommonModule, FormsModule, IonIcon, PillPalLogoComponent],
   templateUrl: './today-routine.component.html',
 })
 export class TodayRoutineComponent implements OnChanges {

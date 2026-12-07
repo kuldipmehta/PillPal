@@ -5910,16 +5910,25 @@ textarea.pp-input {
 }
 
 .pp-ringing-emblem {
-  width: 72px;
-  height: 72px;
-  border-radius: 999px;
+  width: 98px;
+  height: 98px;
+  border-radius: 26px;
+  padding: 4px;
   background: linear-gradient(135deg, #22c55e 0%, #0d9488 100%);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 34px;
-  color: #ffffff;
+  overflow: hidden;
+  box-shadow: 0 10px 26px rgba(20, 184, 166, 0.42);
   animation: ppCheckPulse 1.5s ease-in-out infinite;
+}
+
+.pp-ringing-adult-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 22px;
+  display: block;
 }
 
 .pp-ringing-title {
@@ -5960,4 +5969,122 @@ textarea.pp-input {
   justify-content: center;
   gap: 8px;
   cursor: pointer;
+}
+
+/* Interactive PillPal Capsule Logo */
+.pp-pill-logo-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  user-select: none;
+  border-radius: 28%;
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.pp-pill-logo-wrap svg {
+  display: block;
+}
+
+.pp-pill-logo-capsule {
+  transform-box: view-box;
+  transform-origin: 32px 32px;
+  transform: rotate(-26deg);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pp-pill-logo-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.26s ease, opacity 0.26s ease;
+}
+
+.pp-pill-logo-wrap:hover {
+  transform: translateY(-1px) scale(1.05);
+}
+
+.pp-pill-logo-wrap:hover .pp-pill-logo-capsule {
+  transform: rotate(-16deg) scale(1.06);
+}
+
+@keyframes ppLogoPop {
+  0% { transform: rotate(-26deg) scale(1); }
+  40% { transform: rotate(-10deg) scale(1.16); }
+  75% { transform: rotate(-32deg) scale(0.96); }
+  100% { transform: rotate(-26deg) scale(1); }
+}
+
+.pp-pill-logo-wrap.popping .pp-pill-logo-capsule {
+  animation: ppLogoPop 0.52s ease;
+}
+
+/* Adult Taking Pill Showcase on Login Screen */
+.pp-login-adult-showcase {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 22px;
+}
+
+.pp-adult-art-frame {
+  width: 84px;
+  height: 84px;
+  border-radius: 22px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #0c625b;
+  border: 2px solid rgba(94, 234, 212, 0.45);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
+}
+
+.pp-adult-art-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pp-login-adult-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.pp-login-adult-showcase h1 {
+  margin: 0 0 8px !important;
+}
+
+/* Lock-Screen Preview Thumbnail */
+.pp-lock-adult-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1.5px solid #99f6e4;
+  background: #0c625b;
+}
+
+.pp-lock-adult-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+@media (max-width: 720px) {
+  .pp-login-adult-showcase {
+    flex-direction: column;
+    text-align: center;
+    margin-top: 12px;
+    gap: 10px;
+  }
+
+  .pp-adult-art-frame {
+    width: 68px;
+    height: 68px;
+    border-radius: 18px;
+  }
 }

@@ -328,7 +328,7 @@
     <!-- FIRST-TIME 3-STEP ONBOARDING CHECKLIST -->
     <div *ngIf="doses.length === 0 && !isReadOnly" class="pp-card pp-onboard-card">
       <div class="pp-onboard-head">
-        <span class="pp-logo-badge teal"><ion-icon name="sparkles-outline"></ion-icon></span>
+        <app-pill-logo [size]="42"></app-pill-logo>
         <div>
           <h3>{{ t('onboardTitle') }}</h3>
           <p>{{ t('onboardSub') }}</p>
@@ -508,9 +508,8 @@
     <div class="pp-card pp-widget-card">
       <div class="pp-widget-title">{{ t('lockPreviewTitle') }}</div>
       <div class="pp-lock-preview">
-        <div class="pp-lock-phone">
-          <ion-icon name="lock-closed-outline"></ion-icon>
-          <ion-icon name="notifications-outline"></ion-icon>
+        <div class="pp-lock-adult-thumb">
+          <img src="/assets/adult-taking-pill.png" alt="Lock-screen reminder visual" />
         </div>
         <div class="pp-lock-bubble">
           <strong>{{ t('lockPreviewBody', { time: nextDueTimeLabel || '8:00 AM' }) }}</strong>
