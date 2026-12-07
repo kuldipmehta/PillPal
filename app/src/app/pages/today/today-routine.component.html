@@ -9,6 +9,11 @@
   <span>{{ t('exactAlarmOffMsg') }}</span>
   <button type="button" class="pp-mini-btn" (click)="openExactAlarmSettings()">{{ t('enableBtn') }}</button>
 </div>
+<div *ngIf="!notificationsBlocked && fullScreenIntentBlocked" class="pp-alert pp-alert-warn pp-alert-action">
+  <ion-icon name="lock-closed-outline"></ion-icon>
+  <span>{{ t('fullScreenOffMsg') }}</span>
+  <button type="button" class="pp-mini-btn" (click)="openFullScreenIntentSettings()">{{ t('enableBtn') }}</button>
+</div>
 
 <div *ngIf="!notificationsBlocked && batteryRestricted" class="pp-alert pp-alert-warn pp-alert-action">
   <ion-icon name="warning-outline"></ion-icon>

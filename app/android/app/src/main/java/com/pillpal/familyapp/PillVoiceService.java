@@ -1,17 +1,16 @@
 package com.pillpal.familyapp;
 
 import android.app.Notification;
-import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
-import android.media.RingtoneManager;
-import android.net.Uri;
+import android.media.audiofx.LoudnessEnhancer;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -24,20 +23,19 @@ import android.os.VibratorManager;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Log;
-import androidx.core.app.NotificationCompat;
 import java.util.Locale;
 
 /**
  * Persistent foreground alarm service triggered when a PillPal dose alarm fires.
- * Loops spoken medicine reminders + alarm chime at max STREAM_ALARM volume with continuous
- * vibration (bypasses silent/vibrate ringer modes) until the user taps Taken or Snooze.
+ * Plays PillPal's own loud application chime directly (no harsh system clock ringtone) followed by
+ * louder spoken medicine reminders at max STREAM_ALARM volume until the user taps Taken or Snooze.
  */
 public class PillVoiceService extends Service implements TextToSpeech.OnInitListener {
 
-    private static final int FOREGROUND_ID = 79001;
+    private static final int FOREGROUND_ID = PillAlarmScheduler.FOREGROUND_ALARM_ID;
     private static final long MAX_DURATION_MS = 180_000L;
-    private static final long CHIME_BURST_MS = 2200L;
-    private static final long LOOP_GAP_MS = 1200L;
+    private static final long CHIME_BURST_MS = 1950L;
+    private static final long LOOP_GAP_MS = 1100L;
 
     private TextToSpeech tts;
     private AudioManager audioManager;
@@ -45,6 +43,7 @@ public class PillVoiceService extends Service implements TextToSpeech.OnInitList
     private Handler handler;
     private Vibrator vibrator;
     private MediaPlayer chimePlayer;
+    private LoudnessEnhancer loudnessEnhancer;
 
     private int alarmId = 0;
     private String title = "PillPal Medicine Reminder";
@@ -56,6 +55,7 @@ public class PillVoiceService extends Service implements TextToSpeech.OnInitList
     private boolean speakEnabled = true;
 
     private boolean ttsReady = false;
+    private boolean chimeInProgress = false;
     private boolean stopped = false;
     private int savedAlarmVolume = -1;
     private String activeTextToSpeak = "";
@@ -63,6 +63,7 @@ public class PillVoiceService extends Service implements TextToSpeech.OnInitList
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         stopped = false;
+        chimeInProgress = false;
         if (handler == null) handler = new Handler(Looper.getMainLooper());
         handler.removeCallbacksAndMessages(null);
         stopChimePlayer();
@@ -86,60 +87,9 @@ public class PillVoiceService extends Service implements TextToSpeech.OnInitList
         if (speechText.isEmpty()) speechText = body;
         if (speechLocale.isEmpty()) speechLocale = "en-US";
 
-        PillAlarmScheduler.ensureChannel(this);
-        PendingIntent fullScreenPi = PillAlarmScheduler.alarmActivityIntent(
-            this,
-            90000 + alarmId,
-            alarmId,
-            title,
-            body,
-            speechText,
-            speechLocale,
-            fallbackSpeech,
-            doseIdsJson
+        Notification notif = PillAlarmScheduler.buildAlarmNotification(
+            this, alarmId, title, body, speechText, speechLocale, fallbackSpeech, doseIdsJson
         );
-        PendingIntent takenPi = PillAlarmScheduler.responseActionIntent(
-            this,
-            PillAlarmScheduler.ACTION_TAKEN,
-            81000 + alarmId,
-            alarmId,
-            doseIdsJson,
-            title,
-            body,
-            speechText,
-            speechLocale,
-            fallbackSpeech
-        );
-        PendingIntent snoozePi = PillAlarmScheduler.responseActionIntent(
-            this,
-            PillAlarmScheduler.ACTION_SNOOZE,
-            82000 + alarmId,
-            alarmId,
-            doseIdsJson,
-            title,
-            body,
-            speechText,
-            speechLocale,
-            fallbackSpeech
-        );
-
-        Notification notif = new NotificationCompat.Builder(this, PillAlarmScheduler.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_pillpal)
-            .setColor(0xFF0C625B)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOngoing(true)
-            .setAutoCancel(false)
-            .setSilent(true)
-            .setFullScreenIntent(fullScreenPi, true)
-            .setContentIntent(fullScreenPi)
-            .addAction(R.drawable.ic_stat_pillpal, "Taken", takenPi)
-            .addAction(R.drawable.ic_stat_pillpal, "Snooze 15m", snoozePi)
-            .build();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(FOREGROUND_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
@@ -162,11 +112,11 @@ public class PillVoiceService extends Service implements TextToSpeech.OnInitList
                 tts = new TextToSpeech(this, this);
             } catch (Exception e) {
                 Log.e(PillAlarmScheduler.TAG, "Failed to initialize TextToSpeech", e);
-                playChimeThenRepeat();
             }
-        } else {
-            playChimeThenRepeat();
         }
+
+        // Play PillPal's custom louder application ring directly (instead of system alarm ringtone), then speak.
+        playChimeThenSpeak();
 
         return START_STICKY;
     }
@@ -175,8 +125,7 @@ public class PillVoiceService extends Service implements TextToSpeech.OnInitList
     public void onInit(int status) {
         if (stopped) return;
         if (status != TextToSpeech.SUCCESS || tts == null) {
-            Log.w(PillAlarmScheduler.TAG, "TTS init failed (" + status + "), falling back to alarm ringtone loop.");
-            playChimeThenRepeat();
+            Log.w(PillAlarmScheduler.TAG, "TTS init failed (" + status + "), continuing with PillPal app chime.");
             return;
         }
 
@@ -188,7 +137,7 @@ public class PillVoiceService extends Service implements TextToSpeech.OnInitList
             activeTextToSpeak = fallbackSpeech;
         }
         tts.setLanguage(target);
-        tts.setSpeechRate(0.88f);
+        tts.setSpeechRate(0.90f);
         tts.setPitch(1.0f);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -205,20 +154,36 @@ public class PillVoiceService extends Service implements TextToSpeech.OnInitList
             @Override
             public void onDone(String utteranceId) {
                 if ("pillpal_loop_utter".equals(utteranceId) && !stopped && handler != null) {
-                    handler.post(PillVoiceService.this::playChimeThenRepeat);
+                    handler.postDelayed(PillVoiceService.this::playChimeThenSpeak, LOOP_GAP_MS);
                 }
             }
 
             @Override
             public void onError(String utteranceId) {
                 if (!stopped && handler != null) {
-                    handler.post(PillVoiceService.this::playChimeThenRepeat);
+                    handler.postDelayed(PillVoiceService.this::playChimeThenSpeak, LOOP_GAP_MS);
                 }
             }
         });
 
         ttsReady = true;
-        speakCycle();
+        // If initial app chime burst already finished while TTS was loading, speak immediately.
+        if (!chimeInProgress) {
+            speakCycle();
+        }
+    }
+
+    private void playChimeThenSpeak() {
+        if (stopped || handler == null) return;
+        chimeInProgress = true;
+        startChimePlayer();
+        handler.postDelayed(() -> {
+            chimeInProgress = false;
+            stopChimePlayer();
+            if (!stopped && handler != null) {
+                speakCycle();
+            }
+        }, CHIME_BURST_MS);
     }
 
     private void speakCycle() {
@@ -229,31 +194,16 @@ public class PillVoiceService extends Service implements TextToSpeech.OnInitList
             params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f);
             tts.speak(activeTextToSpeak, TextToSpeech.QUEUE_FLUSH, params, "pillpal_loop_utter");
         } else {
-            playChimeThenRepeat();
+            handler.postDelayed(this::playChimeThenSpeak, LOOP_GAP_MS);
         }
-    }
-
-    private void playChimeThenRepeat() {
-        if (stopped || handler == null) return;
-        startChimePlayer();
-        handler.postDelayed(() -> {
-            stopChimePlayer();
-            if (!stopped && handler != null) {
-                handler.postDelayed(this::speakCycle, LOOP_GAP_MS);
-            }
-        }, CHIME_BURST_MS);
     }
 
     private void startChimePlayer() {
         stopChimePlayer();
-        try {
-            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-            if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-            if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-            if (uri == null) return;
-
+        try (AssetFileDescriptor afd = getResources().openRawResourceFd(R.raw.pillpal_chime)) {
+            if (afd == null) return;
             chimePlayer = new MediaPlayer();
-            chimePlayer.setDataSource(this, uri);
+            chimePlayer.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 chimePlayer.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ALARM)
@@ -263,16 +213,27 @@ public class PillVoiceService extends Service implements TextToSpeech.OnInitList
                 chimePlayer.setAudioStreamType(AudioManager.STREAM_ALARM);
             }
             chimePlayer.setVolume(1.0f, 1.0f);
-            chimePlayer.setLooping(true);
+            chimePlayer.setLooping(false);
             chimePlayer.prepare();
+            try {
+                loudnessEnhancer = new LoudnessEnhancer(chimePlayer.getAudioSessionId());
+                loudnessEnhancer.setTargetGain(650); // +6.5 dB clear application ring boost
+                loudnessEnhancer.setEnabled(true);
+            } catch (Exception ignored) {}
             chimePlayer.start();
         } catch (Exception e) {
-            Log.w(PillAlarmScheduler.TAG, "Could not start alarm chime player", e);
+            Log.w(PillAlarmScheduler.TAG, "Could not play custom PillPal chime", e);
             stopChimePlayer();
         }
     }
 
     private void stopChimePlayer() {
+        if (loudnessEnhancer != null) {
+            try {
+                loudnessEnhancer.release();
+            } catch (Exception ignored) {}
+            loudnessEnhancer = null;
+        }
         if (chimePlayer != null) {
             try {
                 if (chimePlayer.isPlaying()) chimePlayer.stop();

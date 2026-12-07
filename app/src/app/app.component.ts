@@ -841,7 +841,8 @@ export class AppComponent implements OnInit {
   }
 
   async testOfflineAlarm(): Promise<void> {
-    this.statusMsg = await this.alarms.sendPrivacySafeTestAlarm('8:00 AM');
+    const name = this.activePerson?.display_name || this.user?.full_name || 'Family';
+    this.statusMsg = await this.alarms.sendPrivacySafeTestAlarm('8:00 AM', name, this.lang);
     this.alarmDiagnostics = await this.alarms.getDiagnostics();
   }
 

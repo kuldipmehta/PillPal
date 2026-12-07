@@ -531,6 +531,10 @@ export class TodayRoutineComponent implements OnChanges {
     return this.alarmDiagnostics.platform === 'android' && this.alarmDiagnostics.exactAlarmStatus === 'denied';
   }
 
+  get fullScreenIntentBlocked(): boolean {
+    return this.alarmDiagnostics.platform === 'android' && this.alarmDiagnostics.fullScreenIntentStatus === 'denied';
+  }
+
   foodLabel(f: string | undefined): string {
     switch (f) {
       case 'before_food':
@@ -711,6 +715,11 @@ export class TodayRoutineComponent implements OnChanges {
 
   async openExactAlarmSettings(): Promise<void> {
     await this.alarms.openExactAlarmSettings();
+    this.alarmDiagnostics = await this.alarms.getDiagnostics();
+  }
+
+  async openFullScreenIntentSettings(): Promise<void> {
+    await this.alarms.openFullScreenIntentSettings();
     this.alarmDiagnostics = await this.alarms.getDiagnostics();
   }
 

@@ -1,5 +1,6 @@
 package com.pillpal.familyapp;
 
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -116,6 +117,26 @@ public class PillAlarmPlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod
+    public void openFullScreenIntentSettings(PluginCall call) {
+        Context ctx = getContext();
+        Intent i;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            i = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + ctx.getPackageName()));
+        } else {
+            i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
+        }
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            ctx.startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
+            details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(details);
+        }
+        call.resolve();
+    }
+
     static JSObject status(Context ctx) {
         JSObject ret = new JSObject();
         List<PillAlarmScheduler.Alarm> alarms = PillAlarmScheduler.load(ctx);
@@ -131,6 +152,12 @@ public class PillAlarmPlugin extends Plugin {
         ret.put("nextAt", next);
         ret.put("exactAllowed", PillAlarmScheduler.canScheduleExact(ctx));
         ret.put("notificationsEnabled", NotificationManagerCompat.from(ctx).areNotificationsEnabled());
+        boolean fullScreenIntentAllowed = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            fullScreenIntentAllowed = nm != null && nm.canUseFullScreenIntent();
+        }
+        ret.put("fullScreenIntentAllowed", fullScreenIntentAllowed);
         boolean batteryUnrestricted = true;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);

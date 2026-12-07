@@ -9,6 +9,7 @@ export interface AlarmDiagnostics {
   platform: string;
   permissionStatus: string;
   exactAlarmStatus: 'granted' | 'denied' | 'not_required' | 'unknown';
+  fullScreenIntentStatus?: 'granted' | 'denied';
   iosCapLimit: number;
   rollingWindowLimit: number;
   scheduledCount: number;
@@ -25,6 +26,7 @@ interface PillAlarmStatus {
   nextAt: number;
   exactAllowed: boolean;
   notificationsEnabled: boolean;
+  fullScreenIntentAllowed?: boolean;
   batteryUnrestricted: boolean;
   lastFiredAt: number;
   lastError?: string;
@@ -78,6 +80,7 @@ interface PillAlarmPlugin {
   cancelAll(): Promise<PillAlarmStatus>;
   getStatus(): Promise<PillAlarmStatus>;
   openBatterySettings(): Promise<void>;
+  openFullScreenIntentSettings(): Promise<void>;
   openAppSettings(): Promise<void>;
 }
 
@@ -121,6 +124,7 @@ export class OfflineAlarmService {
           platform,
           permissionStatus: st.notificationsEnabled ? 'granted' : 'denied',
           exactAlarmStatus: st.exactAllowed ? 'granted' : 'denied',
+          fullScreenIntentStatus: st.fullScreenIntentAllowed === false ? 'denied' : 'granted',
           iosCapLimit: this.iosCapLimit,
           rollingWindowLimit: this.rollingWindowLimit,
           scheduledCount: st.count,
@@ -160,6 +164,10 @@ export class OfflineAlarmService {
 
   async openBatterySettings(): Promise<void> {
     if (this.nativeAlarmAvailable()) await PillAlarm.openBatterySettings();
+  }
+
+  async openFullScreenIntentSettings(): Promise<void> {
+    if (this.nativeAlarmAvailable()) await PillAlarm.openFullScreenIntentSettings();
   }
 
   /** Real end-to-end test: arms a native full-screen lock-screen alarm 10 s from now (or opens ringing UI on web). */
@@ -251,7 +259,10 @@ export class OfflineAlarmService {
     return dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   }
 
-  async sendPrivacySafeTestAlarm(timeLabel = '8:00 AM'): Promise<string> {
+  async sendPrivacySafeTestAlarm(timeLabel = '8:00 AM', personName = 'Family', lang: LanguageCode = 'en'): Promise<string> {
+    if (this.nativeAlarmAvailable()) {
+      return this.scheduleTestInOneMinute(personName, lang);
+    }
     const body = `Time for your ${timeLabel} medicines.`;
     if (Capacitor.isNativePlatform()) {
       const perm = await LocalNotifications.requestPermissions();
@@ -491,19 +502,25 @@ export class OfflineAlarmService {
       if (!Ctx) return;
       const ctx = new Ctx();
       const now = ctx.currentTime;
-      [0, 0.28].forEach((offset) => {
+      const tones: Array<[number, number, number]> = [
+        [0.0, 587.33, 0.36],
+        [0.16, 739.99, 0.36],
+        [0.32, 880.0, 0.4],
+        [0.5, 1174.66, 0.44],
+      ];
+      tones.forEach(([offset, freq, vol]) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, now + offset);
-        gain.gain.setValueAtTime(0.25, now + offset);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.22);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + offset);
+        gain.gain.setValueAtTime(vol, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.42);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(now + offset);
-        osc.stop(now + offset + 0.23);
+        osc.stop(now + offset + 0.44);
       });
-      setTimeout(() => void ctx.close().catch(() => undefined), 900);
+      setTimeout(() => void ctx.close().catch(() => undefined), 1300);
     } catch {
       /* Web Audio blocked without gesture */
     }

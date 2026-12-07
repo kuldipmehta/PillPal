@@ -25,7 +25,8 @@ public final class PillAlarmScheduler {
     static final String ACTION_TAKEN = "com.pillpal.familyapp.ALARM_TAKEN";
     static final String ACTION_SNOOZE = "com.pillpal.familyapp.ALARM_SNOOZE";
     static final String ACTION_ALARM_DISMISSED = "com.pillpal.familyapp.ALARM_DISMISSED";
-    static final String CHANNEL_ID = "pillpal_dose_alarm_v3";
+    static final String CHANNEL_ID = "pillpal_dose_alarm_v4";
+    static final int FOREGROUND_ALARM_ID = 79001;
 
     static final String EXTRA_ID = "pillpal_alarm_id";
     static final String EXTRA_TITLE = "pillpal_alarm_title";
@@ -369,7 +370,7 @@ public final class PillAlarmScheduler {
             "Medicine Lock-Screen Alarms",
             NotificationManager.IMPORTANCE_HIGH
         );
-        ch.setDescription("Rings at full alarm volume with vibration and lock-screen Taken/Snooze controls.");
+        ch.setDescription("Plays PillPal custom reminder chime, voice, vibration, and lock-screen Taken/Snooze controls.");
         ch.enableVibration(true);
         ch.setVibrationPattern(new long[] { 0, 700, 350, 700 });
         ch.enableLights(true);
@@ -377,5 +378,71 @@ public final class PillAlarmScheduler {
         ch.setBypassDnd(true);
         ch.setSound(null, null);
         nm.createNotificationChannel(ch);
+    }
+
+    static android.app.Notification buildAlarmNotification(
+        Context ctx,
+        int alarmId,
+        String title,
+        String body,
+        String speechText,
+        String speechLocale,
+        String fallbackSpeech,
+        String doseIdsJson
+    ) {
+        ensureChannel(ctx);
+        PendingIntent fullScreenPi = alarmActivityIntent(
+            ctx,
+            90000 + alarmId,
+            alarmId,
+            title,
+            body,
+            speechText,
+            speechLocale,
+            fallbackSpeech,
+            doseIdsJson
+        );
+        PendingIntent takenPi = responseActionIntent(
+            ctx,
+            ACTION_TAKEN,
+            81000 + alarmId,
+            alarmId,
+            doseIdsJson,
+            title,
+            body,
+            speechText,
+            speechLocale,
+            fallbackSpeech
+        );
+        PendingIntent snoozePi = responseActionIntent(
+            ctx,
+            ACTION_SNOOZE,
+            82000 + alarmId,
+            alarmId,
+            doseIdsJson,
+            title,
+            body,
+            speechText,
+            speechLocale,
+            fallbackSpeech
+        );
+
+        return new androidx.core.app.NotificationCompat.Builder(ctx, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_pillpal)
+            .setColor(0xFF0C625B)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(new androidx.core.app.NotificationCompat.BigTextStyle().bigText(body))
+            .setCategory(androidx.core.app.NotificationCompat.CATEGORY_ALARM)
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_MAX)
+            .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setSilent(true)
+            .setFullScreenIntent(fullScreenPi, true)
+            .setContentIntent(fullScreenPi)
+            .addAction(R.drawable.ic_stat_pillpal, "Taken", takenPi)
+            .addAction(R.drawable.ic_stat_pillpal, "Snooze 15m", snoozePi)
+            .build();
     }
 }

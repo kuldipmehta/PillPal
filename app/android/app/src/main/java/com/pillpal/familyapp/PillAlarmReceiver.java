@@ -1,18 +1,21 @@
 package com.pillpal.familyapp;
 
+import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.PowerManager;
 import android.util.Log;
 import androidx.core.content.ContextCompat;
 
 /**
- * Handles firing exact dose alarms (launching lock-screen PillAlarmActivity + persistent PillVoiceService)
+ * Handles firing exact dose alarms (waking lock screen + posting fullScreenIntent + starting PillVoiceService)
  * and user responses (Taken / Snooze 15m) from either the lock-screen UI or notification buttons.
  */
 public class PillAlarmReceiver extends BroadcastReceiver {
 
+    @SuppressWarnings("deprecation")
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null || intent.getAction() == null) return;
@@ -40,24 +43,57 @@ public class PillAlarmReceiver extends BroadcastReceiver {
         }
         if (!PillAlarmScheduler.ACTION_DOSE.equals(action)) return;
 
-        PillAlarmScheduler.ensureChannel(context);
+        String effSpeech = (speechText != null && !speechText.isEmpty()) ? speechText : body;
+        String effLocale = speechLocale != null ? speechLocale : "en-US";
+        String effFallback = (fallbackSpeech != null && !fallbackSpeech.isEmpty()) ? fallbackSpeech : body;
+        String effDoseIds = doseIdsJson != null ? doseIdsJson : "[]";
+
+        // Wake the screen immediately so fullScreenIntent displays directly over the lock screen.
+        try {
+            PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                PowerManager.WakeLock wl = pm.newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                        | PowerManager.ACQUIRE_CAUSES_WAKEUP
+                        | PowerManager.ON_AFTER_RELEASE,
+                    "PillPal:DoseReceiverWake"
+                );
+                wl.setReferenceCounted(false);
+                wl.acquire(10_000L);
+            }
+        } catch (Exception ex) {
+            Log.w(PillAlarmScheduler.TAG, "Could not wake screen in receiver", ex);
+        }
+
+        // Post the high-priority full-screen notification immediately before foreground service startup.
+        try {
+            Notification notif = PillAlarmScheduler.buildAlarmNotification(
+                context, id, title, body, effSpeech, effLocale, effFallback, effDoseIds
+            );
+            NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.notify(PillAlarmScheduler.FOREGROUND_ALARM_ID, notif);
+            }
+        } catch (Exception ex) {
+            Log.w(PillAlarmScheduler.TAG, "Could not post fullScreenIntent notification", ex);
+        }
 
         try {
             Intent svc = new Intent(context, PillVoiceService.class);
             svc.putExtra(PillAlarmScheduler.EXTRA_ID, id);
             svc.putExtra(PillAlarmScheduler.EXTRA_TITLE, title);
             svc.putExtra(PillAlarmScheduler.EXTRA_BODY, body);
-            svc.putExtra(PillAlarmScheduler.EXTRA_SPEECH_TEXT, (speechText != null && !speechText.isEmpty()) ? speechText : body);
-            svc.putExtra(PillAlarmScheduler.EXTRA_SPEECH_LOCALE, speechLocale != null ? speechLocale : "en-US");
-            svc.putExtra(PillAlarmScheduler.EXTRA_FALLBACK_SPEECH, (fallbackSpeech != null && !fallbackSpeech.isEmpty()) ? fallbackSpeech : body);
-            svc.putExtra(PillAlarmScheduler.EXTRA_DOSE_IDS, doseIdsJson != null ? doseIdsJson : "[]");
+            svc.putExtra(PillAlarmScheduler.EXTRA_SPEECH_TEXT, effSpeech);
+            svc.putExtra(PillAlarmScheduler.EXTRA_SPEECH_LOCALE, effLocale);
+            svc.putExtra(PillAlarmScheduler.EXTRA_FALLBACK_SPEECH, effFallback);
+            svc.putExtra(PillAlarmScheduler.EXTRA_DOSE_IDS, effDoseIds);
             svc.putExtra(PillAlarmScheduler.EXTRA_SPEAK_ENABLED, speakEnabled);
             ContextCompat.startForegroundService(context, svc);
         } catch (Exception ex) {
             Log.w(PillAlarmScheduler.TAG, "Could not start PillVoiceService", ex);
         }
 
-        // Also open full-screen lock-screen UI immediately when unlocked/permitted (fullScreenIntent covers locked screens)
+        // Direct activity fallback when device is unlocked or OEM permits background activity launch.
         try {
             Intent ui = new Intent(context, PillAlarmActivity.class);
             ui.setFlags(
@@ -69,10 +105,10 @@ public class PillAlarmReceiver extends BroadcastReceiver {
             ui.putExtra(PillAlarmScheduler.EXTRA_ID, id);
             ui.putExtra(PillAlarmScheduler.EXTRA_TITLE, title);
             ui.putExtra(PillAlarmScheduler.EXTRA_BODY, body);
-            ui.putExtra(PillAlarmScheduler.EXTRA_SPEECH_TEXT, (speechText != null && !speechText.isEmpty()) ? speechText : body);
-            ui.putExtra(PillAlarmScheduler.EXTRA_SPEECH_LOCALE, speechLocale != null ? speechLocale : "en-US");
-            ui.putExtra(PillAlarmScheduler.EXTRA_FALLBACK_SPEECH, (fallbackSpeech != null && !fallbackSpeech.isEmpty()) ? fallbackSpeech : body);
-            ui.putExtra(PillAlarmScheduler.EXTRA_DOSE_IDS, doseIdsJson != null ? doseIdsJson : "[]");
+            ui.putExtra(PillAlarmScheduler.EXTRA_SPEECH_TEXT, effSpeech);
+            ui.putExtra(PillAlarmScheduler.EXTRA_SPEECH_LOCALE, effLocale);
+            ui.putExtra(PillAlarmScheduler.EXTRA_FALLBACK_SPEECH, effFallback);
+            ui.putExtra(PillAlarmScheduler.EXTRA_DOSE_IDS, effDoseIds);
             context.startActivity(ui);
         } catch (Exception ex) {
             Log.d(PillAlarmScheduler.TAG, "Direct activity start deferred to fullScreenIntent", ex);

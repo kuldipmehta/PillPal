@@ -75,6 +75,7 @@ export const EXTRA_TRANSLATIONS: Record<string, Record<string, string>> = {
     notifOffMsg: 'Notifications are off for PillPal — reminders will not ring.',
     enableBtn: 'Turn on',
     exactAlarmOffMsg: '"Alarms & reminders" permission is off — reminders may come late.',
+    fullScreenOffMsg: 'Allow "Full-screen notifications" & "Show on lock screen" so alarms open over locked screens.',
     nextDoseLabel: 'Next dose',
     noDosesMsg: 'No medicines scheduled yet. Open the Rx tab and tap "Add medicine".',
     todayLabel: 'Today',

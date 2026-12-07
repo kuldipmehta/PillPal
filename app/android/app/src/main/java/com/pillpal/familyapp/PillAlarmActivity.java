@@ -3,13 +3,13 @@ package com.pillpal.familyapp;
 import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
-import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -19,7 +19,7 @@ import androidx.core.content.ContextCompat;
 
 /**
  * Full-screen lock-screen reminder UI shown when a medicine dose alarm fires.
- * Displays Taken and Snooze actions over the lock screen while PillVoiceService rings and vibrates.
+ * Displays Taken and Snooze actions directly over the lock screen while PillVoiceService rings and vibrates.
  */
 public class PillAlarmActivity extends AppCompatActivity {
 
@@ -31,6 +31,7 @@ public class PillAlarmActivity extends AppCompatActivity {
     private String fallbackSpeech = "";
     private String doseIdsJson = "[]";
     private ObjectAnimator pulseAnim;
+    private PowerManager.WakeLock screenWakeLock;
 
     private final BroadcastReceiver dismissReceiver = new BroadcastReceiver() {
         @Override
@@ -43,9 +44,10 @@ public class PillAlarmActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
         configureLockScreenFlags();
+        super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_pill_alarm);
+        acquireBriefScreenWakeLock();
 
         readIntentExtras(getIntent());
         bindViews();
@@ -62,18 +64,17 @@ public class PillAlarmActivity extends AppCompatActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        configureLockScreenFlags();
+        acquireBriefScreenWakeLock();
         readIntentExtras(intent);
         bindViews();
     }
 
     private void configureLockScreenFlags() {
+        // Show directly over the keyguard without prompting to unlock first.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
-            KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-            if (km != null) {
-                km.requestDismissKeyguard(this, null);
-            }
         }
         getWindow().addFlags(
             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
@@ -81,6 +82,25 @@ public class PillAlarmActivity extends AppCompatActivity {
                 | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
                 | WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON
         );
+    }
+
+    @SuppressWarnings("deprecation")
+    private void acquireBriefScreenWakeLock() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm == null) return;
+            if (screenWakeLock != null && screenWakeLock.isHeld()) {
+                screenWakeLock.release();
+            }
+            screenWakeLock = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                    | PowerManager.ACQUIRE_CAUSES_WAKEUP
+                    | PowerManager.ON_AFTER_RELEASE,
+                "PillPal:AlarmScreenWake"
+            );
+            screenWakeLock.setReferenceCounted(false);
+            screenWakeLock.acquire(15_000L);
+        } catch (Exception ignored) {}
     }
 
     private void readIntentExtras(Intent intent) {
@@ -176,6 +196,9 @@ public class PillAlarmActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         if (pulseAnim != null) pulseAnim.cancel();
+        try {
+            if (screenWakeLock != null && screenWakeLock.isHeld()) screenWakeLock.release();
+        } catch (Exception ignored) {}
         try {
             unregisterReceiver(dismissReceiver);
         } catch (Exception ignored) {}
