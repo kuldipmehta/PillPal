@@ -394,6 +394,10 @@ ion-content {
   color: #ffffff;
   font-weight: 700;
   font-size: 0.95em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   cursor: pointer;
 }
 
@@ -1422,22 +1426,33 @@ ion-content {
   position: absolute;
   top: calc(100% + 8px);
   right: 16px;
-  width: 320px;
+  width: 328px;
   max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 130px - env(safe-area-inset-top));
+  overflow-y: auto;
+  overflow-x: hidden;
   z-index: 260;
   background: #ffffff;
   border: 1px solid var(--pp-border);
   border-radius: 18px;
   padding: 14px 16px 16px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18);
+}
+
+.pp-settings-panel > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pp-settings-user-row {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+  width: 100%;
   padding-bottom: 10px;
   border-bottom: 1px solid #edf2f3;
 }
@@ -1470,8 +1485,32 @@ ion-content {
 
 .pp-settings-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
+  min-width: 0;
+}
+
+.pp-settings-actions .pp-pill-btn {
+  min-width: 0;
+  width: 100%;
+  padding: 7px 8px;
+  font-size: 0.78em;
+  white-space: normal;
+}
+
+.pp-settings-panel .pp-toggle-row {
+  min-width: 0;
+  width: 100%;
+}
+
+@media (max-width: 560px) {
+  .pp-settings-panel {
+    left: calc(12px + env(safe-area-inset-left));
+    right: calc(12px + env(safe-area-inset-right));
+    width: auto;
+    max-width: none;
+    padding: 14px;
+  }
 }
 
 .pp-toggle-row {
@@ -5509,14 +5548,17 @@ textarea.pp-input {
 
 .pp-chat-dialog {
   max-width: 680px;
-  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
 }
 
 .pp-chat-body {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -5567,6 +5609,8 @@ textarea.pp-input {
 
 .pp-chat-ex-text {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -5708,6 +5752,32 @@ textarea.pp-input {
   gap: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--pp-border);
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 560px) {
+  .pp-chat-dialog {
+    padding: 14px;
+    border-radius: 18px;
+  }
+
+  .pp-chat-composer {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .pp-chat-composer .pp-input {
+    order: -1;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .pp-chat-composer .pp-btn-auto {
+    margin-left: auto;
+    min-height: 44px;
+    padding: 0 18px;
+  }
 }
 
 .pp-chat-mic-btn {
