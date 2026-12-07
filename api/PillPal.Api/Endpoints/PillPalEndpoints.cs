@@ -1945,9 +1945,10 @@ public static class PillPalEndpoints
                 .Where(m => m.PersonId == personId && m.Status == "active" && m.PrescriptionId != prescriptionId)
                 .ToListAsync(ct);
 
+            var orderedRxMeds = rx.Medications.OrderBy(m => m.CreatedAt).ThenBy(m => m.DrugNameAsWritten);
             var diff = await extractor.ComputeRxDiffAsync(
                 string.IsNullOrWhiteSpace(lang) ? person.PreferredLanguage : lang,
-                rx.Medications.Select(m => (m.DrugNameAsWritten, m.Strength, m.Frequency, m.FoodTiming)),
+                orderedRxMeds.Select(m => (m.DrugNameAsWritten, m.Strength, m.Frequency, m.FoodTiming)),
                 otherActive.Select(m => (m.Id, m.DrugNameAsWritten, m.Strength, m.Frequency, m.FoodTiming)),
                 ct);
             return Results.Ok(diff);

@@ -666,9 +666,11 @@ public sealed class Module1Tests : IClassFixture<WebApplicationFactory<Program>>
         var rx2Id = (await uploadResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
 
         var diff = await client.GetFromJsonAsync<JsonElement>($"/api/v1/persons/{personId}/prescriptions/{rx2Id}/diff?lang=en");
-        var items = diff.GetProperty("items");
-        Assert.Equal("strength_changed", items[0].GetProperty("change_type").GetString());
-        Assert.Equal("added", items[1].GetProperty("change_type").GetString());
+        var items = diff.GetProperty("items").EnumerateArray().ToList();
+        var metforminDiff = items.First(i => i.GetProperty("drug_name").GetString()!.Contains("Metformin"));
+        var doloDiff = items.First(i => i.GetProperty("drug_name").GetString()!.Contains("Dolo"));
+        Assert.Equal("strength_changed", metforminDiff.GetProperty("change_type").GetString());
+        Assert.Equal("added", doloDiff.GetProperty("change_type").GetString());
 
         // 3. Talk-to-Log parse + commit BP & Sugar
         var chatResp = await client.PostAsJsonAsync($"/api/v1/persons/{personId}/assistant/chat", new
