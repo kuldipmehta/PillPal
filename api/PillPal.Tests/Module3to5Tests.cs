@@ -205,4 +205,42 @@ public sealed class Module3to5Tests : IClassFixture<WebApplicationFactory<Progra
         Assert.Contains("08:30", updatedBefore);
         Assert.Contains("09:45", updatedAfter);
     }
+
+    [Fact]
+    public async Task Plans_And_AppVersion_ExposeMonthlyQuarterlyAnnual_WithUnconfiguredGateway()
+    {
+        using var client = _factory.CreateClient();
+
+        var versionResp = await client.GetAsync("/api/v1/app/version");
+        versionResp.EnsureSuccessStatusCode();
+        var versionJson = await versionResp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("PillPal", versionJson.GetProperty("app_name").GetString());
+        Assert.Equal("com.pillpal.familyapp", versionJson.GetProperty("package_id").GetString());
+
+        var plansResp = await client.GetAsync("/api/v1/plans");
+        plansResp.EnsureSuccessStatusCode();
+        var catalog = await plansResp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(catalog.GetProperty("payment_gateway_configured").GetBoolean());
+        var plans = catalog.GetProperty("plans").EnumerateArray().ToList();
+        Assert.Contains(plans, p => p.GetProperty("billing_cycle").GetString() == "monthly");
+        Assert.Contains(plans, p => p.GetProperty("billing_cycle").GetString() == "quarterly");
+        Assert.Contains(plans, p => p.GetProperty("billing_cycle").GetString() == "annual");
+
+        var regResp = await client.PostAsJsonAsync("/api/v1/auth/sso/google", new
+        {
+            email = $"plan_{Guid.NewGuid():N}@gmail.com",
+            full_name = "Plan User",
+            timezone = "Asia/Kolkata"
+        });
+        regResp.EnsureSuccessStatusCode();
+        var token = (await regResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var intentResp = await client.PostAsJsonAsync("/api/v1/plans/checkout-intent", new { plan_code = "premium_annual", currency = "INR" });
+        intentResp.EnsureSuccessStatusCode();
+        var intentJson = await intentResp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(intentJson.GetProperty("payment_gateway_configured").GetBoolean());
+        Assert.Equal("payment_gateway_not_configured", intentJson.GetProperty("status").GetString());
+        Assert.Equal("premium_annual", intentJson.GetProperty("plan").GetProperty("code").GetString());
+    }
 }

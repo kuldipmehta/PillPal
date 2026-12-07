@@ -2340,12 +2340,33 @@ public static class PillPalEndpoints
 
             return Results.Ok(new
             {
+                app_name = "PillPal",
+                package_id = "com.pillpal.familyapp",
+                min_supported_version = "1.0.0",
                 latest_android_version_code = code,
                 latest_android_version_name = name,
                 android_apk_url = apkUrl,
                 ota_version_url = otaUrl,
             });
         }).AllowAnonymous();
+
+        // =================================================================
+        // 7. Care Plans & Payment Gateway Scaffold (Preview / Unconfigured)
+        // =================================================================
+        api.MapGet("/plans", (IPaymentGatewayService payments) =>
+            Results.Ok(payments.GetCatalog()))
+            .AllowAnonymous();
+
+        api.MapPost("/plans/checkout-intent", async (
+            CheckoutIntentRequest req,
+            ClaimsPrincipal principal,
+            IPaymentGatewayService payments,
+            CancellationToken ct) =>
+        {
+            var uid = GetUserId(principal);
+            var res = await payments.CreateCheckoutIntentAsync(uid, req, ct);
+            return Results.Ok(res);
+        }).RequireAuthorization();
     }
 
     private static (int Code, string Name)? CachedMobileReleaseVersion;

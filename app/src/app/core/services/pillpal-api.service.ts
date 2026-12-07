@@ -216,6 +216,121 @@ export interface PreBriefResultDto {
   disclaimer: string;
 }
 
+export interface SubscriptionPlanDto {
+  code: string;
+  billing_cycle: 'free' | 'monthly' | 'quarterly' | 'annual' | string;
+  name: string;
+  tagline: string;
+  price_inr: number;
+  price_usd_cents: number;
+  price_label_inr: string;
+  price_label_usd: string;
+  period_suffix?: string | null;
+  savings_percent: number;
+  highlighted: boolean;
+  features: string[];
+}
+
+export interface SubscriptionCatalogResponse {
+  payment_gateway_configured: boolean;
+  gateway_provider: string;
+  gateway_status_message: string;
+  plans: SubscriptionPlanDto[];
+}
+
+export interface CheckoutIntentResponse {
+  payment_gateway_configured: boolean;
+  gateway_provider: string;
+  status: string;
+  message: string;
+  plan: SubscriptionPlanDto;
+}
+
+export const DEFAULT_CARE_PLANS: SubscriptionCatalogResponse = {
+  payment_gateway_configured: false,
+  gateway_provider: 'none',
+  gateway_status_message:
+    'Payment gateway is not configured yet. All plans remain unlocked in preview mode until billing credentials are added.',
+  plans: [
+    {
+      code: 'starter_free',
+      billing_cycle: 'free',
+      name: 'Family Starter',
+      tagline: 'Essential daily medicine reminders & local tracking',
+      price_inr: 0,
+      price_usd_cents: 0,
+      price_label_inr: '₹0',
+      price_label_usd: '$0',
+      period_suffix: 'forever',
+      savings_percent: 0,
+      highlighted: false,
+      features: [
+        'Up to 2 family member profiles',
+        'Offline lock-screen alarms & spoken voice (8 languages)',
+        'Manual & text Rx schedules + vitals tracking',
+        'Emergency Medical Card & WhatsApp daily summary',
+      ],
+    },
+    {
+      code: 'premium_monthly',
+      billing_cycle: 'monthly',
+      name: 'Premium Monthly',
+      tagline: 'Flexible month-to-month family & AI care',
+      price_inr: 149,
+      price_usd_cents: 299,
+      price_label_inr: '₹149',
+      price_label_usd: '$2.99',
+      period_suffix: '/ month',
+      savings_percent: 0,
+      highlighted: false,
+      features: [
+        'Unlimited family profiles & caregiver consent seats',
+        'AI Prescription handwriting & lab report extraction',
+        'Talk-to-Log voice assistant & pill photo scanner',
+        'Rx change diff, salt alerts & Doctor Pre-Visit Brief',
+      ],
+    },
+    {
+      code: 'premium_quarterly',
+      billing_cycle: 'quarterly',
+      name: 'Premium Quarterly',
+      tagline: '3-month continuity for ongoing care & refills',
+      price_inr: 379,
+      price_usd_cents: 749,
+      price_label_inr: '₹379',
+      price_label_usd: '$7.49',
+      period_suffix: '/ 3 months',
+      savings_percent: 15,
+      highlighted: false,
+      features: [
+        'Everything in Premium Monthly',
+        'Save 15% compared to monthly billing',
+        'Caregiver missed-dose digests & read receipts',
+        'Priority backup & 30-day doctor adherence reports',
+      ],
+    },
+    {
+      code: 'premium_annual',
+      billing_cycle: 'annual',
+      name: 'Premium Annual',
+      tagline: 'Best value for parents & long-term family care',
+      price_inr: 1199,
+      price_usd_cents: 2399,
+      price_label_inr: '₹1,199',
+      price_label_usd: '$23.99',
+      period_suffix: '/ year',
+      savings_percent: 33,
+      highlighted: true,
+      features: [
+        'Everything in Premium Monthly & Quarterly',
+        'Best value — save 33% every year',
+        'Full year unlimited AI scans, voice & family sync',
+        'Early access to upcoming family care automations',
+      ],
+    },
+  ],
+};
+
 export interface AssistantChatResponse {
   intent: 'add_medication' | 'refill' | 'routine_question' | 'log_action' | 'clarify' | 'safety_blocked';
   provider: string;
@@ -1277,5 +1392,47 @@ export class PillPalApiService {
           this.http.get<PreBriefResultDto>(this.cfg.endpoint(`/api/v1/persons/${personId}/insights?days=30&lang=${encodeURIComponent(lang)}`), { headers }),
         ),
     );
+  }
+
+  async getCarePlans(): Promise<SubscriptionCatalogResponse> {
+    if (this.cfg.isStandalone) return DEFAULT_CARE_PLANS;
+    try {
+      return await firstValueFrom(this.http.get<SubscriptionCatalogResponse>(this.cfg.endpoint('/api/v1/plans')));
+    } catch {
+      return DEFAULT_CARE_PLANS;
+    }
+  }
+
+  async createCheckoutIntent(
+    token: string | null,
+    plan: SubscriptionPlanDto,
+    currency: 'INR' | 'USD' = 'INR',
+  ): Promise<CheckoutIntentResponse> {
+    if (this.isOffline(token) || !token) {
+      return {
+        payment_gateway_configured: false,
+        gateway_provider: 'none',
+        status: 'payment_gateway_not_configured',
+        message: `Selected ${plan.name} (${currency === 'INR' ? plan.price_label_inr : plan.price_label_usd} ${plan.period_suffix || ''}). Payment gateway is not configured yet — checkout is disabled for now.`,
+        plan,
+      };
+    }
+    try {
+      return await firstValueFrom(
+        this.http.post<CheckoutIntentResponse>(
+          this.cfg.endpoint('/api/v1/plans/checkout-intent'),
+          { plan_code: plan.code, currency },
+          { headers: this.authHeaders(token) },
+        ),
+      );
+    } catch {
+      return {
+        payment_gateway_configured: false,
+        gateway_provider: 'none',
+        status: 'payment_gateway_not_configured',
+        message: `Selected ${plan.name}. Payment gateway is not configured yet — checkout is in preview mode.`,
+        plan,
+      };
+    }
   }
 }

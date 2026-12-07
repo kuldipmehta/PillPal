@@ -533,3 +533,38 @@ public sealed record ConfirmChatPhotoRequest(
     string? DoctorName,
     List<ManualMedicationInput> Medications,
     string? ExtractionProvider = null);
+
+// =========================================================================
+// Subscription Plans & Payment Gateway Scaffold (Preview / Unconfigured)
+// =========================================================================
+
+public sealed record SubscriptionPlanDto(
+    string Code,
+    string BillingCycle,
+    string Name,
+    string Tagline,
+    int PriceInr,
+    int PriceUsdCents,
+    string PriceLabelInr,
+    string PriceLabelUsd,
+    string? PeriodSuffix,
+    int SavingsPercent,
+    bool Highlighted,
+    List<string> Features);
+
+public sealed record SubscriptionCatalogResponse(
+    bool PaymentGatewayConfigured,
+    string GatewayProvider,
+    string GatewayStatusMessage,
+    List<SubscriptionPlanDto> Plans);
+
+public sealed record CheckoutIntentRequest(
+    string PlanCode,
+    string? Currency = "INR");
+
+public sealed record CheckoutIntentResponse(
+    bool PaymentGatewayConfigured,
+    string GatewayProvider,
+    string Status,
+    string Message,
+    SubscriptionPlanDto Plan);

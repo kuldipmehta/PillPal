@@ -17,12 +17,30 @@ export interface ApkUpdateAvailable {
   apkUrl: string;
 }
 
+export interface AppRuntimeInfo {
+  appName: string;
+  packageId: string;
+  platform: 'android' | 'ios' | 'web' | string;
+  appVersion: string;
+  buildCode: string;
+  webBundleVersion: string;
+  apiBaseUrl: string;
+  latestReleaseVersion: string;
+  latestReleaseCode: number | null;
+  androidApkUrl: string;
+  otaManifestUrl: string;
+  minSupportedVersion: string;
+}
+
 interface RemoteOtaManifest {
   version?: string;
   url?: string;
 }
 
 interface RemoteAppVersionResponse {
+  app_name?: string;
+  package_id?: string;
+  min_supported_version?: string;
   latest_android_version_code?: number;
   latest_android_version_name?: string;
   android_apk_url?: string;
@@ -66,8 +84,13 @@ export class AppUpdateService {
     await this.checkForUpdates();
   }
 
-  async checkForUpdates(): Promise<void> {
-    if (!Capacitor.isNativePlatform() || this.checking) return;
+  async checkForUpdates(force = false): Promise<'ota_ready' | 'apk_ready' | 'up_to_date' | 'web'> {
+    if (!Capacitor.isNativePlatform()) {
+      return 'web';
+    }
+    if (this.checking && !force) {
+      return this.otaReady$.value ? 'ota_ready' : this.apkUpdate$.value ? 'apk_ready' : 'up_to_date';
+    }
     this.checking = true;
     this.lastCheckAt = Date.now();
 
@@ -107,9 +130,61 @@ export class AppUpdateService {
 
       // 2) Check self-hosted OTA web bundle update (applies UI/HTML/TS/translation updates without Play Store)
       await this.checkOtaWebBundle(otaManifestUrl);
+      if (this.otaReady$.value) return 'ota_ready';
+      if (this.apkUpdate$.value) return 'apk_ready';
+      return 'up_to_date';
     } finally {
       this.checking = false;
     }
+  }
+
+  async getAboutAppInfo(): Promise<AppRuntimeInfo> {
+    const platform = Capacitor.getPlatform();
+    const isNative = Capacitor.isNativePlatform();
+    const nativeInfo = isNative ? await App.getInfo().catch(() => null) : null;
+    const otaCur = isNative ? await CapacitorUpdater.current().catch(() => null) : null;
+    const localUiVer = this.runningUiVersion();
+    const webBundleVersion = (otaCur?.bundle?.version && otaCur.bundle.version !== 'builtin'
+      ? otaCur.bundle.version
+      : localUiVer) || 'Embedded Web Bundle';
+
+    let latestReleaseVersion = nativeInfo?.version || 'Web Live';
+    let latestReleaseCode: number | null = nativeInfo?.build ? Number(nativeInfo.build) || null : null;
+    let androidApkUrl = 'https://github.com/kuldipmehta/PillPal/releases/tag/mobile-latest';
+    let otaManifestUrl = DEFAULT_OTA_VERSION_URL;
+    let minSupportedVersion = '1.0.0';
+
+    const apiUrl = this.cfg.endpoint('/api/v1/app/version');
+    if (!this.cfg.isStandalone && apiUrl.startsWith('http')) {
+      try {
+        const resp = await fetch(apiUrl, { cache: 'no-store' });
+        if (resp.ok) {
+          const data = (await resp.json()) as RemoteAppVersionResponse;
+          if (data.latest_android_version_name) latestReleaseVersion = data.latest_android_version_name;
+          if (data.latest_android_version_code) latestReleaseCode = data.latest_android_version_code;
+          if (data.android_apk_url) androidApkUrl = data.android_apk_url;
+          if (data.ota_version_url) otaManifestUrl = data.ota_version_url;
+          if (data.min_supported_version) minSupportedVersion = data.min_supported_version;
+        }
+      } catch {
+        /* ignore offline fallback */
+      }
+    }
+
+    return {
+      appName: nativeInfo?.name || 'PillPal',
+      packageId: nativeInfo?.id || 'com.pillpal.familyapp',
+      platform,
+      appVersion: nativeInfo?.version || 'Web Live (PWA)',
+      buildCode: nativeInfo?.build || 'web',
+      webBundleVersion,
+      apiBaseUrl: this.cfg.isStandalone ? 'Standalone Offline Mode' : (this.cfg.apiBaseUrl || window.location.origin),
+      latestReleaseVersion,
+      latestReleaseCode,
+      androidApkUrl,
+      otaManifestUrl,
+      minSupportedVersion,
+    };
   }
 
   async applyOtaUpdateNow(): Promise<void> {

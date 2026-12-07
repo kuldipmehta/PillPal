@@ -66,6 +66,7 @@ builder.Services.AddCors(opts =>
 
 builder.Services.AddSingleton<AuthTokenService>();
 builder.Services.AddSingleton<PrivateBlobStorageService>();
+builder.Services.AddSingleton<IPaymentGatewayService, SubscriptionAndPaymentService>();
 builder.Services.AddHttpClient<ExternalSsoService>();
 builder.Services.AddHttpClient<ExtractionClient>();
 builder.Services.AddHttpClient<IPasswordResetEmailSender, PasswordResetEmailSender>();

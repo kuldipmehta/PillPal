@@ -30,4 +30,10 @@ public sealed class PillPalOptions
     public string SmtpUsername { get; set; } = string.Empty;
     public string SmtpPassword { get; set; } = string.Empty;
     public bool SmtpUseSsl { get; set; } = true;
+
+    // Payment Gateway (Leave blank while payment gateway is not configured yet)
+    public string PaymentGatewayProvider { get; set; } = "none";
+    public string PaymentGatewayKeyId { get; set; } = string.Empty;
+    public string PaymentGatewayKeySecret { get; set; } = string.Empty;
+    public string PaymentWebhookSecret { get; set; } = string.Empty;
 }

@@ -16,6 +16,8 @@ import { PillPalLogoComponent } from './core/components/pillpal-logo.component';
 import { MedChatAssistantModalComponent } from './core/components/med-chat-assistant-modal.component';
 import { ModuleGuideModalComponent } from './core/components/module-guide-modal.component';
 import { UserProfileModalComponent } from './core/components/user-profile-modal.component';
+import { PlansModalComponent } from './core/components/plans-modal.component';
+import { AboutAppModalComponent } from './core/components/about-app-modal.component';
 import { GuideModuleId } from './core/i18n/translations-guides';
 import { AppConfigService } from './core/services/app-config.service';
 import { ApkUpdateAvailable, AppUpdateService, OtaUpdateReady } from './core/services/app-update.service';
@@ -50,6 +52,8 @@ import { TodayRoutineComponent } from './pages/today/today-routine.component';
     MedChatAssistantModalComponent,
     ModuleGuideModalComponent,
     UserProfileModalComponent,
+    PlansModalComponent,
+    AboutAppModalComponent,
     TodayRoutineComponent,
     PrescriptionVerifyComponent,
     RefillsVisitsComponent,
@@ -94,6 +98,8 @@ export class AppComponent implements OnInit {
   showAddProfile = false;
   showSettings = false;
   showUserProfile = false;
+  showPlans = false;
+  showAboutApp = false;
   showEmergencyCard = false;
   emergencyMeds: MedicationDto[] = [];
   loadingEmergency = false;
@@ -163,6 +169,16 @@ export class AppComponent implements OnInit {
     this.activeTab = tab;
     this.showSettings = false;
     void this.content?.scrollToTop(0);
+  }
+
+  openPlans(): void {
+    this.showSettings = false;
+    this.showPlans = true;
+  }
+
+  openAboutApp(): void {
+    this.showSettings = false;
+    this.showAboutApp = true;
   }
 
   setLanguage(next: LanguageCode): void {

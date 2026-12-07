@@ -281,6 +281,8 @@
 
           <div class="pp-login-footer">
             Reminder &amp; record tool only · Never gives medical advice ·
+            <a href="javascript:void(0)" (click)="openPlans()" style="color:#0c625b;text-decoration:none;font-weight:600;">{{ t('carePlansBtn') }}</a> ·
+            <a href="javascript:void(0)" (click)="openAboutApp()" style="color:#0c625b;text-decoration:none;font-weight:600;">{{ t('aboutVersionLbl') }}</a> ·
             <a href="/privacy.html" style="color:#0c625b;text-decoration:none;font-weight:600;">Privacy</a> ·
             <a href="/terms.html" style="color:#0c625b;text-decoration:none;font-weight:600;">Terms</a>
           </div>
@@ -327,9 +329,17 @@
           </nav>
 
           <div class="pp-side-foot">
-            <button type="button" class="pp-pill-btn guide full" style="margin-bottom:8px;" (click)="openUserProfile()">
+            <button type="button" class="pp-pill-btn guide full" (click)="openUserProfile()">
               <ion-icon name="person-circle-outline"></ion-icon><span>{{ t('myProfileBtn') }}</span>
             </button>
+            <div class="pp-side-meta-links">
+              <button type="button" class="pp-link-btn" (click)="openPlans()">
+                <ion-icon name="card-outline"></ion-icon><span>{{ t('carePlansBtn') }}</span>
+              </button>
+              <button type="button" class="pp-link-btn" (click)="openAboutApp()">
+                <ion-icon name="information-circle-outline"></ion-icon><span>v1.0 · Info</span>
+              </button>
+            </div>
             <div class="pp-muted-sm">{{ user?.email }}</div>
             <button type="button" class="pp-pill-btn danger full" (click)="signOut()">
               <ion-icon name="log-out-outline"></ion-icon><span>{{ t('signOut') }}</span>
@@ -460,9 +470,14 @@
                 </button>
               </div>
 
-              <a href="/about.html" target="_blank" rel="noopener" class="pp-pill-btn full" style="text-decoration:none;margin-bottom:8px;">
-                <ion-icon name="globe-outline"></ion-icon><span>{{ t('aboutSiteBtn') }}</span>
-              </a>
+              <div class="pp-settings-actions">
+                <button type="button" class="pp-pill-btn guide" (click)="openPlans()">
+                  <ion-icon name="card-outline"></ion-icon><span>{{ t('carePlansBtn') }}</span>
+                </button>
+                <button type="button" class="pp-pill-btn" (click)="openAboutApp()">
+                  <ion-icon name="information-circle-outline"></ion-icon><span>{{ t('aboutVersionLbl') }}</span>
+                </button>
+              </div>
 
               <button type="button" class="pp-pill-btn danger full" (click)="signOut()">
                 <ion-icon name="log-out-outline"></ion-icon><span>{{ t('signOut') }}</span>
@@ -845,6 +860,20 @@
     (closed)="showMedChat = false"
     (saved)="onMedChatSaved($event)"
   ></app-med-chat-assistant-modal>
+
+  <app-plans-modal
+    [open]="showPlans"
+    [token]="token"
+    [lang]="lang"
+    (closed)="showPlans = false"
+  ></app-plans-modal>
+
+  <app-about-app-modal
+    [open]="showAboutApp"
+    [lang]="lang"
+    (closed)="showAboutApp = false"
+    (openPlans)="openPlans()"
+  ></app-about-app-modal>
 
   <!-- Full-Screen In-App Ringing Reminder Overlay (Web/PWA & Interactive Ring Test) -->
   <div *ngIf="webAlarm as al" class="pp-ringing-backdrop" role="dialog" aria-modal="true">
