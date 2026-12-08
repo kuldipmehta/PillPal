@@ -46,7 +46,12 @@
     </details>
 
     <p class="pp-hint">{{ t('scanTip') }}</p>
-    <div *ngIf="scanNotice" class="pp-alert pp-alert-warn">{{ scanNotice }}</div>
+    <div *ngIf="scanNotice" class="pp-alert pp-alert-warn" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <span>{{ scanNotice }}</span>
+      <button type="button" class="pp-mini-btn" (click)="openChat.emit(rxOcrText || null)">
+        <ion-icon name="chatbubbles-outline"></ion-icon> {{ t('fixWithChatBtn') }}
+      </button>
+    </div>
 
     <button type="button" class="pp-primary-btn" [disabled]="loading" (click)="uploadAndExtract()">
       {{ loading ? t('readingRx') : t('extractDraft') }}
@@ -55,7 +60,12 @@
 
   <!-- ---------------- Manual Add medicine form ---------------- -->
   <form *ngIf="mode === 'manual'" class="pp-panel" (ngSubmit)="saveManual()">
-    <div *ngIf="scanNotice" class="pp-alert pp-alert-warn">{{ scanNotice }}</div>
+    <div *ngIf="scanNotice" class="pp-alert pp-alert-warn" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <span>{{ scanNotice }}</span>
+      <button type="button" class="pp-mini-btn" (click)="openChat.emit(rxOcrText || null)">
+        <ion-icon name="chatbubbles-outline"></ion-icon> {{ t('fixWithChatBtn') }}
+      </button>
+    </div>
     <img *ngIf="rxPreviewUrl" [src]="rxPreviewUrl" class="pp-photo-preview" alt="Prescription photo for reference" />
 
     <label class="pp-field">

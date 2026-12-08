@@ -243,4 +243,61 @@ public sealed class Module3to5Tests : IClassFixture<WebApplicationFactory<Progra
         Assert.Equal("payment_gateway_not_configured", intentJson.GetProperty("status").GetString());
         Assert.Equal("premium_annual", intentJson.GetProperty("plan").GetProperty("code").GetString());
     }
+
+    [Fact]
+    public async Task UploadPrescription_ExtractsTabularGujaratiMultilineHospitalFormat()
+    {
+        var client = _factory.CreateClient();
+        var regResp = await client.PostAsJsonAsync("/api/v1/auth/sso/google", new
+        {
+            email = $"rx_{Guid.NewGuid():N}@gmail.com",
+            full_name = "Jyotiben Maheta",
+            timezone = "Asia/Kolkata"
+        });
+        regResp.EnsureSuccessStatusCode();
+        var token = (await regResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var personResp = await client.PostAsJsonAsync("/api/v1/persons", new { display_name = "Jyotiben Maheta", senior_mode = true });
+        personResp.EnsureSuccessStatusCode();
+        var personId = (await personResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+
+        var rxText = string.Join("\n", new[]
+        {
+            "Treating Dr. : Dr. SHIVENDRA DHAKHDA",
+            "Weight(kg): 63.70   B.P.(mmHg): 150/90",
+            "Sr. MEDICINE NAME   DOSAGE   DURATION   QTY.",
+            "1 ACICALM DSR CAP   1-0-0    10 Days    10",
+            "RABEPRAZOLE 20MG + DOMPERIDONE 30MG   સવારે - જમ્યા પહેલા",
+            "2 JACFOL D TAB      0-1-0    10 Days    10",
+            "3 DEXAHEP SYP       10-10-10 ML  10 Days  1",
+            "SILYMARIN   જમ્યા પછી",
+            "4 NEXITO 5 TAB      1-0-0    10 Days    10",
+            "ESCITALOPRAM 5MG   સવારે - જમ્યા પછી"
+        });
+
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(rxText), "ocr_text_override");
+        form.Add(new StringContent("photo"), "source_type");
+
+        var upResp = await client.PostAsync($"/api/v1/persons/{personId}/prescriptions/upload", form);
+        upResp.EnsureSuccessStatusCode();
+        var rxJson = await upResp.Content.ReadFromJsonAsync<JsonElement>();
+        var meds = rxJson.GetProperty("medications").EnumerateArray().ToList();
+        Assert.Equal(4, meds.Count);
+
+        Assert.Equal("ACICALM DSR", meds[0].GetProperty("drug_name_as_written").GetString());
+        Assert.Equal("capsule", meds[0].GetProperty("form").GetString());
+        Assert.Equal("before_food", meds[0].GetProperty("food_timing").GetString());
+        Assert.Equal(10, meds[0].GetProperty("duration_days").GetInt32());
+
+        Assert.Equal("DEXAHEP", meds[2].GetProperty("drug_name_as_written").GetString());
+        Assert.Equal("syrup", meds[2].GetProperty("form").GetString());
+        Assert.Equal("1-1-1", meds[2].GetProperty("frequency").GetString());
+        Assert.Equal("after_food", meds[2].GetProperty("food_timing").GetString());
+        Assert.Equal(1, meds[2].GetProperty("quantity").GetDouble());
+
+        Assert.Equal("NEXITO", meds[3].GetProperty("drug_name_as_written").GetString());
+        Assert.Equal("5 mg", meds[3].GetProperty("strength").GetString());
+    }
 }

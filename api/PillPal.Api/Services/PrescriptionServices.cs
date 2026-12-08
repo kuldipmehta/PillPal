@@ -97,22 +97,25 @@ public static class MedicationRuleValidator
         ["QID"] = new() { "08:00", "12:00", "16:00", "20:00" },
         ["1-1-1-1"] = new() { "08:00", "12:00", "16:00", "20:00" },
         ["WEEKLY"] = new() { "09:00" },
+        ["SOS"] = new() { "08:00" },
+        ["PRN"] = new() { "08:00" },
         ["CUSTOM"] = new() { "08:00" },
     };
 
     private static readonly Regex StrengthRegex = new(
-        @"^\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|ml|iu|units?|%)(?:\s*(?:/|\+)\s*\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|ml|iu|units?|%))?$",
+        @"^\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|ml|iu|units?|%|w/v|w/w)(?:\s*(?:/|\+)\s*\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|ml|iu|units?|%|w/v|w/w))*$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public static string NormalizeFrequency(string? freq)
     {
-        var cleaned = (freq ?? string.Empty).Trim().ToUpperInvariant().Replace(" ", "");
+        var cleaned = (freq ?? string.Empty).Trim().ToUpperInvariant().Replace(" ", "").Replace("/", "-").Replace("--", "-");
         return cleaned switch
         {
-            "ONCEDAILY" or "ONCE" or "QD" => "OD",
+            "ONCEDAILY" or "ONCE" or "QD" or "STAT" => "OD",
             "TWICEDAILY" or "TWICE" => "BD",
             "THRICEDAILY" => "TDS",
             "BEDTIME" or "ATNIGHT" => "HS",
+            "PRN" => "SOS",
             "" => "OD",
             _ => cleaned,
         };
@@ -188,6 +191,22 @@ public sealed class ExtractionClient
         _baseUrl = rawUrl;
     }
 
+    private static string ResolveImageContentType(string? contentType, string? filename)
+    {
+        var ct = (contentType ?? string.Empty).Trim().ToLowerInvariant();
+        if (!string.IsNullOrEmpty(ct) && ct != "application/octet-stream") return ct;
+        var ext = Path.GetExtension(filename ?? string.Empty).ToLowerInvariant();
+        return ext switch
+        {
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            ".heic" => "image/heic",
+            ".pdf" => "application/pdf",
+            ".txt" => "text/plain",
+            _ => "image/jpeg"
+        };
+    }
+
     public async Task<FastApiExtractionResult> ExtractAsync(
         byte[]? fileBytes,
         string? filename,
@@ -195,36 +214,103 @@ public sealed class ExtractionClient
         string? ocrTextOverride,
         CancellationToken ct = default)
     {
+        var effectiveCt = ResolveImageContentType(contentType, filename);
+        FastApiExtractionResult? remoteResult = null;
         try
         {
-            using var form = new MultipartFormDataContent();
-            if (fileBytes is not null && fileBytes.Length > 0)
+            if (!string.IsNullOrWhiteSpace(_baseUrl))
             {
-                var fc = new ByteArrayContent(fileBytes);
-                fc.Headers.ContentType = new MediaTypeHeaderValue(contentType ?? "application/octet-stream");
-                form.Add(fc, "file", filename ?? "prescription");
-            }
-            if (!string.IsNullOrWhiteSpace(ocrTextOverride))
-                form.Add(new StringContent(ocrTextOverride), "ocr_text_override");
+                using var form = new MultipartFormDataContent();
+                if (fileBytes is not null && fileBytes.Length > 0)
+                {
+                    var fc = new ByteArrayContent(fileBytes);
+                    fc.Headers.ContentType = new MediaTypeHeaderValue(effectiveCt);
+                    form.Add(fc, "file", filename ?? "prescription.jpg");
+                }
+                if (!string.IsNullOrWhiteSpace(ocrTextOverride))
+                    form.Add(new StringContent(ocrTextOverride), "ocr_text_override");
 
-            var resp = await _http.PostAsync($"{_baseUrl}/api/v1/extract", form, ct);
-            if (resp.IsSuccessStatusCode)
-            {
-                var json = await resp.Content.ReadAsStringAsync(ct);
-                var parsed = JsonSerializer.Deserialize<FastApiExtractionResult>(json);
-                if (parsed is not null) return parsed;
+                var resp = await _http.PostAsync($"{_baseUrl}/api/v1/extract", form, ct);
+                if (resp.IsSuccessStatusCode)
+                {
+                    var json = await resp.Content.ReadAsStringAsync(ct);
+                    var parsed = JsonSerializer.Deserialize<FastApiExtractionResult>(json);
+                    if (parsed is not null)
+                    {
+                        if (parsed.Medications.Count > 0 || !string.IsNullOrWhiteSpace(parsed.RawText))
+                            return parsed;
+                        remoteResult = parsed;
+                    }
+                }
             }
         }
         catch
         {
-            // Fall through to deterministic fallback when FastAPI microservice is offline
+            // Fall through to direct Vision or deterministic fallback when FastAPI microservice is offline
         }
 
+        if (fileBytes is not null && fileBytes.Length > 0 && effectiveCt.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(ocrTextOverride))
+        {
+            var directVision = await TryDirectVisionExtractAsync(fileBytes, effectiveCt, ct);
+            if (directVision is not null && (directVision.Medications.Count > 0 || !string.IsNullOrWhiteSpace(directVision.RawText)))
+                return directVision;
+        }
+
+        if (remoteResult is not null) return remoteResult;
+
         var text = ocrTextOverride ??
-                   (contentType == "text/plain" && fileBytes is not null
+                   (effectiveCt == "text/plain" && fileBytes is not null
                        ? Encoding.UTF8.GetString(fileBytes)
                        : string.Empty);
         return ParseFallback(text);
+    }
+
+    private async Task<FastApiExtractionResult?> TryDirectVisionExtractAsync(byte[] fileBytes, string contentType, CancellationToken ct)
+    {
+        var geminiKey = Environment.GetEnvironmentVariable("PILLPAL_GEMINI_API_KEY")
+            ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY")
+            ?? Environment.GetEnvironmentVariable("GOOGLE_API_KEY");
+        if (!string.IsNullOrWhiteSpace(geminiKey))
+        {
+            try
+            {
+                var b64 = Convert.ToBase64String(fileBytes);
+                var prompt = "Extract this prescription (printed table, regional language, OR handwritten) into strict JSON: " +
+                    "{\"doctor_name\":string|null,\"prescription_date\":\"YYYY-MM-DD\"|null,\"raw_text\":string," +
+                    "\"medications\":[{\"drug_name_as_written\":string,\"strength\":string,\"form\":string,\"frequency\":string,\"schedule_times\":[\"HH:MM\"],\"food_timing\":\"before_food|after_food|with_food|unspecified\",\"duration_days\":int|null,\"quantity\":number|null,\"dose_units_per_intake\":number,\"confidence\":number}]}. " +
+                    "Merge two-line table rows (brand+form + salts+strength+regional food note). Decode 10-10-10 ML as frequency 1-1-1, dose_units_per_intake 10. Never guess unclear values.";
+                var body = JsonSerializer.Serialize(new
+                {
+                    contents = new[] { new { parts = new object[] { new { text = prompt }, new { inline_data = new { mime_type = contentType, data = b64 } } } } },
+                    generationConfig = new { responseMimeType = "application/json", temperature = 0.1 }
+                });
+                using var msg = new StringContent(body, Encoding.UTF8, "application/json");
+                var model = Environment.GetEnvironmentVariable("PILLPAL_GEMINI_MODEL") ?? Environment.GetEnvironmentVariable("GEMINI_MODEL") ?? "gemini-2.5-flash";
+                var resp = await _http.PostAsync($"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={geminiKey.Trim()}", msg, ct);
+                if (!resp.IsSuccessStatusCode && model != "gemini-2.0-flash")
+                {
+                    using var msg2 = new StringContent(body, Encoding.UTF8, "application/json");
+                    resp = await _http.PostAsync($"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={geminiKey.Trim()}", msg2, ct);
+                }
+                if (resp.IsSuccessStatusCode)
+                {
+                    using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+                    var txt = doc.RootElement.GetProperty("candidates")[0].GetProperty("content").GetProperty("parts")[0].GetProperty("text").GetString();
+                    if (!string.IsNullOrWhiteSpace(txt))
+                    {
+                        var parsed = JsonSerializer.Deserialize<FastApiExtractionResult>(txt);
+                        if (parsed is not null)
+                        {
+                            parsed.Provider = "gemini_vision";
+                            parsed.VitalsDraft ??= ExtractVitalsFallback(parsed.RawText);
+                            return parsed;
+                        }
+                    }
+                }
+            }
+            catch { /* Ignore and fall through cleanly */ }
+        }
+        return null;
     }
 
     public async Task<FastApiAssistantParseResult> ParseAssistantAsync(
@@ -758,6 +844,7 @@ public sealed class ExtractionClient
         IEnumerable<(string Id, string Name, string Strength)> existingMeds,
         CancellationToken ct = default)
     {
+        var effectiveCt = ResolveImageContentType(contentType, filename);
         var existingList = existingMeds.Select(m => new { id = m.Id, drug_name_as_written = m.Name, strength = m.Strength }).ToList();
         try
         {
@@ -767,7 +854,7 @@ public sealed class ExtractionClient
                 if (fileBytes is not null && fileBytes.Length > 0)
                 {
                     var fc = new ByteArrayContent(fileBytes);
-                    fc.Headers.ContentType = new MediaTypeHeaderValue(contentType ?? "application/octet-stream");
+                    fc.Headers.ContentType = new MediaTypeHeaderValue(effectiveCt);
                     form.Add(fc, "file", filename ?? "prescription.jpg");
                 }
                 form.Add(new StringContent(message ?? string.Empty), "message");
@@ -781,20 +868,29 @@ public sealed class ExtractionClient
                 {
                     var json = await resp.Content.ReadAsStringAsync(ct);
                     var parsed = JsonSerializer.Deserialize<FastApiAssistantPhotoResult>(json);
-                    if (parsed is not null) return parsed;
+                    if (parsed is not null && (parsed.Medications.Count > 0 || !string.IsNullOrWhiteSpace(parsed.RawText)))
+                        return parsed;
                 }
             }
         }
         catch
         {
-            // Fall through to deterministic .NET photo/text fallback
+            // Fall through to direct Vision or deterministic .NET photo/text fallback
         }
 
-        var text = ocrTextOverride ??
-                   (contentType == "text/plain" && fileBytes is not null
-                       ? Encoding.UTF8.GetString(fileBytes)
-                       : string.Empty);
-        var extracted = ParseFallback(text);
+        FastApiExtractionResult? extracted = null;
+        if (fileBytes is not null && fileBytes.Length > 0 && effectiveCt.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(ocrTextOverride))
+        {
+            extracted = await TryDirectVisionExtractAsync(fileBytes, effectiveCt, ct);
+        }
+        if (extracted is null || (extracted.Medications.Count == 0 && string.IsNullOrWhiteSpace(extracted.RawText)))
+        {
+            var text = ocrTextOverride ??
+                       (effectiveCt == "text/plain" && fileBytes is not null
+                           ? Encoding.UTF8.GetString(fileBytes)
+                           : string.Empty);
+            extracted = ParseFallback(text);
+        }
         var existingListTuple = existingMeds.ToList();
         var drafts = extracted.Medications.Select(item =>
         {
@@ -892,29 +988,73 @@ public sealed class ExtractionClient
         return string.Join("\n", lines);
     }
 
+    private static string DetectFoodTimingFallback(string line)
+    {
+        var lower = NormalizeIndicDigits(line).ToLowerInvariant();
+        if (lower.Contains("empty stomach") || lower.Contains("ખાલી પેટે") || lower.Contains("ભૂખ્યા પેટે") || lower.Contains("खाली पेट"))
+            return "empty_stomach";
+        if (lower.Contains("before food") || lower.Contains("before breakfast") || lower.Contains("before lunch") || lower.Contains("before dinner")
+            || lower.Contains("before meal") || Regex.IsMatch(lower, @"(?<!\w)(?:a\.?c\.?|b/f)(?!\w)")
+            || lower.Contains("જમ્યા પહેલા") || lower.Contains("જમ્યા પહેલાં") || lower.Contains("જમવા પહેલા")
+            || lower.Contains("खाने से पहले") || lower.Contains("भोजन से पहले"))
+            return "before_food";
+        if (lower.Contains("after food") || lower.Contains("after breakfast") || lower.Contains("after lunch") || lower.Contains("after dinner")
+            || lower.Contains("after meal") || Regex.IsMatch(lower, @"(?<!\w)(?:p\.?c\.?|a/f)(?!\w)")
+            || lower.Contains("જમ્યા પછી") || lower.Contains("જમવા પછી") || lower.Contains("ખાધા પછી")
+            || lower.Contains("खाने के बाद") || lower.Contains("भोजन के बाद"))
+            return "after_food";
+        if (lower.Contains("with food") || lower.Contains("with meal") || lower.Contains("જમવા સાથે") || lower.Contains("खाने के साथ"))
+            return "with_food";
+        return "unspecified";
+    }
+
+    private static string MapFormToken(string rawForm)
+    {
+        var fk = (rawForm ?? string.Empty).Trim().TrimEnd('.').ToLowerInvariant();
+        return fk.StartsWith("cap") ? "capsule"
+            : fk.StartsWith("syp") || fk.StartsWith("syr") || fk.StartsWith("susp") || fk.StartsWith("sol") ? "syrup"
+            : fk.StartsWith("inj") ? "injection"
+            : fk.StartsWith("inh") || fk == "spray" ? "inhaler"
+            : fk.StartsWith("drop") ? "drops"
+            : fk.StartsWith("cream") || fk.StartsWith("oint") || fk == "gel" ? "cream"
+            : fk.StartsWith("patch") ? "patch"
+            : fk.StartsWith("powder") || fk == "pudi" || fk == "sachet" ? "powder"
+            : "tablet";
+    }
+
     private static FastApiExtractionResult ParseFallback(string rawText)
     {
         var result = new FastApiExtractionResult { RawText = rawText ?? string.Empty, Provider = "dotnet_fallback_parser" };
         if (string.IsNullOrWhiteSpace(rawText)) return result;
 
-        var docMatch = Regex.Match(rawText, @"\bDr\.?\s+[A-Z][A-Za-z.\s]{2,40}");
-        if (docMatch.Success) result.DoctorName = docMatch.Value.Trim().Split('\n')[0];
+        var normRaw = NormalizeIndicDigits(rawText);
+        var docMatch = Regex.Match(normRaw, @"\bDr\.?\s+[A-Z][A-Za-z.\s]{2,42}");
+        if (docMatch.Success)
+        {
+            var cand = Regex.Replace(docMatch.Value.Trim().Split('\n')[0], @"\s{2,}.*$", "").Trim(' ', '.', ':', '-');
+            if (!string.IsNullOrWhiteSpace(cand)) result.DoctorName = cand;
+        }
 
-        var strengthRe = new Regex(@"(\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|mL|ml|IU|units?|%)(?:\s*(?:/|\+)\s*\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|mL|ml|IU|units?|%))?)", RegexOptions.IgnoreCase);
-        var freqRe = new Regex(@"\b(1-0-1|1-1-1|1-0-0|0-1-0|0-0-1|1-1-0|0-1-1|1-1-1-1|OD|BD|BID|TDS|TID|QID|HS|WEEKLY|two\s+times(?:\s+(?:a\s+)?day)?|2\s*times(?:\s+(?:a\s+)?day)?|three\s+times(?:\s+(?:a\s+)?day)?|3\s*times(?:\s+(?:a\s+)?day)?|once(?:\s+(?:a\s+)?(?:day|daily))?|twice(?:\s+(?:a\s+)?(?:day|daily))?|thrice(?:\s+(?:a\s+)?(?:day|daily))?)\b", RegexOptions.IgnoreCase);
-        var durRe = new Regex(@"(?:x|for)[\s;]*(\d{1,3})[\s;]*(days?|d|weeks?|wks?|months?|mos?)", RegexOptions.IgnoreCase);
-        var qtyRe = new Regex(@"(?:qty|quantity|total|#)\s*[:\-]?\s*(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase);
-        var followRe = new Regex(@"(?:follow[\s-]?up|review|revisit)\s*(?:in|after)?\s*(\d{1,3})\s*(days?|weeks?|months?)", RegexOptions.IgnoreCase);
+        const string formGroup = @"tab(?:let|s)?|cap(?:sule|s)?|syp|syr(?:up)?|susp(?:ension)?|sol(?:ution)?|inj(?:ection)?|inh(?:aler)?|spray|drops?|cream|oint(?:ment)?|gel|patch|powder|sachet";
+        var strengthRe = new Regex(@"(\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|mL|ml|IU|units?|%|w/v|w/w)(?:\s*(?:/|\+)\s*\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|mL|ml|IU|units?|%|w/v|w/w))*)", RegexOptions.IgnoreCase);
+        var dashSchedRe = new Regex(@"(?<!\d)(\d+(?:\.\d+)?|½)\s*[-/]\s*(\d+(?:\.\d+)?|½)\s*[-/]\s*(\d+(?:\.\d+)?|½)(?:\s*[-/]\s*(\d+(?:\.\d+)?|½))?(?:\s*(ml|mL|drops?|tabs?|caps?|puffs?))?\b", RegexOptions.IgnoreCase);
+        var freqWordRe = new Regex(@"\b(OD|BD|BID|TDS|TID|QID|HS|QD|SOS|PRN|STAT|WEEKLY|two\s+times(?:\s+(?:a\s+)?day)?|2\s*times(?:\s+(?:a\s+)?day)?|three\s+times(?:\s+(?:a\s+)?day)?|3\s*times(?:\s+(?:a\s+)?day)?|once(?:\s+(?:a\s+)?(?:day|daily))?|twice(?:\s+(?:a\s+)?(?:day|daily))?|thrice(?:\s+(?:a\s+)?(?:day|daily))?)\b", RegexOptions.IgnoreCase);
+        var durRe = new Regex(@"(?:\b(?:x|for)\b[\s;]*)?(\d{1,3})\s*/\s*(7|52)\b|(?:\b(?:x|for)\b[\s;]*)?(\d{1,3})[\s;]*(days?|d|weeks?|wks?|months?|mos?|દિવસ|અઠવાડિયા|મહિના|दिन|हफ्ते|सप्ताह|महीने)\b", RegexOptions.IgnoreCase);
+        var qtyRe = new Regex(@"(?:qty|quantity|total|dispense|#)\s*[:\-]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:tablets?|tabs?|capsules?|caps?|bottles?|strips?)\b", RegexOptions.IgnoreCase);
+        var followRelRe = new Regex(@"(?:follow[\s-]?up|review|revisit|next\s+visit)\s*(?:in|after)?\s*(\d{1,3})\s*(days?|weeks?|months?)", RegexOptions.IgnoreCase);
+        var followDateRe = new Regex(@"(?:follow[\s-]?up|review|revisit|next\s+visit|ફરી\s*બતાવવાની\s*તારીખ|આવતી\s*મુલાકાત|अगली\s*जांच)[^0-9\n]{0,20}(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})", RegexOptions.IgnoreCase);
         var verbPrefixRe = new Regex(@"^(?:Start|Take|Continue|Resume|Give|Apply|Use|Rx\s*:?)\s+", RegexOptions.IgnoreCase);
-        var formPrefixRe = new Regex(@"^(Tab|Tablet|Tabs|Cap|Capsule|Caps|Syp|Syrup|Inj|Injection|Inh|Inhaler|Drop|Drops|Cream|Oint|Patch)\.?\s+", RegexOptions.IgnoreCase);
-        var clauseCutRe = new Regex(@"(?:\b(?:two\s+times|three\s+times|once|twice|thrice|OD|BD|BID|TDS|TID|QID|HS|WEEKLY|before\s+(?:food|breakfast|meals)|after\s+(?:food|breakfast|meals|dinner)|with\s+(?:food|meal)|empty\s+stomach)\b|\b(?:1-0-1|1-1-1|1-0-0|0-1-0|0-0-1|1-1-0|0-1-1|1-1-1-1)\b|(?:x|for)[\s;]*\d+|\(?\bqty\b|#\s*\d)", RegexOptions.IgnoreCase);
+        var formAnywhereRe = new Regex($@"\b({formGroup})\b", RegexOptions.IgnoreCase);
+        var clauseCutRe = new Regex(@"(?:\b(?:two\s+times|three\s+times|once|twice|thrice|OD|BD|BID|TDS|TID|QID|HS|QD|SOS|PRN|STAT|WEEKLY|before\s+(?:food|breakfast|meals?)|after\s+(?:food|breakfast|meals?|dinner)|with\s+(?:food|meals?)|empty\s+stomach|a\.?c\.?|p\.?c\.?)\b|(?<!\d)(?:\d+(?:\.\d+)?|½)\s*[-/]\s*(?:\d+(?:\.\d+)?|½)\s*[-/]\s*(?:\d+(?:\.\d+)?|½)|(?:\b(?:x|for)\b[\s;]*\d+|\d{1,3}\s*(?:days?|weeks?|wks?|months?|mos?|દિવસ|दिन)\b)|\(?\bqty\b|#\s*\d)", RegexOptions.IgnoreCase);
+        var headerNoiseRe = new Regex(@"^\s*(?:name|patient(?:\s+name)?|address|age(?:\s*&\s*sex)?|sex|treating\s+dr\.?|doctor|department|uhid|opd|ipd|presc\.?\s*no|date|time|height|weight|b\.?p\.?|pulse|spo2|clinical\s+notes?|diagnosis|sr\.?\s+medicine|medicine\s+name|dosage|duration|qty\.?|advice|notes?|rx)\b", RegexOptions.IgnoreCase);
+        var contHintRe = new Regex(@"(?:\b(?:acid|sodium|potassium|hydrochloride|hcl|vit(?:amin)?|d3|b12|zinc|calcium|iron|folic|mg|mcg|iu|ml)\b|સવારે|બપોરે|રાત્રે|સાંજે|જમ્યા|ખાલી\s*પેટે|ભૂખ્યા\s*પેટે|ચગળવી|सुबह|दोपहर|रात|शाम|खाने|खाली\s*पेट)", RegexOptions.IgnoreCase);
 
-        foreach (var rawLine in rawText.Split('\n'))
+        foreach (var rawLine in normRaw.Split('\n'))
         {
             var line = rawLine.Trim();
             if (string.IsNullOrEmpty(line)) continue;
 
-            var fu = followRe.Match(line);
+            var fu = followRelRe.Match(line);
             if (fu.Success)
             {
                 var dVal = int.Parse(fu.Groups[1].Value);
@@ -926,6 +1066,21 @@ public sealed class ExtractionClient
                     Title = "Doctor follow-up visit",
                     DaysFromNow = days,
                     ScheduledDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(days)),
+                    Notes = line,
+                    SourceSnippet = line
+                });
+                continue;
+            }
+
+            var fuDate = followDateRe.Match(line);
+            if (fuDate.Success && DateOnly.TryParseExact(fuDate.Groups[1].Value, new[] { "yyyy-MM-dd", "dd/MM/yyyy", "dd-MM-yyyy", "d/M/yyyy", "d-M-yyyy" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsedFuDate))
+            {
+                result.AppointmentsOrTests.Add(new FastApiExtractedAppt
+                {
+                    Kind = "doctor_visit",
+                    Title = "Doctor follow-up visit",
+                    DaysFromNow = Math.Max(0, (parsedFuDate.ToDateTime(TimeOnly.MinValue) - DateTime.UtcNow.Date).Days),
+                    ScheduledDate = parsedFuDate,
                     Notes = line,
                     SourceSnippet = line
                 });
@@ -946,100 +1101,153 @@ public sealed class ExtractionClient
                 continue;
             }
 
-            var clean = Regex.Replace(line, @"^\s*(?:\d+[\).:\-]\s*|[•\-*]\s*)", "");
+            if (headerNoiseRe.IsMatch(line) && !Regex.IsMatch(line, @"^\d+[\).:\s]+\w+")) continue;
+
+            var hasItemNum = Regex.IsMatch(line, @"^\s*(?:\d+[\).:\-]\s*|\d+\s+(?=[A-Za-z\u0A80-\u0AFF\u0900-\u097F])|[•\-*]\s+)");
+            var clean = Regex.Replace(line, @"^\s*(?:\d+[\).:\-]\s*|\d+\s+(?=[A-Za-z\u0A80-\u0AFF\u0900-\u097F])|[•\-*]\s*)", "");
             clean = verbPrefixRe.Replace(clean, "").Trim();
 
-            var formMatch = formPrefixRe.Match(clean);
-            var form = "tablet";
-            if (formMatch.Success)
-            {
-                var fk = formMatch.Groups[1].Value.ToLowerInvariant();
-                form = fk.StartsWith("cap") ? "capsule"
-                    : fk.StartsWith("syp") || fk.StartsWith("syr") ? "syrup"
-                    : fk.StartsWith("inj") ? "injection"
-                    : fk.StartsWith("inh") ? "inhaler"
-                    : fk.StartsWith("drop") ? "drops"
-                    : fk.StartsWith("cream") || fk.StartsWith("oint") ? "cream"
-                    : fk.StartsWith("patch") ? "patch"
-                    : "tablet";
-                clean = clean[formMatch.Length..].Trim();
-            }
-
             var sm = strengthRe.Match(line);
-            var freqMatches = freqRe.Matches(line);
-            if (!sm.Success && freqMatches.Count == 0 && !formMatch.Success) continue;
+            var dashM = dashSchedRe.Match(line);
+            var freqWords = freqWordRe.Matches(line);
+            var hasFormToken = formAnywhereRe.IsMatch(clean);
+            var food = DetectFoodTimingFallback(line);
 
-            // Pick explicit code (e.g. 1-0-1 / BD / OD) if present, else phrase (two times day / once)
-            Match? chosenFreq = null;
-            foreach (Match candidate in freqMatches)
+            if (result.Medications.Count > 0 && !hasItemNum && !hasFormToken && !dashM.Success)
             {
-                if (Regex.IsMatch(candidate.Value, @"^(?:1-0-1|1-1-1|1-0-0|0-1-0|0-0-1|1-1-0|0-1-1|1-1-1-1|OD|BD|BID|TDS|TID|QID|HS|WEEKLY)$", RegexOptions.IgnoreCase))
-                    chosenFreq = candidate;
+                var looksLikeCont = line.Contains('+') || contHintRe.IsMatch(line) || (food != "unspecified" && freqWords.Count == 0);
+                if (looksLikeCont)
+                {
+                    var prev = result.Medications[^1];
+                    if (string.IsNullOrWhiteSpace(prev.Strength) && sm.Success)
+                    {
+                        var allMatches = strengthRe.Matches(line);
+                        var rawCombined = allMatches.Count > 1 && line.Contains('+')
+                            ? string.Join(" + ", allMatches.Cast<Match>().Take(3).Select(m => m.Groups[1].Value.Trim()))
+                            : sm.Groups[1].Value.Trim();
+                        var normS = Regex.Replace(rawCombined, @"(\d)\s*(mg|mcg|ug|g|ml|iu)\b", "$1 $2", RegexOptions.IgnoreCase);
+                        prev.Strength = normS;
+                        prev.SourceSnippets["strength"] = rawCombined;
+                    }
+                    if (prev.FoodTiming == "unspecified" && food != "unspecified")
+                        prev.FoodTiming = food;
+                    if (!string.IsNullOrWhiteSpace(prev.Strength) && prev.SourceSnippets.ContainsKey("frequency"))
+                        prev.Confidence = 0.94;
+                    continue;
+                }
             }
-            chosenFreq ??= freqMatches.Count > 0 ? freqMatches[0] : null;
+
+            var hasExplicitSched = dashM.Success || freqWords.Count > 0;
+            if (!sm.Success && !hasExplicitSched && !hasFormToken) continue;
+
+            string normFreq = "OD";
+            string rawFreq = "";
+            double doseUnits = 1.0;
+            if (dashM.Success)
+            {
+                static double ParseSlot(string s) => s.Trim() == "½" ? 0.5 : double.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
+                var vals = new List<double> { ParseSlot(dashM.Groups[1].Value), ParseSlot(dashM.Groups[2].Value), ParseSlot(dashM.Groups[3].Value) };
+                if (dashM.Groups[4].Success) vals.Add(ParseSlot(dashM.Groups[4].Value));
+                if (vals.All(v => v <= 30))
+                {
+                    normFreq = string.Join("-", vals.Select(v => v > 0 ? "1" : "0"));
+                    if (normFreq == "0-0-0") normFreq = "1-0-0";
+                    doseUnits = vals.FirstOrDefault(v => v > 0, 1.0);
+                    rawFreq = dashM.Value.Trim();
+                }
+            }
+            if (string.IsNullOrEmpty(rawFreq) && freqWords.Count > 0)
+            {
+                Match? chosen = null;
+                foreach (Match c in freqWords)
+                    if (Regex.IsMatch(c.Value, @"^(?:OD|BD|BID|TDS|TID|QID|HS|QD|SOS|PRN|STAT|WEEKLY)$", RegexOptions.IgnoreCase)) chosen = c;
+                chosen ??= freqWords[0];
+                rawFreq = chosen.Value.Trim();
+                var lf = rawFreq.ToLowerInvariant();
+                normFreq = lf.Contains("two") || lf.Contains("2") || lf.Contains("twice") ? "BD"
+                    : lf.Contains("three") || lf.Contains("3") || lf.Contains("thrice") ? "TDS"
+                    : lf.Contains("once") ? "OD"
+                    : MedicationRuleValidator.NormalizeFrequency(rawFreq);
+            }
 
             var cutIdx = clean.Length;
-            var cleanStrengthMatch = strengthRe.Match(clean);
-            if (cleanStrengthMatch.Success && cleanStrengthMatch.Index > 0)
-                cutIdx = Math.Min(cutIdx, cleanStrengthMatch.Index);
-            var cutMatch = clauseCutRe.Match(clean);
-            if (cutMatch.Success && cutMatch.Index > 0)
-                cutIdx = Math.Min(cutIdx, cutMatch.Index);
+            var cleanSm = strengthRe.Match(clean);
+            if (cleanSm.Success && cleanSm.Index > 0) cutIdx = Math.Min(cutIdx, cleanSm.Index);
+            var cutM = clauseCutRe.Match(clean);
+            if (cutM.Success && cutM.Index > 0) cutIdx = Math.Min(cutIdx, cutM.Index);
 
             var headPart = clean[..cutIdx].Trim(' ', '-', ':', '.', ',');
-            var strength = sm.Success ? sm.Groups[1].Value.Trim() : "";
-            var strengthSnippet = strength;
+            var form = "tablet";
+            var formM = formAnywhereRe.Match(headPart);
+            if (formM.Success)
+            {
+                form = MapFormToken(formM.Groups[1].Value);
+                headPart = Regex.Replace(headPart, $@"\b{Regex.Escape(formM.Groups[1].Value)}\b\.?", "").Trim(' ', '-', ':', '.', ',');
+            }
+
+            var strength = sm.Success ? Regex.Replace(sm.Groups[1].Value.Trim(), @"(\d)\s*(mg|mcg|ug|g|ml|iu)\b", "$1 $2", RegexOptions.IgnoreCase) : "";
+            var strengthSnippet = sm.Success ? sm.Groups[1].Value.Trim() : "";
             if (string.IsNullOrEmpty(strength))
             {
-                var bareStrength = Regex.Match(headPart, @"\s+(\d{1,4}(?:\.\d+)?)$");
-                if (bareStrength.Success && double.TryParse(bareStrength.Groups[1].Value, out var mgVal) && mgVal is >= 1 and <= 2000)
+                var bare = Regex.Match(headPart, @"\s+(\d{1,4}(?:\.\d+)?)$");
+                if (bare.Success && double.TryParse(bare.Groups[1].Value, out var mgVal) && mgVal is >= 1 and <= 2000)
                 {
-                    strengthSnippet = bareStrength.Groups[1].Value;
+                    strengthSnippet = bare.Groups[1].Value;
                     strength = $"{strengthSnippet} mg";
-                    headPart = headPart[..bareStrength.Index].Trim(' ', '-', ':', '.', ',');
+                    headPart = headPart[..bare.Index].Trim(' ', '-', ':', '.', ',');
+                }
+            }
+            if (string.IsNullOrEmpty(strength) && form == "syrup")
+            {
+                var volM = Regex.Match(rawFreq, @"(\d+(?:\.\d+)?)\s*ml\b", RegexOptions.IgnoreCase);
+                if (volM.Success)
+                {
+                    strengthSnippet = $"{volM.Groups[1].Value} ml";
+                    strength = strengthSnippet;
                 }
             }
 
             var name = Regex.Replace(headPart, @"\s+", " ").Trim(' ', '-', ':', '.', ',');
-            if (string.IsNullOrWhiteSpace(name)) continue;
+            if (string.IsNullOrWhiteSpace(name) || name.Length < 2) continue;
             if (name == name.ToLowerInvariant())
             {
                 name = string.Join(" ", name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
                     .Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
             }
 
-            var rawFreq = chosenFreq is not null ? chosenFreq.Value : "OD";
-            var lowerFreq = rawFreq.ToLowerInvariant();
-            var normFreq = lowerFreq.Contains("two") || lowerFreq.Contains("2") || lowerFreq.Contains("twice")
-                ? "BD"
-                : lowerFreq.Contains("three") || lowerFreq.Contains("3") || lowerFreq.Contains("thrice")
-                    ? "TDS"
-                    : lowerFreq.Contains("once")
-                        ? "OD"
-                        : MedicationRuleValidator.NormalizeFrequency(rawFreq);
             var times = MedicationRuleValidator.DefaultTimesForFrequency(normFreq);
 
             var durMatches = durRe.Matches(line);
             int? durDays = null;
-            if (durMatches.Count > 0)
+            Match? dmLast = durMatches.Count > 0 ? durMatches[^1] : null;
+            if (dmLast is not null)
             {
-                var dmLast = durMatches[^1];
-                var dv = int.Parse(dmLast.Groups[1].Value);
-                var du = dmLast.Groups[2].Value.ToLowerInvariant();
-                durDays = du.StartsWith('w') ? dv * 7 : du.StartsWith('m') ? dv * 30 : dv;
+                var numS = dmLast.Groups[1].Success ? dmLast.Groups[1].Value : dmLast.Groups[3].Value;
+                var unitS = (dmLast.Groups[2].Success ? dmLast.Groups[2].Value : dmLast.Groups[4].Value).ToLowerInvariant();
+                var dv = int.Parse(numS);
+                durDays = unitS == "52" || unitS.StartsWith('w') || unitS.Contains("અઠવાડ") || unitS.Contains("हफ्त") || unitS.Contains("सप्ताह") ? dv * 7
+                    : unitS.StartsWith('m') || unitS.Contains("મહિન") || unitS.Contains("महीन") ? dv * 30
+                    : dv;
             }
+
+            double? qty = null;
             var qm = qtyRe.Match(line);
-            double? qty = qm.Success ? double.Parse(qm.Groups[1].Value) : (durDays.HasValue ? durDays.Value * times.Count : null);
+            if (qm.Success)
+            {
+                var qStr = qm.Groups[1].Success ? qm.Groups[1].Value : qm.Groups[2].Value;
+                if (double.TryParse(qStr, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var qv)) qty = qv;
+            }
+            else if (dmLast is not null)
+            {
+                var tail = line[(dmLast.Index + dmLast.Length)..].Trim();
+                var tm = Regex.Match(tail, @"^\|?\s*(\d{1,4}(?:\.\d+)?)\b");
+                if (tm.Success && double.TryParse(tm.Groups[1].Value, out var tv) && tv > 0 && tv <= 1000) qty = tv;
+            }
+            qty ??= durDays.HasValue ? durDays.Value * times.Count : null;
 
-            var food = line.Contains("after food", StringComparison.OrdinalIgnoreCase) || line.Contains("after meal", StringComparison.OrdinalIgnoreCase) ? "after_food"
-                : line.Contains("before breakfast", StringComparison.OrdinalIgnoreCase) || line.Contains("before food", StringComparison.OrdinalIgnoreCase) || line.Contains("empty stomach", StringComparison.OrdinalIgnoreCase) ? "before_food"
-                : line.Contains("with food", StringComparison.OrdinalIgnoreCase) || line.Contains("with meal", StringComparison.OrdinalIgnoreCase) ? "with_food"
-                : "unspecified";
-
-            var snippets = new Dictionary<string, string>();
-            snippets["drug_name_as_written"] = name;
+            var snippets = new Dictionary<string, string> { ["drug_name_as_written"] = name };
             if (!string.IsNullOrWhiteSpace(strengthSnippet)) snippets["strength"] = strengthSnippet;
-            if (chosenFreq is not null) snippets["frequency"] = rawFreq;
+            if (!string.IsNullOrWhiteSpace(rawFreq)) snippets["frequency"] = rawFreq;
 
             result.Medications.Add(new FastApiExtractedMed
             {
@@ -1051,11 +1259,12 @@ public sealed class ExtractionClient
                 FoodTiming = food,
                 DurationDays = durDays,
                 Quantity = qty,
-                Confidence = (!string.IsNullOrWhiteSpace(strength) && chosenFreq is not null) ? 0.94 : 0.72,
+                DoseUnitsPerIntake = doseUnits,
+                Confidence = (!string.IsNullOrWhiteSpace(strength) && !string.IsNullOrWhiteSpace(rawFreq)) ? 0.94 : 0.74,
                 SourceSnippets = snippets
             });
         }
-        result.VitalsDraft = ExtractVitalsFallback(rawText);
+        result.VitalsDraft = ExtractVitalsFallback(normRaw);
         return result;
     }
 
@@ -1065,7 +1274,7 @@ public sealed class ExtractionClient
         if (string.IsNullOrWhiteSpace(text)) return null;
         int? sys = null, dia = null, sug = null;
         double? wt = null;
-        var bpM = Regex.Match(text, @"(?:\bBP\b|blood\s*pressure)\s*[:\-]?\s*(\d{2,3})\s*/\s*(\d{2,3})", RegexOptions.IgnoreCase);
+        var bpM = Regex.Match(text, @"(?:(?<![A-Za-z])B\.?\s*P\.?(?![A-Za-z])|\bblood\s*pressure\b)\s*(?:\([^)\n]{1,20}\))?\s*[:\-]?\s*(\d{2,3})\s*/\s*(\d{2,3})", RegexOptions.IgnoreCase);
         if (bpM.Success && int.TryParse(bpM.Groups[1].Value, out var sv) && int.TryParse(bpM.Groups[2].Value, out var dv) && sv is >= 60 and <= 260 && dv is >= 30 and <= 180)
         {
             sys = sv; dia = dv;
@@ -1079,11 +1288,17 @@ public sealed class ExtractionClient
             if (lbl.Contains("pp") || lbl.Contains("post")) ctx = "after_meal";
             else if (lbl.Contains("rbs") || lbl.Contains("random")) ctx = "random";
         }
-        var wtM = Regex.Match(text, @"\b(?:Wt|Weight)\b\s*[:\-]?\s*(\d{2,3}(?:\.\d+)?)\s*(?:kg|kgs)?", RegexOptions.IgnoreCase);
+        var wtM = Regex.Match(text, @"\b(?:Wt|Weight)\b\s*(?:\([^)\n]{1,15}\))?\s*[:\-]?\s*(\d{2,3}(?:\.\d+)?)\s*(?:kg|kgs)?", RegexOptions.IgnoreCase);
         if (wtM.Success && double.TryParse(wtM.Groups[1].Value, out var wtv) && wtv is >= 10 and <= 300)
             wt = wtv;
         var notes = new List<string>();
-        foreach (var (pat, lbl, unit) in new[] { (@"\bHbA1c\b\s*[:\-]?\s*(\d{1,2}(?:\.\d+)?)\s*%?", "HbA1c", "%"), (@"\bTSH\b\s*[:\-]?\s*(\d{1,2}(?:\.\d+)?)", "TSH", "") })
+        foreach (var (pat, lbl, unit) in new[]
+        {
+            (@"\bHbA1c\b\s*(?:\([^)\n]{1,12}\))?\s*[:\-]?\s*(\d{1,2}(?:\.\d+)?)\s*%?", "HbA1c", "%"),
+            (@"\bTSH\b\s*(?:\([^)\n]{1,12}\))?\s*[:\-]?\s*(\d{1,2}(?:\.\d+)?)", "TSH", ""),
+            (@"\bPulse\b\s*(?:\([^)\n]{1,12}\))?\s*[:\-]?\s*(\d{2,3})", "Pulse", " bpm"),
+            (@"\bSpO2\b\s*(?:\([^)\n]{1,12}\))?\s*[:\-]?\s*(\d{2,3})\s*%?", "SpO2", "%")
+        })
         {
             var m = Regex.Match(text, pat, RegexOptions.IgnoreCase);
             if (m.Success) notes.Add($"{lbl}: {m.Groups[1].Value}{unit}");

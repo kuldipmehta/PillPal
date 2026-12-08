@@ -1102,9 +1102,9 @@ export class StandaloneStoreService {
       .replace(/[૦-૯]/g, (c) => String(c.charCodeAt(0) - '૦'.charCodeAt(0)))
       .replace(/[०-९]/g, (c) => String(c.charCodeAt(0) - '०'.charCodeAt(0)));
     if (!text.trim()) return null;
-    const bpM = text.match(/(?:\bBP\b|blood\s*pressure)\s*[:\-]?\s*(\d{2,3})\s*\/\s*(\d{2,3})/i);
-    const sgM = text.match(/\b(FBS|Fasting\s+(?:Blood\s+)?Sugar|PPBS|PP\s*Sugar|RBS|Blood\s+Sugar)\b(?:\s*\([^)\n]{1,45}\))?\s*[:\-]?\s*(\d{2,3}(?:\.\d+)?)/i);
-    const wtM = text.match(/\b(?:Wt|Weight)\b\s*[:\-]?\s*(\d{2,3}(?:\.\d+)?)/i);
+    const bpM = text.match(/(?:(?<![A-Za-z])B\.?\s*P\.?(?![A-Za-z])|\bblood\s*pressure\b)\s*(?:\([^)\n]{1,20}\))?\s*[:\-]?\s*(\d{2,3})\s*\/\s*(\d{2,3})/i);
+    const sgM = text.match(/\b(FBS|Fasting\s+(?:Blood\s+)?Sugar|PPBS|PP\s*Sugar|Post\s*Prandial|RBS|Blood\s+Sugar|Glucose)\b(?:\s*\([^)\n]{1,45}\))?\s*[:\-]?\s*(\d{2,3}(?:\.\d+)?)/i);
+    const wtM = text.match(/\b(?:Wt|Weight)\b\s*(?:\([^)\n]{1,15}\))?\s*[:\-]?\s*(\d{2,3}(?:\.\d+)?)/i);
     const sys = bpM ? Number(bpM[1]) : null;
     const dia = bpM ? Number(bpM[2]) : null;
     const sug = sgM ? Math.round(Number(sgM[2])) : null;
@@ -1112,12 +1112,16 @@ export class StandaloneStoreService {
     const labNotes: string[] = [];
     const hba1c = text.match(/\bHbA1c\b\s*[:\-]?\s*(\d{1,2}(?:\.\d+)?)\s*%?/i);
     if (hba1c) labNotes.push(`HbA1c: ${hba1c[1]}%`);
+    const pulse = text.match(/\bPulse\b\s*(?:\([^)\n]{1,12}\))?\s*[:\-]?\s*(\d{2,3})/i);
+    if (pulse) labNotes.push(`Pulse: ${pulse[1]} bpm`);
+    const spo2 = text.match(/\bSpO2\b\s*(?:\([^)\n]{1,12}\))?\s*[:\-]?\s*(\d{2,3})\s*%?/i);
+    if (spo2) labNotes.push(`SpO2: ${spo2[1]}%`);
     if (!sys && !sug && !wt && labNotes.length === 0) return null;
     return {
       systolic: sys,
       diastolic: dia,
       blood_sugar_mg_dl: sug,
-      sugar_context: sgM && /pp/i.test(sgM[1]) ? 'after_meal' : 'fasting',
+      sugar_context: sgM && /pp|post/i.test(sgM[1]) ? 'after_meal' : 'fasting',
       weight_kg: wt,
       lab_notes: labNotes,
     };
@@ -1320,43 +1324,156 @@ export class StandaloneStoreService {
     }
   }
 
+  private detectFoodLocal(line: string): 'before_food' | 'after_food' | 'with_food' | 'unspecified' {
+    const l = (line || '').toLowerCase();
+    if (/before\s*(food|meals?|breakfast|lunch|dinner)|empty\s*stomach|(?<!\w)(?:a\.?c\.?|b\/f)(?!\w)|khali\s*pet|jamya\s*pehla|જમ્યા\s*પહેલા|જમવા\s*પહેલા|ખાલી\s*પેટે|ભૂખ્યા\s*પેટે|खाने\s*से\s*पहले|खाली\s*पेट/i.test(l))
+      return 'before_food';
+    if (/after\s*(food|meals?|breakfast|lunch|dinner)|(?<!\w)(?:p\.?c\.?|a\/f)(?!\w)|khana\s*ke\s*baad|jamya\s*pachhi|જમ્યા\s*પછી|જમવા\s*પછી|ખાધા\s*પછી|खाने\s*के\s*बाद/i.test(l))
+      return 'after_food';
+    if (/with\s*(food|meals?)|જમવા\s*સાથે|खाने\s*के\s*साथ/i.test(l))
+      return 'with_food';
+    return 'unspecified';
+  }
+
+  private mapFormLocal(tok: string): string {
+    const t = tok.toLowerCase().replace(/\.$/, '');
+    if (t.startsWith('cap')) return 'capsule';
+    if (t.startsWith('syp') || t.startsWith('syr') || t.startsWith('susp') || t.startsWith('sol')) return 'syrup';
+    if (t.startsWith('inj')) return 'injection';
+    if (t.startsWith('inh') || t === 'spray') return 'inhaler';
+    if (t.startsWith('drop')) return 'drops';
+    if (t.startsWith('cream') || t.startsWith('oint') || t === 'gel') return 'cream';
+    if (t.startsWith('patch')) return 'patch';
+    if (t.startsWith('powder') || t === 'pudi' || t === 'sachet') return 'powder';
+    return 'tablet';
+  }
+
   private parseTextToMeds(personId: string, rxId: string, rawText: string): MedicationDto[] {
     if (!rawText) return [];
-    const strengthRe = /(\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|mL|ml|IU|units?|%))/i;
-    const freqRe = /\b(1-0-1|1-1-1|1-0-0|0-1-0|0-0-1|OD|BD|BID|TDS|TID|QID|HS)\b/i;
-    const meds: MedicationDto[] = [];
+    const norm = rawText
+      .replace(/[૦-૯]/g, (c) => String(c.charCodeAt(0) - '૦'.charCodeAt(0)))
+      .replace(/[०-९]/g, (c) => String(c.charCodeAt(0) - '०'.charCodeAt(0)));
+    const strengthRe = /(\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|mL|ml|IU|units?|%|w\/v|w\/w)(?:\s*(?:\/|\+)\s*\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|mL|ml|IU|units?|%|w\/v|w\/w))*)/i;
+    const dashSchedRe = /(?<!\d)(\d+(?:\.\d+)?|½)\s*[-/]\s*(\d+(?:\.\d+)?|½)\s*[-/]\s*(\d+(?:\.\d+)?|½)(?:\s*[-/]\s*(\d+(?:\.\d+)?|½))?(?:\s*(ml|drops?|tabs?|caps?))?\b/i;
+    const freqRe = /\b(OD|BD|BID|TDS|TID|QID|HS|QD|SOS|PRN|STAT|WEEKLY)\b/i;
+    const formTokenRe = /\b(tab(?:let|s)?|cap(?:sule|s)?|syp|syr(?:up)?|susp(?:ension)?|sol(?:ution)?|inj(?:ection)?|inh(?:aler)?|spray|drops?|cream|oint(?:ment)?|gel|patch|powder|sachet)\b\.?/i;
+    const durRe = /(?:\b(?:x|for)\b[\s;]*)?(\d{1,3})[\s;]*(days?|d|weeks?|wks?|months?|mos?|દિવસ|અઠવાડિયા|મહિના|दिन|हफ्ते|महीने)\b/i;
+    const qtyRe = /(?:qty|quantity|total|#)\s*[:\-]?\s*(\d+(?:\.\d+)?)/i;
+    const headerNoiseRe = /^\s*(?:name|patient|address|age|sex|treating\s+dr|doctor|department|uhid|opd|presc|date|time|height|weight|b\.?p\.?|pulse|spo2|clinical\s+notes?|diagnosis|sr\.?\s+medicine|medicine\s+name|dosage|duration|qty\.?|notes?|rx)\b/i;
+    const contHintRe = /(?:\b(?:acid|sodium|potassium|hydrochloride|hcl|vit(?:amin)?|d3|b12|zinc|calcium|iron|folic|mg|mcg|iu|ml)\b|સવારે|બપોરે|રાત્રે|સાંજે|જમ્યા|ખાલી\s*પેટે|ભૂખ્યા\s*પેટે|ચગળવી|सुबह|दोपहर|रात|शाम|खाने|खाली\s*पेट)/i;
 
-    for (const rawLine of rawText.split('\n')) {
+    const timesMap: Record<string, string[]> = {
+      OD: ['08:00'], '1-0-0': ['08:00'], '0-1-0': ['13:00'], '0-0-1': ['20:00'], HS: ['21:00'],
+      BD: ['08:00', '20:00'], BID: ['08:00', '20:00'], '1-0-1': ['08:00', '20:00'],
+      '1-1-0': ['08:00', '13:00'], '0-1-1': ['13:00', '20:00'],
+      TDS: ['08:00', '13:00', '20:00'], TID: ['08:00', '13:00', '20:00'], '1-1-1': ['08:00', '13:00', '20:00'],
+      QID: ['08:00', '12:00', '16:00', '20:00'], '1-1-1-1': ['08:00', '12:00', '16:00', '20:00'],
+      SOS: ['08:00'], PRN: ['08:00'], STAT: ['08:00'],
+    };
+
+    const meds: MedicationDto[] = [];
+    for (const rawLine of norm.split('\n')) {
       const line = rawLine.trim();
       if (!line) continue;
+      if (headerNoiseRe.test(line) && !/^\d+[\).:\s]+\w+/.test(line)) continue;
+
+      const hasItemNum = /^\s*(?:\d+[\).:\-]\s*|\d+\s+(?=[A-Za-z\u0A80-\u0AFF\u0900-\u097F])|[•\-*]\s+)/.test(line);
+      const clean = line.replace(/^\s*(?:\d+[\).:\-]\s*|\d+\s+(?=[A-Za-z\u0A80-\u0AFF\u0900-\u097F])|[•\-*]\s*)/, '').replace(/^(?:start|take|continue|resume|rx\s*:?)\s+/i, '').trim();
       const sm = line.match(strengthRe);
+      const dm = line.match(dashSchedRe);
       const fm = line.match(freqRe);
-      if (!sm && !fm) continue;
+      const hasForm = formTokenRe.test(clean);
+      const food = this.detectFoodLocal(line);
 
-      const clean = line.replace(/^\d+[\).]\s*/, '').replace(/^(Tab|Cap|Syp|Inj)\.?\s+/i, '');
-      const strength = sm ? sm[1].trim() : '';
-      const freq = fm ? fm[1].toUpperCase() : 'OD';
-      const name = strength && clean.toLowerCase().includes(strength.toLowerCase())
-        ? clean.slice(0, clean.toLowerCase().indexOf(strength.toLowerCase())).replace(/[-:,]+$/, '').trim()
-        : clean.split(/\b(?:OD|BD|TDS|1-0-1|1-1-1)\b/i)[0].trim();
+      if (meds.length > 0 && !hasItemNum && !hasForm && !dm) {
+        if (line.includes('+') || contHintRe.test(line) || (food !== 'unspecified' && !fm)) {
+          const prev = meds[meds.length - 1];
+          if (!prev.strength && sm) {
+            const allSm = line.match(new RegExp(strengthRe.source, 'gi')) || [];
+            const rawComb = allSm.length > 1 && line.includes('+') ? allSm.slice(0, 3).map((x) => x.trim()).join(' + ') : sm[1].trim();
+            prev.strength = rawComb.replace(/(\d)\s*(mg|mcg|ug|g|ml|iu)\b/gi, '$1 $2');
+            prev.source_snippets['strength'] = rawComb;
+            prev.validation_flags = prev.validation_flags.filter((f) => f !== 'unverified_or_missing_strength');
+          }
+          if (prev.food_timing === 'unspecified' && food !== 'unspecified') prev.food_timing = food;
+          if (prev.strength && prev.source_snippets['frequency']) prev.confidence = 0.94;
+          continue;
+        }
+      }
 
-      const timesMap: Record<string, string[]> = {
-        OD: ['08:00'],
-        '1-0-0': ['08:00'],
-        '0-1-0': ['13:00'],
-        '0-0-1': ['20:00'],
-        HS: ['21:00'],
-        BD: ['08:00', '20:00'],
-        BID: ['08:00', '20:00'],
-        '1-0-1': ['08:00', '20:00'],
-        '1-1-0': ['08:00', '13:00'],
-        '0-1-1': ['13:00', '20:00'],
-        TDS: ['08:00', '13:00', '20:00'],
-        TID: ['08:00', '13:00', '20:00'],
-        '1-1-1': ['08:00', '13:00', '20:00'],
-        QID: ['08:00', '12:00', '16:00', '20:00'],
-      };
+      if (!sm && !dm && !fm && !hasForm) continue;
+
+      let freq = 'OD';
+      let rawFreq = '';
+      let doseUnits = 1;
+      if (dm) {
+        const parseSlot = (s: string) => (s.trim() === '½' ? 0.5 : Number(s));
+        const vals = [parseSlot(dm[1]), parseSlot(dm[2]), parseSlot(dm[3])];
+        if (dm[4]) vals.push(parseSlot(dm[4]));
+        if (vals.every((v) => v <= 30)) {
+          freq = vals.map((v) => (v > 0 ? '1' : '0')).join('-');
+          if (freq === '0-0-0') freq = '1-0-0';
+          doseUnits = vals.find((v) => v > 0) ?? 1;
+          rawFreq = dm[0].trim();
+        }
+      } else if (fm) {
+        freq = fm[1].toUpperCase();
+        rawFreq = fm[1];
+      }
+
+      let cutIdx = clean.length;
+      const cleanSm = clean.match(strengthRe);
+      if (cleanSm?.index && cleanSm.index > 0) cutIdx = Math.min(cutIdx, cleanSm.index);
+      const cutM = clean.match(new RegExp(`${dashSchedRe.source}|${freqRe.source}|\\b(?:before|after|with)\\s+(?:food|meals?|breakfast|dinner)|${durRe.source}`, 'i'));
+      if (cutM?.index && cutM.index > 0) cutIdx = Math.min(cutIdx, cutM.index);
+
+      let head = clean.slice(0, cutIdx).replace(/[-:,.\s]+$/, '').trim();
+      let form = 'tablet';
+      const headForm = head.match(formTokenRe);
+      if (headForm) {
+        form = this.mapFormLocal(headForm[1]);
+        head = head.replace(new RegExp(`\\b${headForm[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b\\.?`, 'i'), '').replace(/\s+/g, ' ').replace(/[-:,.\s]+$/, '').trim();
+      }
+
+      let strength = sm ? sm[1].trim().replace(/(\d)\s*(mg|mcg|ug|g|ml|iu)\b/gi, '$1 $2') : '';
+      let strengthSnip = sm ? sm[1].trim() : '';
+      if (!strength) {
+        const bare = head.match(/\s+(\d{1,4}(?:\.\d+)?)$/);
+        if (bare && Number(bare[1]) >= 1 && Number(bare[1]) <= 2000) {
+          strengthSnip = bare[1];
+          strength = `${strengthSnip} mg`;
+          head = head.slice(0, bare.index).replace(/[-:,.\s]+$/, '').trim();
+        }
+      }
+      if (!strength && form === 'syrup') {
+        const vol = rawFreq.match(/(\d+(?:\.\d+)?)\s*ml\b/i);
+        if (vol) {
+          strengthSnip = `${vol[1]} ml`;
+          strength = strengthSnip;
+        }
+      }
+
+      const name = head.trim();
+      if (!name || name.length < 2) continue;
+
       const times = timesMap[freq] || ['08:00'];
+      const durM = line.match(durRe);
+      let durDays: number | null = null;
+      if (durM) {
+        const dv = Number(durM[1]);
+        const du = durM[2].toLowerCase();
+        durDays = du.startsWith('w') || du.includes('અઠવાડ') || du.includes('हफ्त') ? dv * 7 : du.startsWith('m') || du.includes('મહિન') || du.includes('महीन') ? dv * 30 : dv;
+      }
+
+      let qty: number | null = null;
+      const qm = line.match(qtyRe);
+      if (qm) qty = Number(qm[1]);
+      else if (durM && durM.index !== undefined) {
+        const tailM = line.slice(durM.index + durM[0].length).trim().match(/^\|?\s*(\d{1,4}(?:\.\d+)?)\b/);
+        if (tailM) qty = Number(tailM[1]);
+      }
+      if (qty === null) qty = durDays ? durDays * times.length : 30;
+
       const flags: string[] = [];
       if (!strength) flags.push('unverified_or_missing_strength');
 
@@ -1364,23 +1481,20 @@ export class StandaloneStoreService {
         id: this.uid(),
         person_id: personId,
         prescription_id: rxId,
-        drug_name_as_written: name || 'Medicine',
+        drug_name_as_written: name,
         strength,
-        form: 'tablet',
+        form,
         frequency: freq,
         schedule_times: times,
-        food_timing: /after\s*(food|meals?|breakfast|lunch|dinner)|\bp\.?c\.?\b|khana\s*ke\s*baad|jamya\s*pachhi/i.test(line)
-          ? 'after_food'
-          : /before\s*(food|meals?|breakfast|lunch|dinner)|empty\s*stomach|\ba\.?c\.?\b|khali\s*pet|jamya\s*pehla/i.test(line)
-            ? 'before_food'
-            : 'unspecified',
-        quantity: 30,
-        quantity_remaining: 30,
-        dose_units_per_intake: 1,
-        source_snippets: { drug_name_as_written: name, ...(strength ? { strength } : {}), ...(fm ? { frequency: fm[1] } : {}) },
+        food_timing: food,
+        duration_days: durDays ?? undefined,
+        quantity: qty,
+        quantity_remaining: qty,
+        dose_units_per_intake: doseUnits,
+        source_snippets: { drug_name_as_written: name, ...(strengthSnip ? { strength: strengthSnip } : {}), ...(rawFreq ? { frequency: rawFreq } : {}) },
         field_origins: { drug_name_as_written: 'ai_extracted', strength: 'ai_extracted', frequency: 'ai_extracted' },
         validation_flags: flags,
-        confidence: strength && fm ? 0.94 : 0.72,
+        confidence: strength && rawFreq ? 0.94 : 0.74,
         needs_confirmation: true,
         status: 'draft',
         version: 1,

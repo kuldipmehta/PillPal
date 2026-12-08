@@ -270,7 +270,52 @@ export class PrescriptionVerifyComponent implements OnChanges {
     this.rxFile = input.files?.[0] ?? null;
     this.scanNotice = null;
     if (this.rxPreviewUrl) URL.revokeObjectURL(this.rxPreviewUrl);
-    this.rxPreviewUrl = this.rxFile && this.rxFile.type.startsWith('image/') ? URL.createObjectURL(this.rxFile) : null;
+    const looksLikeImg = !!this.rxFile && (this.rxFile.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|bmp)$/i.test(this.rxFile.name));
+    this.rxPreviewUrl = this.rxFile && looksLikeImg ? URL.createObjectURL(this.rxFile) : null;
+  }
+
+  private async normalizePhotoForUpload(file: File): Promise<File> {
+    const isImg = file.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|bmp)$/i.test(file.name);
+    if (!isImg) return file;
+    // Keep crisp clarity (up to 2000px) while keeping payload fast and standard image/jpeg for Vision & Tesseract OCR.
+    if (file.type === 'image/jpeg' && file.size <= 1_400_000) return file;
+    return new Promise<File>((resolve) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const maxSide = 2000;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              resolve(file);
+              return;
+            }
+            const cleanName = (file.name || 'prescription.jpg').replace(/\.[^.]+$/, '') + '.jpg';
+            resolve(new File([blob], cleanName, { type: 'image/jpeg' }));
+          },
+          'image/jpeg',
+          0.90,
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      };
+      img.src = url;
+    });
   }
 
   async loadPrescriptions(): Promise<void> {
@@ -303,7 +348,10 @@ export class PrescriptionVerifyComponent implements OnChanges {
     this.scanNotice = null;
     try {
       const fd = new FormData();
-      if (this.rxFile) fd.append('file', this.rxFile);
+      if (this.rxFile) {
+        const prepared = await this.normalizePhotoForUpload(this.rxFile);
+        fd.append('file', prepared, prepared.name || 'prescription.jpg');
+      }
       if (this.rxOcrText.trim()) fd.append('ocr_text_override', this.rxOcrText.trim());
       fd.append('source_type', this.rxFile?.type === 'application/pdf' ? 'pdf' : 'photo');
 
@@ -312,8 +360,9 @@ export class PrescriptionVerifyComponent implements OnChanges {
       await this.loadPrescriptions();
 
       if (created.medications.length === 0) {
-        // Could not read the photo (handwritten / blurry / no AI key): keep the photo and switch to manual entry.
+        // Could not read the photo (handwritten / blurry / no AI key): keep the photo & OCR text and offer manual or Voice/Chat entry.
         if (created.doctor_name) this.doctorName = created.doctor_name;
+        if (created.raw_ocr_text && !this.rxOcrText.trim()) this.rxOcrText = created.raw_ocr_text;
         this.mode = 'manual';
         this.scanNotice = this.t('scanNoMeds');
       } else {

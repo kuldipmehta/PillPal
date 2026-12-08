@@ -16,7 +16,17 @@ from app.schemas import (
     LabVitalDraft,
     LogActionDraft,
 )
-from app.services.extraction import extract_prescription, extract_vitals_and_labs
+from app.services.extraction import (
+    _clean_json_text,
+    _coerce_float,
+    _coerce_int,
+    _normalize_food_value,
+    _normalize_form_value,
+    _normalize_strength_display,
+    _parse_flexible_date,
+    extract_prescription,
+    extract_vitals_and_labs,
+)
 from app.services.validation import default_times_for_frequency, normalize_frequency
 
 _DIGIT_TRANS = str.maketrans("૦૧૨૩૪૫૬૭૮૯०१२३४५६७८९", "01234567890123456789")
@@ -977,21 +987,16 @@ def _slots_from_times_or_freq(schedule_times: List[str], freq: str) -> Tuple[boo
     return m, n, e
 
 
-async def _try_openai_vision_chat(
-    file_bytes: bytes,
-    content_type: str,
-    note: str,
-    language: str,
-    existing: List[ExistingMedicationRef],
-    api_key: str,
-) -> Optional[AssistantPhotoParseResult]:
-    b64 = base64.b64encode(file_bytes).decode("ascii")
+def _build_chat_vision_prompt(language: str, note: str, existing: List[ExistingMedicationRef]) -> str:
     existing_text = ", ".join(f"{m.drug_name_as_written} ({m.strength})" for m in existing) or "none"
     lang_name = {"gu": "Gujarati", "hi": "Hindi", "en": "English"}.get((language or "en").lower(), "English")
-    prompt = (
-        f"Read this doctor prescription image and translate all medicines, timings (morning/noon/night), "
-        f"food rules (before/after food), durations, and instructions clearly into {lang_name}. "
-        "NEVER invent unclear numbers or give medical dosing advice.\n"
+    return (
+        f"Read this doctor prescription or lab/OPD sheet (printed clinic table, multi-language regional print, OR doctor handwriting) "
+        f"and translate all medicines, timings (morning/noon/night), food rules (before/after food), durations, quantities, and vitals (BP/sugar/weight) clearly into {lang_name}.\n"
+        "Rules for varied prescription templates & handwriting:\n"
+        "- In printed tables (e.g. Sr. | Medicine | Dosage | Duration | Qty), a medicine row often spans 2 lines (line 1: brand + TAB/CAP/SYP; line 2: salts + mg + Gujarati/Hindi food text like સવારે/બપોરે/રાત્રે/જમ્યા પહેલા/જમ્યા પછી or सुबह/दोपहर/रात/खाने से पहले/खाने के बाद). Merge both lines into one medication.\n"
+        "- In handwritten prescriptions, decode Tab/Cap/Syp/Inj, 1-0-1 / 1/0/1 / 10-10-10 ML (10ml x 3 slots -> morning=true, noon=true, night=true, dose_units_per_intake=10), ½-0-½, OD/BD/TDS/QID/HS/SOS, ac/BF (before_food), pc/AF (after_food), x 10d or #15.\n"
+        "- NEVER invent unclear numbers or give medical dosing advice; list unreadable parts in unclear_notes.\n"
         f"User note alongside photo: {note or 'none'}\n"
         f"Existing active medicines (for refill matching): {existing_text}\n"
         "Return strict JSON: "
@@ -999,32 +1004,20 @@ async def _try_openai_vision_chat(
         '"translated_summary":"clear multi-line translation in ' + lang_name + '",'
         '"unclear_notes":["any unreadable items or empty"],'
         '"medications":[{"drug_name_as_written":"","strength":"","form":"tablet","morning":true,"noon":false,"night":false,'
-        '"food_timing":"before_food|after_food|with_food|unspecified","duration_days":null,"quantity":null,"missing_fields":[]}]}'
+        '"food_timing":"before_food|after_food|with_food|unspecified","duration_days":null,"quantity":null,"dose_units_per_intake":1,"missing_fields":[]}]}'
     )
-    payload = {
-        "model": "gpt-4o-mini",
-        "response_format": {"type": "json_object"},
-        "messages": [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": f"data:{content_type};base64,{b64}"}},
-                ],
-            }
-        ],
-    }
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.post(
-            "https://api.openai.com/v1/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}"},
-            json=payload,
-        )
-        resp.raise_for_status()
-        raw = json.loads(resp.json()["choices"][0]["message"]["content"])
 
+
+def _build_chat_vision_result(
+    raw: dict,
+    provider: str,
+    language: str,
+    existing: List[ExistingMedicationRef],
+) -> AssistantPhotoParseResult:
     drafts: List[AssistantMedicationDraft] = []
     for item in raw.get("medications") or []:
+        if not isinstance(item, dict):
+            continue
         name = str(item.get("drug_name_as_written") or "").strip()
         if len(name) < 2:
             continue
@@ -1034,58 +1027,89 @@ async def _try_openai_vision_chat(
         if not (m or n or e):
             m = True
         times = _slots_to_times(m, n, e)
-        dur = item.get("duration_days")
-        qty = item.get("quantity")
+        dur = _coerce_int(item.get("duration_days"))
+        qty = _coerce_float(item.get("quantity"))
         if qty is None and dur:
-            qty = float(int(dur) * len(times))
+            qty = float(dur * len(times))
+        dose_units = _coerce_float(item.get("dose_units_per_intake")) or 1.0
         matched = _match_existing(name, name.lower(), existing)
+        food = _normalize_food_value(item.get("food_timing"))
         drafts.append(
             AssistantMedicationDraft(
                 drug_name_as_written=name,
-                strength=str(item.get("strength") or "").strip(),
-                form=str(item.get("form") or "tablet").lower(),
+                strength=_normalize_strength_display(str(item.get("strength") or "")),
+                form=_normalize_form_value(item.get("form")),
                 frequency=f"{1 if m else 0}-{1 if n else 0}-{1 if e else 0}",
                 morning=m,
                 noon=n,
                 night=e,
                 schedule_times=times,
-                food_timing=str(item.get("food_timing") or "after_food"),
-                duration_days=int(dur) if dur else None,
-                quantity=float(qty) if qty is not None else None,
+                food_timing=food if food != "unspecified" else "after_food",
+                duration_days=dur,
+                quantity=qty,
+                dose_units_per_intake=dose_units,
                 matched_existing_med_id=matched.id if matched else None,
                 matched_existing_med_name=matched.drug_name_as_written if matched else None,
                 action_mode="add",
-                missing_fields=[str(x) for x in (item.get("missing_fields") or [])],
+                missing_fields=[str(x) for x in (item.get("missing_fields") or []) if x],
                 confidence=0.9,
             )
         )
 
-    rx_date = None
-    if raw.get("prescription_date"):
-        try:
-            rx_date = dt.date.fromisoformat(str(raw["prescription_date"]))
-        except ValueError:
-            rx_date = None
-
-    summary = str(raw.get("translated_summary") or "").strip() or build_localized_rx_summary(
-        language, raw.get("doctor_name"), drafts
-    )
+    rx_date = _parse_flexible_date(raw.get("prescription_date"))
+    raw_text = str(raw.get("raw_text") or "")
+    doc_name = str(raw.get("doctor_name") or "").strip() or None
+    summary = str(raw.get("translated_summary") or "").strip() or build_localized_rx_summary(language, doc_name, drafts)
     unclear = [str(u) for u in (raw.get("unclear_notes") or []) if str(u).strip()]
     all_missing = sorted({f for d in drafts for f in d.missing_fields})
     reply = _localized_reply(language, "add_medication" if drafts else "clarify", drafts, all_missing)
 
     return AssistantPhotoParseResult(
-        provider="openai_vision_translator",
-        doctor_name=raw.get("doctor_name"),
+        provider=provider,
+        doctor_name=doc_name,
         prescription_date=rx_date,
-        raw_text=str(raw.get("raw_text") or ""),
+        raw_text=raw_text,
         translated_summary=summary,
         reply=reply,
         medications=drafts,
-        vitals_draft=extract_vitals_and_labs(str(raw.get("raw_text") or "")),
+        vitals_draft=extract_vitals_and_labs(raw_text),
         unclear_notes=unclear,
         missing_fields=all_missing,
     )
+
+
+async def _try_openai_vision_chat(
+    file_bytes: bytes,
+    content_type: str,
+    note: str,
+    language: str,
+    existing: List[ExistingMedicationRef],
+    api_key: str,
+) -> Optional[AssistantPhotoParseResult]:
+    b64 = base64.b64encode(file_bytes).decode("ascii")
+    prompt = _build_chat_vision_prompt(language, note, existing)
+    payload = {
+        "model": "gpt-4o-mini",
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:{content_type};base64,{b64}", "detail": "high"}},
+                ],
+            }
+        ],
+    }
+    async with httpx.AsyncClient(timeout=45.0) as client:
+        resp = await client.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json=payload,
+        )
+        resp.raise_for_status()
+        raw = json.loads(_clean_json_text(resp.json()["choices"][0]["message"]["content"]))
+    return _build_chat_vision_result(raw, "openai_vision_translator", language, existing)
 
 
 async def _try_gemini_vision_chat(
@@ -1095,71 +1119,32 @@ async def _try_gemini_vision_chat(
     language: str,
     existing: List[ExistingMedicationRef],
     api_key: str,
-    model: str = "gemini-2.0-flash",
+    model: str = "gemini-2.5-flash",
 ) -> Optional[AssistantPhotoParseResult]:
     b64 = base64.b64encode(file_bytes).decode("ascii")
-    lang_name = {"gu": "Gujarati", "hi": "Hindi", "en": "English"}.get((language or "en").lower(), "English")
-    prompt = (
-        f"Read this prescription or lab report image and summarize medicines, timings, and any BP/sugar/weight lab numbers in {lang_name}. "
-        f"Note: {note or 'none'}. NEVER invent unclear values or give medical advice. Return strict JSON: "
-        '{"doctor_name":null,"raw_text":"","translated_summary":"","unclear_notes":[],"medications":[{"drug_name_as_written":"","strength":"","form":"tablet","morning":true,"noon":false,"night":false,"food_timing":"after_food","duration_days":null,"quantity":null}]}'
-    )
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.post(
-            url,
-            json={
-                "contents": [{"parts": [{"text": prompt}, {"inline_data": {"mime_type": content_type, "data": b64}}]}],
-                "generationConfig": {"responseMimeType": "application/json"},
-            },
-        )
-        resp.raise_for_status()
-        cands = resp.json().get("candidates") or []
-        parts = (cands[0].get("content") or {}).get("parts") or [] if cands else []
-        raw = json.loads(parts[0]["text"]) if parts else None
-    if not raw:
-        return None
-    drafts: List[AssistantMedicationDraft] = []
-    for item in raw.get("medications") or []:
-        name = str(item.get("drug_name_as_written") or "").strip()
-        if len(name) < 2:
-            continue
-        m = bool(item.get("morning", True))
-        n = bool(item.get("noon", False))
-        e = bool(item.get("night", False))
-        times = _slots_to_times(m, n, e)
-        matched = _match_existing(name, name.lower(), existing)
-        drafts.append(
-            AssistantMedicationDraft(
-                drug_name_as_written=name,
-                strength=str(item.get("strength") or "").strip(),
-                form=str(item.get("form") or "tablet").lower(),
-                frequency=f"{1 if m else 0}-{1 if n else 0}-{1 if e else 0}",
-                morning=m,
-                noon=n,
-                night=e,
-                schedule_times=times,
-                food_timing=str(item.get("food_timing") or "after_food"),
-                duration_days=item.get("duration_days"),
-                quantity=item.get("quantity"),
-                matched_existing_med_id=matched.id if matched else None,
-                matched_existing_med_name=matched.drug_name_as_written if matched else None,
+    prompt = _build_chat_vision_prompt(language, note, existing)
+    models_to_try = [model] + ([m for m in ("gemini-2.5-flash", "gemini-2.0-flash") if m != model])
+    async with httpx.AsyncClient(timeout=45.0) as client:
+        for mdl in models_to_try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:generateContent?key={api_key}"
+            resp = await client.post(
+                url,
+                json={
+                    "contents": [{"parts": [{"text": prompt}, {"inline_data": {"mime_type": content_type, "data": b64}}]}],
+                    "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
+                },
             )
-        )
-    raw_text = str(raw.get("raw_text") or "")
-    vitals = extract_vitals_and_labs(raw_text)
-    summary = str(raw.get("translated_summary") or "").strip() or build_localized_rx_summary(language, raw.get("doctor_name"), drafts)
-    reply = _localized_reply(language, "add_medication" if drafts else "clarify", drafts, [])
-    return AssistantPhotoParseResult(
-        provider="gemini_vision_translator",
-        doctor_name=raw.get("doctor_name"),
-        raw_text=raw_text,
-        translated_summary=summary,
-        reply=reply,
-        medications=drafts,
-        vitals_draft=vitals,
-        unclear_notes=[str(x) for x in (raw.get("unclear_notes") or [])],
-    )
+            if resp.status_code in (400, 404):
+                continue
+            resp.raise_for_status()
+            cands = resp.json().get("candidates") or []
+            parts = (cands[0].get("content") or {}).get("parts") or [] if cands else []
+            raw_txt = _clean_json_text(parts[0].get("text") or "") if parts else ""
+            if not raw_txt:
+                continue
+            raw = json.loads(raw_txt)
+            return _build_chat_vision_result(raw, "gemini_vision_translator", language, existing)
+    return None
 
 
 async def parse_assistant_photo(

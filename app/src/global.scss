@@ -1849,7 +1849,7 @@ body.senior-mode .pp-card {
 }
 
 .pp-field-row-3 {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .pp-input {
@@ -2376,8 +2376,10 @@ textarea.pp-input {
 /* Choice chips (Morning / Noon / Night) */
 .pp-chip-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pp-chip-row.compact {
@@ -2385,20 +2387,26 @@ textarea.pp-input {
 }
 
 .pp-chip {
+  min-width: 0;
+  max-width: 100%;
   min-height: 48px;
   border-radius: 14px;
   border: 1.5px solid var(--pp-border);
   background: #ffffff;
   color: var(--pp-muted);
   font-weight: 700;
-  font-size: 0.9em;
+  font-size: clamp(0.75rem, 2.9vw, 0.9rem);
+  line-height: 1.2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  text-align: center;
+  white-space: normal;
+  gap: 5px;
   cursor: pointer;
-  padding: 6px 8px;
+  padding: 6px 6px;
   transition: all 0.12s;
+  box-sizing: border-box;
 }
 
 .pp-chip-row.compact .pp-chip {
@@ -2423,29 +2431,35 @@ textarea.pp-input {
 }
 
 .pp-chip-ico {
-  font-size: 1.1em;
+  font-size: 1.05em;
+  flex-shrink: 0;
 }
 
 /* Segmented control (food timing) */
 .pp-seg {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   background: #f1f5f9;
   border-radius: 14px;
   padding: 4px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pp-seg button {
+  min-width: 0;
   border: none;
   background: transparent;
   border-radius: 10px;
   min-height: 40px;
   font-weight: 700;
   font-size: 0.84em;
+  line-height: 1.2;
+  white-space: normal;
   color: var(--pp-muted);
   cursor: pointer;
-  padding: 6px 4px;
+  padding: 6px 6px;
 }
 
 .pp-seg button.on {
@@ -2504,6 +2518,14 @@ textarea.pp-input {
   margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid var(--pp-border);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pp-panel > *,
+.pp-med-form > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pp-med-form {
@@ -2513,6 +2535,9 @@ textarea.pp-input {
   border-radius: 16px;
   padding: 14px;
   background: #fcfdfd;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .pp-med-form-head {
@@ -4423,7 +4448,7 @@ textarea.pp-input {
     font-size: 0.85em;
   }
 
-  .pp-field-row-3 {
+  .pp-field-row.pp-field-row-3 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
@@ -4433,13 +4458,23 @@ textarea.pp-input {
 }
 
 @media (max-width: 600px) {
-  .pp-field-row {
+  .pp-field-row:not(.pp-field-row-3) {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pp-chip-row {
+    gap: 6px;
+  }
+
+  .pp-chip-row .pp-chip {
+    padding: 6px 4px;
+    gap: 4px;
+    font-size: clamp(0.72rem, 3.1vw, 0.85rem);
   }
 }
 
-@media (max-width: 380px) {
-  .pp-field-row-3 {
+@media (max-width: 390px) {
+  .pp-field-row.pp-field-row-3 {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 

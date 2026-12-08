@@ -228,3 +228,117 @@ def test_rx_diff_and_pre_brief_work_without_llm_key():
     assert brief["weakest_slot"] == "night"
     assert "80.0%" in brief["summary"]
     assert len(brief["routine_tips"]) >= 1
+
+
+def test_extract_tabular_hospital_rx_with_gujarati_multiline_and_liquid_doses():
+    rx_text = (
+        "Name : JYOTIBEN JAYANTIBHAI MAHETA\n"
+        "Treating Dr. : Dr. SHIVENDRA DHAKHDA\n"
+        "Date : 26/10/2026 Mon\n"
+        "Height(cm): 142   Weight(kg): 63.70   B.P.(mmHg): 150/90   Pulse(bpm): 94   SpO2(%): 98\n"
+        "Diagnosis : GASTRITIS\n"
+        "Rx\n"
+        "Sr. MEDICINE NAME    DOSAGE    DURATION    QTY.\n"
+        "1  ACICALM DSR CAP    1-0-0    10 Days    10\n"
+        "RABEPRAZOLE 20MG + DOMPERIDONE 30MG   સવારે - જમ્યા પહેલા\n"
+        "2  JACFOL D TAB       0-1-0    10 Days    10\n"
+        "FOLIC ACID + PYRIDOXINE + METHYLCOBALAMIN + VIT.D3   બપોરે - ચગળવી.\n"
+        "3  DEXAHEP SYP        10-10-10 ML  10 Days  1\n"
+        "SILYMARIN, L-ORNITHINE L-ASPARTATE   જમ્યા પછી\n"
+        "4  NEXITO 5 TAB       1-0-0    10 Days    10\n"
+        "ESCITALOPRAM 5MG   સવારે - જમ્યા પછી\n"
+        "ફરી બતાવવાની તારીખ: 05/11/2026 Thursday\n"
+    )
+    resp = client.post("/api/v1/extract", data={"ocr_text_override": rx_text})
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert "SHIVENDRA DHAKHDA" in (data["doctor_name"] or "")
+    assert data["prescription_date"] == "2026-10-26"
+
+    meds = data["medications"]
+    assert len(meds) == 4
+
+    assert meds[0]["drug_name_as_written"] == "ACICALM DSR"
+    assert meds[0]["form"] == "capsule"
+    assert meds[0]["strength"] == "20 mg + 30 mg"
+    assert meds[0]["frequency"] == "1-0-0"
+    assert meds[0]["food_timing"] == "before_food"
+    assert meds[0]["duration_days"] == 10
+    assert meds[0]["quantity"] == 10.0
+
+    assert meds[1]["drug_name_as_written"] == "JACFOL D"
+    assert meds[1]["form"] == "tablet"
+    assert meds[1]["frequency"] == "0-1-0"
+    assert meds[1]["schedule_times"] == ["13:00"]
+
+    assert meds[2]["drug_name_as_written"] == "DEXAHEP"
+    assert meds[2]["form"] == "syrup"
+    assert meds[2]["frequency"] == "1-1-1"
+    assert meds[2]["dose_units_per_intake"] == 10.0
+    assert meds[2]["food_timing"] == "after_food"
+    assert meds[2]["quantity"] == 1.0
+
+    assert meds[3]["drug_name_as_written"] == "NEXITO"
+    assert meds[3]["strength"] == "5 mg"
+    assert meds[3]["form"] == "tablet"
+    assert meds[3]["food_timing"] == "after_food"
+
+    vitals = data["vitals_draft"]
+    assert vitals["systolic"] == 150
+    assert vitals["diastolic"] == 90
+    assert vitals["weight_kg"] == 63.7
+
+    appts = [a for a in data["appointments_or_tests"] if a["kind"] == "doctor_visit"]
+    assert any(a["scheduled_date"] == "2026-11-05" for a in appts)
+
+
+def test_extract_handwritten_shorthand_and_vision_json_coercion():
+    from app.services.extraction import _build_result_from_ai_dict
+
+    shorthand = (
+        "Dr. Mehta\n"
+        "1) Pantop D Cap 1/0/1 a.c. x 10/7 #20\n"
+        "2) Dolo 650 mg ½-0-½ p.c. x 5d\n"
+        "3) Azithral 500 SOS\n"
+    )
+    resp = client.post("/api/v1/extract", data={"ocr_text_override": shorthand})
+    assert resp.status_code == 200, resp.text
+    meds = resp.json()["medications"]
+    assert len(meds) == 3
+    assert meds[0]["frequency"] == "1-0-1"
+    assert meds[0]["food_timing"] == "before_food"
+    assert meds[0]["duration_days"] == 10
+    assert meds[0]["quantity"] == 20.0
+    assert meds[1]["dose_units_per_intake"] == 0.5
+    assert meds[1]["food_timing"] == "after_food"
+    assert meds[2]["frequency"] == "SOS"
+
+    # Ensure non-ISO date & string durations/quantities from Vision models never raise ValidationError
+    coerced = _build_result_from_ai_dict(
+        {
+            "doctor_name": "Dr. Shivendra Dhakhda",
+            "prescription_date": "26/10/2026 Mon",
+            "raw_text": "DEXAHEP SYP 10-10-10 ML 10 Days Qty 1\nB.P.(mmHg): 150/90",
+            "medications": [
+                {
+                    "drug_name_as_written": "DEXAHEP SYP",
+                    "strength": "10ML",
+                    "form": "SYP",
+                    "frequency": "10-10-10 ML",
+                    "food_timing": "જમ્યા પછી",
+                    "duration_days": "10 Days",
+                    "quantity": "1 bottle",
+                }
+            ],
+        },
+        provider="gemini_vision",
+    )
+    assert coerced.prescription_date.isoformat() == "2026-10-26"
+    assert len(coerced.medications) == 1
+    assert coerced.medications[0].form == "syrup"
+    assert coerced.medications[0].frequency == "1-1-1"
+    assert coerced.medications[0].dose_units_per_intake == 10.0
+    assert coerced.medications[0].duration_days == 10
+    assert coerced.medications[0].quantity == 1.0
+    assert coerced.vitals_draft is not None
+    assert coerced.vitals_draft.systolic == 150

@@ -18,6 +18,8 @@ FREQUENCY_DEFAULT_TIMES: Dict[str, List[str]] = {
     "QID": ["08:00", "12:00", "16:00", "20:00"],
     "1-1-1-1": ["08:00", "12:00", "16:00", "20:00"],
     "WEEKLY": ["09:00"],
+    "SOS": ["08:00"],
+    "PRN": ["08:00"],
     "CUSTOM": ["08:00"],
 }
 
@@ -44,24 +46,26 @@ ALLOWED_FOOD_TIMINGS = {
 }
 
 STRENGTH_PATTERN = re.compile(
-    r"^\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|ml|iu|units?|%)"
-    r"(?:\s*(?:/|\+)\s*\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|ml|iu|units?|%))?$",
+    r"^\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|ml|iu|units?|%|w/v|w/w)"
+    r"(?:\s*(?:/|\+)\s*\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|ml|iu|units?|%|w/v|w/w))*$",
     re.IGNORECASE,
 )
 TIME_PATTERN = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
 
 def normalize_frequency(freq: str) -> str:
-    cleaned = (freq or "").strip().upper().replace(" ", "")
+    cleaned = (freq or "").strip().upper().replace(" ", "").replace("/", "-").replace("--", "-")
     aliases = {
         "ONCEDAILY": "OD",
         "ONCE": "OD",
         "QD": "OD",
+        "STAT": "OD",
         "TWICEDAILY": "BD",
         "TWICE": "BD",
         "THRICEDAILY": "TDS",
         "BEDTIME": "HS",
         "ATNIGHT": "HS",
+        "PRN": "SOS",
     }
     return aliases.get(cleaned, cleaned or "OD")
 
@@ -79,6 +83,8 @@ def _snippet_grounded(snippet: str, raw_text: str) -> bool:
     norm_raw = re.sub(r"\s+", " ", raw_text.lower())
     norm_snip = re.sub(r"\s+", " ", snippet.strip().lower())
     if norm_snip in norm_raw:
+        return True
+    if re.sub(r"\s+", "", norm_snip) in re.sub(r"\s+", "", norm_raw):
         return True
     tokens = [tok for tok in re.split(r"[\s,;:\-/]+", norm_snip) if len(tok) >= 2]
     if not tokens:
