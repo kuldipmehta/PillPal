@@ -9,6 +9,7 @@ import { PillPalLogoComponent } from '../../core/components/pillpal-logo.compone
 import {
   AdherenceHistoryDto,
   DoseEventDto,
+  MedicationDto,
   NotificationDto,
   PersonDto,
   PillPalApiService,
@@ -39,10 +40,12 @@ export class TodayRoutineComponent implements OnChanges {
   @Output() openGuide = new EventEmitter<void>();
   @Output() openChat = new EventEmitter<void>();
   @Output() openPrescriptions = new EventEmitter<void>();
+  @Output() openRefills = new EventEmitter<void>();
   @Output() openEmergency = new EventEmitter<void>();
 
   doses: DoseEventDto[] = [];
   notifications: NotificationDto[] = [];
+  activeMeds: MedicationDto[] = [];
   sendingDigest = false;
   acknowledgingId: string | null = null;
   history: AdherenceHistoryDto | null = null;
@@ -299,6 +302,31 @@ export class TodayRoutineComponent implements OnChanges {
 
   get personAlerts(): NotificationDto[] {
     return this.notifications.filter((n) => n.person_id === this.personId || !n.person_id);
+  }
+
+  get lowStockMeds(): MedicationDto[] {
+    const d = new Date();
+    const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return this.activeMeds.filter((m) => {
+      if (m.status !== 'active') return false;
+      const qty = m.quantity_remaining;
+      if (qty === null || qty === undefined) return false;
+      const doseUnit = Math.max(1, m.dose_units_per_intake || 1);
+      if (qty <= 0 || qty <= doseUnit) return true;
+      if (m.end_date && m.end_date < todayStr && qty > 0) return true;
+      return m.days_until_refill !== null && m.days_until_refill !== undefined && m.days_until_refill <= 5;
+    });
+  }
+
+  lowStockChipText(m: MedicationDto): string {
+    const qty = m.quantity_remaining ?? 0;
+    const base = `${m.drug_name_as_written}${m.strength ? ' ' + m.strength : ''}`.trim();
+    if (qty <= 0) return `${base} · 0 ${this.t('unitsLeft')}`;
+    return `${base} · ${qty} ${this.t('unitsLeft')}`;
+  }
+
+  get lowStockSummary(): string {
+    return this.lowStockMeds.map((m) => this.lowStockChipText(m)).join(' · ');
   }
 
   get seniorTargetDose(): DoseEventDto | null {
@@ -591,18 +619,20 @@ export class TodayRoutineComponent implements OnChanges {
 
   async refresh(): Promise<void> {
     try {
-      const [d, notifs, diag, hist, vits] = await Promise.all([
+      const [d, notifs, diag, hist, vits, meds] = await Promise.all([
         this.api.listDoses(this.token, this.personId),
         this.api.listNotifications(this.token),
         this.alarms.getDiagnostics(),
         this.api.getHistory(this.token, this.personId).catch(() => null),
         this.api.listVitals(this.token, this.personId).catch(() => [] as VitalReadingDto[]),
+        this.api.listMedications(this.token, this.personId).catch(() => [] as MedicationDto[]),
       ]);
       this.doses = d;
       this.notifications = notifs;
       this.alarmDiagnostics = diag;
       this.history = hist;
       this.vitals = vits;
+      this.activeMeds = meds;
     } catch (err: unknown) {
       this.errorOccurred.emit((err as { error?: { detail?: string } })?.error?.detail || 'Failed to load daily schedule.');
     }

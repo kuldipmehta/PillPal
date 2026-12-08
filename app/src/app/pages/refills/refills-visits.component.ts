@@ -77,8 +77,52 @@ export class RefillsVisitsComponent implements OnChanges {
   }
 
   stockPercent(m: MedicationDto): number {
+    if (m.quantity_remaining !== null && m.quantity_remaining !== undefined && m.quantity_remaining <= 0) {
+      return 0;
+    }
     const days = m.days_until_refill ?? 18;
     return Math.max(8, Math.min(100, Math.round((days / 30) * 100)));
+  }
+
+  private todayIso(): string {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  isCourseEndedWithStock(m: MedicationDto): boolean {
+    return Boolean(m.end_date && m.end_date < this.todayIso() && (m.quantity_remaining ?? 0) > 0);
+  }
+
+  isLowStock(m: MedicationDto): boolean {
+    if (m.quantity_remaining !== null && m.quantity_remaining !== undefined) {
+      const doseUnit = Math.max(1, m.dose_units_per_intake || 1);
+      if (m.quantity_remaining <= 0 || m.quantity_remaining <= doseUnit) return true;
+      if (this.isCourseEndedWithStock(m)) return true;
+    }
+    return m.days_until_refill !== null && m.days_until_refill !== undefined && m.days_until_refill <= 5;
+  }
+
+  refillBadge(m: MedicationDto): { text: string; cls: string } | null {
+    const qty = m.quantity_remaining;
+    const doseUnit = Math.max(1, m.dose_units_per_intake || 1);
+    if (qty !== null && qty !== undefined) {
+      if (qty <= 0) return { text: this.t('outOfStockBadge'), cls: 'st-missed' };
+      if (this.isCourseEndedWithStock(m)) return { text: this.t('courseEndedLeftBadge', { qty }), cls: 'st-due' };
+      if (qty <= doseUnit) return { text: this.t('lastLeftBadge', { qty }), cls: 'st-due' };
+    }
+    if (m.days_until_refill !== null && m.days_until_refill !== undefined) {
+      return m.days_until_refill <= 5
+        ? { text: this.t('runsOutInDays', { days: m.days_until_refill }), cls: 'st-missed' }
+        : { text: this.t('daysLeftLabel', { days: m.days_until_refill }), cls: 'st-taken' };
+    }
+    return null;
+  }
+
+  async markCourseCompleted(med: MedicationDto): Promise<void> {
+    if (!window.confirm(`${med.drug_name_as_written}: ${this.t('markCompletedBtn')}?`)) return;
+    await this.api.updateMedication(this.token, med.id, { status: 'completed' });
+    await this.refresh();
+    this.statusChanged.emit(`${med.drug_name_as_written}: ${this.t('courseCompletedMsg')}`);
   }
 
   async refresh(): Promise<void> {

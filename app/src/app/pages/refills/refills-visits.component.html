@@ -36,25 +36,36 @@
           </div>
 
           <span
-            *ngIf="m.days_until_refill !== null && m.days_until_refill !== undefined"
+            *ngIf="refillBadge(m) as rb"
             class="pp-pill-status"
-            [ngClass]="m.days_until_refill <= 5 ? 'st-missed' : 'st-taken'"
+            [ngClass]="rb.cls"
           >
-            {{ m.days_until_refill <= 5 ? t('runsOutInDays', { days: m.days_until_refill }) : t('daysLeftLabel', { days: m.days_until_refill }) }}
+            {{ rb.text }}
           </span>
         </div>
 
         <div class="pp-refill-bar">
           <div
             class="pp-refill-bar-fill"
-            [class.low]="m.days_until_refill !== null && m.days_until_refill !== undefined && m.days_until_refill <= 5"
+            [class.low]="isLowStock(m)"
             [style.width.%]="stockPercent(m)"
           ></div>
         </div>
 
-        <button *ngIf="!isReadOnly" type="button" class="pp-primary-btn pp-rect-btn" (click)="logRefill(m)">
-          {{ t('logRefillBtn') }}
-        </button>
+        <div *ngIf="!isReadOnly" style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="pp-primary-btn pp-rect-btn" style="flex:1 1 150px;" (click)="logRefill(m)">
+            {{ t('logRefillBtn') }}
+          </button>
+          <button
+            *ngIf="isLowStock(m)"
+            type="button"
+            class="pp-secondary-btn"
+            style="flex:0 1 auto;min-height:42px;padding:8px 14px;"
+            (click)="markCourseCompleted(m)"
+          >
+            <ion-icon name="checkmark-done-outline"></ion-icon> {{ t('markCompletedBtn') }}
+          </button>
+        </div>
       </div>
     </ng-container>
   </div>

@@ -39,6 +39,16 @@
   </button>
 </div>
 
+<!-- Low-stock / last-dose banner (always visible near top when stock <= 5 days or <= 1 dose left) -->
+<div *ngIf="lowStockMeds.length > 0" class="pp-alert pp-alert-warn pp-alert-action">
+  <ion-icon name="medkit-outline"></ion-icon>
+  <span style="flex:1;min-width:0;">
+    <strong>{{ t('lowStockBannerTitle') }}:</strong>
+    {{ lowStockSummary }}
+  </span>
+  <button type="button" class="pp-mini-btn" (click)="openRefills.emit()">{{ t('openRefillsBtn') }}</button>
+</div>
+
 <!-- =========================================================
      SENIOR MODE HIGH-CONTRAST VIEW (Matches Screenshot 3 Right)
      ========================================================= -->

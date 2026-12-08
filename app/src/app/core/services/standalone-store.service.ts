@@ -600,6 +600,7 @@ export class StandaloneStoreService {
           const med = rx.medications.find((m) => m.id === ev.medication_id);
           if (med && med.quantity_remaining !== undefined) {
             med.quantity_remaining = Math.max(0, med.quantity_remaining - (med.dose_units_per_intake || 1));
+            this.maybeRecordLowStockAlert(db, ev.person_id, med);
           }
         }
       }
@@ -743,7 +744,62 @@ export class StandaloneStoreService {
         });
       }
     }
+    for (const rx of db.prescriptions) {
+      for (const med of rx.medications) {
+        this.maybeRecordLowStockAlert(db, rx.person_id, med);
+      }
+    }
     this.save(db);
+  }
+
+  private maybeRecordLowStockAlert(db: StandaloneDb, personId: string, med: MedicationDto): void {
+    if (med.status !== 'active' || med.quantity_remaining === undefined || med.quantity_remaining === null) return;
+    const person = db.persons.find((p) => p.id === personId);
+    const pName = person?.display_name || 'Family';
+    const qty = med.quantity_remaining;
+    const doseUnit = Math.max(0.25, med.dose_units_per_intake || 1);
+    const daysLeft = this.calcRefillDays(med) ?? 0;
+    const todayStr = this.localDateStr(new Date());
+    const endedWithStock = Boolean(med.end_date && med.end_date < todayStr && qty > 0);
+
+    let prefix = '';
+    let msg = '';
+    if (qty <= 0) {
+      prefix = 'Stock finished:';
+      msg = `Stock finished: ${med.drug_name_as_written} (${pName}) has 0 left. Tap Refills to restock or mark completed.`;
+    } else if (endedWithStock) {
+      prefix = 'Course date ended';
+      msg = `Course date ended (${qty} left): ${med.drug_name_as_written} (${pName}) still has stock from missed doses. Refill or mark completed.`;
+    } else if (qty <= Math.max(1, doseUnit)) {
+      prefix = 'Last dose alert:';
+      msg = `Last dose alert: ${med.drug_name_as_written} (${pName}) has only ${qty} left. Refill soon or mark completed.`;
+    } else if (daysLeft <= 5) {
+      prefix = 'Refill soon:';
+      msg = `Refill soon: ${med.drug_name_as_written} (${pName}) has ${qty} left (~${daysLeft} day(s)).`;
+    } else {
+      return;
+    }
+
+    const cutoff = Date.now() - 24 * 3600 * 1000;
+    const recent = db.notifications.some(
+      (n) =>
+        n.person_id === personId &&
+        n.category === 'refill_low' &&
+        new Date(n.created_at).getTime() >= cutoff &&
+        n.message.startsWith(prefix) &&
+        n.message.toLowerCase().includes(med.drug_name_as_written.toLowerCase()),
+    );
+    if (recent) return;
+
+    db.notifications.unshift({
+      id: this.uid(),
+      person_id: personId,
+      channel: 'in_app',
+      category: 'refill_low',
+      message: msg,
+      read: false,
+      created_at: new Date().toISOString(),
+    });
   }
 
   getHistory(personId: string): AdherenceHistoryDto {

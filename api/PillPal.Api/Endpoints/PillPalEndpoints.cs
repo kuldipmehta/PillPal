@@ -1295,7 +1295,10 @@ public static class PillPalEndpoints
                     ev.ActedByUserId = uid;
                     ev.SnoozedUntil = null;
                     if (prevStatus != "taken" && med?.QuantityRemaining is not null)
+                    {
                         med.QuantityRemaining = Math.Max(0, med.QuantityRemaining.Value - med.DoseUnitsPerIntake);
+                        await DoseSchedulerService.TryQueueRefillAlertAsync(db, med, person, now, ct);
+                    }
                     break;
                 case "snooze":
                     ev.Status = "snoozed";

@@ -60,6 +60,18 @@ export interface ActiveWebAlarm {
   doseIds: string[];
 }
 
+export interface RefillAlertCandidate {
+  medId: string;
+  personName: string;
+  drugName: string;
+  strength?: string | null;
+  form?: string | null;
+  quantityRemaining: number;
+  doseUnitsPerIntake: number;
+  daysUntilRefill?: number | null;
+  endDate?: string | null;
+}
+
 /** Native Android exact-alarm plugin (AlarmManager.setAlarmClock) — see android/.../PillAlarmPlugin.java */
 interface PillAlarmPlugin {
   schedule(opts: {
@@ -210,10 +222,15 @@ export class OfflineAlarmService {
 
   /** Android notification channel used for all dose reminders (high importance = heads-up + spoken voice). */
   readonly channelId = 'pillpal_dose_voice_v2';
+  /** Separate quieter notification channel for low-stock / refill alerts. */
+  readonly refillChannelId = 'pillpal_refill_alert_v1';
   /** Notification id ranges owned by PillPal reminders (cancelled and rebuilt on every sync). */
   private readonly doseIdBase = 2000;
   private readonly keepAliveId = 3999;
+  private readonly refillIdBase = 4500;
+  private readonly refillIdMax = 4549;
   private channelReady = false;
+  private refillChannelReady = false;
   private syncChain: Promise<unknown> = Promise.resolve();
   private webTimers: ReturnType<typeof setTimeout>[] = [];
   private webLoopTimer: ReturnType<typeof setInterval> | null = null;
@@ -253,6 +270,190 @@ export class OfflineAlarmService {
     } catch {
       // Older Android versions without channels
     }
+  }
+
+  private async ensureRefillChannel(): Promise<void> {
+    if (this.refillChannelReady || Capacitor.getPlatform() !== 'android') return;
+    try {
+      await LocalNotifications.createChannel({
+        id: this.refillChannelId,
+        name: 'Refill & Stock Alerts',
+        description: 'Notifications when medicine stock is about to finish or runs out.',
+        importance: 4,
+        visibility: 1,
+        vibration: true,
+        lights: true,
+        lightColor: '#D97706',
+      });
+      this.refillChannelReady = true;
+    } catch {
+      // Older Android versions without channels
+    }
+  }
+
+  clearRefillAlertState(medId: string): void {
+    try {
+      const raw = localStorage.getItem('pillpal_refill_notified_v1');
+      if (!raw) return;
+      const map = JSON.parse(raw) as Record<string, number>;
+      for (const k of Object.keys(map)) {
+        if (k.startsWith(`${medId}:`)) delete map[k];
+      }
+      localStorage.setItem('pillpal_refill_notified_v1', JSON.stringify(map));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  async syncRefillAlerts(candidates: RefillAlertCandidate[], lang: LanguageCode = 'en'): Promise<number> {
+    const d = new Date();
+    const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+    type Tier = 'out' | 'ended' | 'last' | 'low';
+    const flagged: Array<RefillAlertCandidate & { tier: Tier; title: string; body: string }> = [];
+
+    for (const c of candidates) {
+      const qty = Number(c.quantityRemaining);
+      if (!Number.isFinite(qty)) continue;
+      const doseUnit = Math.max(0.25, Number(c.doseUnitsPerIntake) || 1);
+      const days = c.daysUntilRefill ?? 0;
+      const ended = Boolean(c.endDate && c.endDate < todayStr && qty > 0);
+      const medLabel = `${c.drugName} ${c.strength || ''}`.trim();
+
+      let tier: Tier | null = null;
+      let title = '';
+      let body = '';
+
+      if (qty <= 0) {
+        tier = 'out';
+        title =
+          lang === 'gu' ? `સ્ટોક પૂરો થઈ ગયો · ${medLabel}`
+          : lang === 'hi' ? `स्टॉक खत्म · ${medLabel}`
+          : `Out of stock · ${medLabel}`;
+        body =
+          lang === 'gu' ? `${c.personName}: 0 બાકી છે. રિફિલ નોંધો અથવા કોર્સ પૂર્ણ કરો.`
+          : lang === 'hi' ? `${c.personName}: 0 बाकी। रिफिल दर्ज करें या कोर्स पूर्ण करें।`
+          : `${c.personName}: 0 left. Tap Refills to restock or mark course completed.`;
+      } else if (ended) {
+        tier = 'ended';
+        title =
+          lang === 'gu' ? `કોર્સની તારીખ પૂરી (${qty} બાકી) · ${medLabel}`
+          : lang === 'hi' ? `कोर्स की तारीख पूरी (${qty} बाकी) · ${medLabel}`
+          : `Course ended (${qty} left) · ${medLabel}`;
+        body =
+          lang === 'gu' ? `${c.personName}: ચૂકી ગયેલા ડોઝના ${qty} બાકી છે. રિફિલ કરો અથવા પૂર્ણ કરો.`
+          : lang === 'hi' ? `${c.personName}: छूटी हुई खुराक के ${qty} बाकी हैं। रिफिल या पूर्ण करें।`
+          : `${c.personName}: ${qty} leftover from missed dose(s). Refill or mark completed.`;
+      } else if (qty <= Math.max(1, doseUnit)) {
+        tier = 'last';
+        title =
+          lang === 'gu' ? `છેલ્લો ડોઝ બાકી (${qty}) · ${medLabel}`
+          : lang === 'hi' ? `आखिरी खुराक बाकी (${qty}) · ${medLabel}`
+          : `Last ${qty} left · ${medLabel}`;
+        body =
+          lang === 'gu' ? `${c.personName}: માત્ર ${qty} બાકી છે. દવા ન ચૂકાય તે માટે જલ્દી રિફિલ કરો.`
+          : lang === 'hi' ? `${c.personName}: केवल ${qty} बाकी है। जल्द रिफिल करें।`
+          : `${c.personName}: only ${qty} remaining. Refill soon so no dose is missed.`;
+      } else if (c.daysUntilRefill !== null && c.daysUntilRefill !== undefined && days <= 5) {
+        tier = 'low';
+        title =
+          lang === 'gu' ? `દવા પૂરી થવા આવી છે · ${medLabel}`
+          : lang === 'hi' ? `दवा खत्म होने वाली है · ${medLabel}`
+          : `Refill soon · ${medLabel}`;
+        body =
+          lang === 'gu' ? `${c.personName}: ${qty} બાકી છે (~${days} દિવસ).`
+          : lang === 'hi' ? `${c.personName}: ${qty} बाकी (~${days} दिन)।`
+          : `${c.personName}: ${qty} left (~${days} day(s)).`;
+      }
+
+      if (tier) flagged.push({ ...c, tier, title, body });
+    }
+
+    let notifiedMap: Record<string, number> = {};
+    try {
+      const raw = localStorage.getItem('pillpal_refill_notified_v1');
+      if (raw) notifiedMap = JSON.parse(raw) as Record<string, number>;
+    } catch {
+      notifiedMap = {};
+    }
+
+    const nowMs = Date.now();
+    const cooldownMs = 24 * 3600 * 1000;
+    const toNotifyNow = flagged.filter((f) => {
+      const prev = notifiedMap[`${f.medId}:${f.tier}`] || 0;
+      return nowMs - prev >= cooldownMs;
+    });
+
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const pending = await LocalNotifications.getPending();
+        const staleRefill = pending.notifications.filter((n) => n.id >= this.refillIdBase && n.id <= this.refillIdMax);
+        if (staleRefill.length > 0) {
+          await LocalNotifications.cancel({ notifications: staleRefill.map((n) => ({ id: n.id })) });
+        }
+
+        const perm = await LocalNotifications.checkPermissions();
+        if (perm.display === 'granted' && flagged.length > 0) {
+          await this.ensureRefillChannel();
+          const notifs: Array<{ id: number; title: string; body: string; channelId: string; schedule: { at: Date; allowWhileIdle: boolean } }> = [];
+
+          toNotifyNow.slice(0, 6).forEach((item, idx) => {
+            notifs.push({
+              id: this.refillIdBase + idx,
+              title: item.title,
+              body: item.body,
+              channelId: this.refillChannelId,
+              schedule: { at: new Date(nowMs + (idx + 1) * 1500), allowWhileIdle: true },
+            });
+            notifiedMap[`${item.medId}:${item.tier}`] = nowMs;
+          });
+
+          // Schedule one daily 10:00 AM summary refill check while any medicine stays low
+          const nextMorning = new Date();
+          nextMorning.setHours(10, 0, 0, 0);
+          if (nextMorning.getTime() <= nowMs + 5 * 60000) {
+            nextMorning.setDate(nextMorning.getDate() + 1);
+          }
+          const summaryTitle =
+            lang === 'gu' ? `PillPal રિફિલ યાદ (${flagged.length})`
+            : lang === 'hi' ? `PillPal रिफिल याद (${flagged.length})`
+            : `PillPal Refill Check (${flagged.length})`;
+          const summaryBody = flagged
+            .slice(0, 3)
+            .map((f) => `${f.drugName}: ${f.quantityRemaining} left`)
+            .join(' · ');
+          notifs.push({
+            id: this.refillIdBase + 20,
+            title: summaryTitle,
+            body: summaryBody,
+            channelId: this.refillChannelId,
+            schedule: { at: nextMorning, allowWhileIdle: true },
+          });
+
+          if (notifs.length > 0) {
+            await LocalNotifications.schedule({ notifications: notifs });
+          }
+        }
+      } catch {
+        // Ignore if notification plugin is unavailable
+      }
+    } else if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      toNotifyNow.slice(0, 3).forEach((item) => {
+        try {
+          new Notification(item.title, { body: item.body });
+          notifiedMap[`${item.medId}:${item.tier}`] = nowMs;
+        } catch {
+          /* ignore */
+        }
+      });
+    }
+
+    try {
+      localStorage.setItem('pillpal_refill_notified_v1', JSON.stringify(notifiedMap));
+    } catch {
+      /* ignore */
+    }
+    return flagged.length;
   }
 
   private formatClock(dt: Date): string {

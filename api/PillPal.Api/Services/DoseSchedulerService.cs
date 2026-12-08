@@ -26,6 +26,96 @@ public sealed class DoseSchedulerService
         catch { return TimeZoneInfo.Utc; }
     }
 
+    public static async Task<HashSet<string>> ResolveCaregiverRecipientsAsync(
+        PillPalDbContext db,
+        Person person,
+        CancellationToken ct = default)
+    {
+        var recipients = new HashSet<string> { person.OwnerUserId };
+        var circle = await db.CareCircles.FirstOrDefaultAsync(c => c.PatientId == person.Id, ct);
+        if (circle is not null)
+        {
+            var cgIds = await db.CareCircleMembers
+                .Where(m => m.CareCircleId == circle.Id && m.Role == "caregiver")
+                .Select(m => m.UserId)
+                .ToListAsync(ct);
+            foreach (var cgId in cgIds)
+            {
+                if (await db.ConsentRecords.AnyAsync(c => c.PatientId == person.Id && c.GranteeUserId == cgId && c.Active, ct))
+                    recipients.Add(cgId);
+            }
+        }
+        return recipients;
+    }
+
+    public static async Task<int> TryQueueRefillAlertAsync(
+        PillPalDbContext db,
+        Medication med,
+        Person person,
+        DateTimeOffset now,
+        CancellationToken ct = default)
+    {
+        if (!string.Equals(med.Status, "active", StringComparison.OrdinalIgnoreCase) || med.QuantityRemaining is null)
+            return 0;
+
+        var unitsLeft = med.QuantityRemaining.Value;
+        var doseUnit = Math.Max(0.25, med.DoseUnitsPerIntake);
+        var daysLeft = EstimateDaysUntilRefill(med) ?? 0;
+        var todayLocal = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, ResolveTimeZone(person.Timezone)).DateTime);
+        var courseEndedWithStock = med.EndDate.HasValue && todayLocal > med.EndDate.Value && unitsLeft > 0;
+
+        string tierPrefix;
+        string msg;
+        if (unitsLeft <= 0)
+        {
+            tierPrefix = "Stock finished:";
+            msg = $"Stock finished: {med.DrugNameAsWritten} ({person.DisplayName}) has 0 left. Tap Refills to restock or mark completed.";
+        }
+        else if (courseEndedWithStock)
+        {
+            tierPrefix = "Course date ended";
+            msg = $"Course date ended ({unitsLeft:0.##} left): {med.DrugNameAsWritten} ({person.DisplayName}) still has stock from missed doses. Refill or mark completed.";
+        }
+        else if (unitsLeft <= Math.Max(1.0, doseUnit))
+        {
+            tierPrefix = "Last dose alert:";
+            msg = $"Last dose alert: {med.DrugNameAsWritten} ({person.DisplayName}) has only {unitsLeft:0.##} left. Refill soon or mark completed.";
+        }
+        else if (daysLeft <= 5)
+        {
+            tierPrefix = "Refill soon:";
+            msg = $"Refill soon: {med.DrugNameAsWritten} ({person.DisplayName}) has {unitsLeft:0.##} left (~{daysLeft} day(s)).";
+        }
+        else
+        {
+            return 0;
+        }
+
+        var existingForMed = (await db.NotificationEvents
+            .Where(n => n.PersonId == person.Id && n.Category == "refill_low")
+            .ToListAsync(ct))
+            .Where(n => n.CreatedAt >= now.AddHours(-24)
+                && n.Message.StartsWith(tierPrefix, StringComparison.OrdinalIgnoreCase)
+                && n.Message.Contains(med.DrugNameAsWritten, StringComparison.OrdinalIgnoreCase))
+            .Any();
+
+        if (existingForMed) return 0;
+
+        var recipients = await ResolveCaregiverRecipientsAsync(db, person, ct);
+        foreach (var rid in recipients)
+        {
+            db.NotificationEvents.Add(new NotificationEvent
+            {
+                PersonId = person.Id,
+                RecipientUserId = rid,
+                Channel = rid == person.OwnerUserId ? "in_app" : "push",
+                Category = "refill_low",
+                Message = msg
+            });
+        }
+        return recipients.Count;
+    }
+
     public static int? EstimateDaysUntilRefill(Medication med)
     {
         if (med.QuantityRemaining is null) return null;
@@ -286,33 +376,18 @@ public sealed class DoseSchedulerService
             }
         }
 
-        // Refill alerts (<= 5 days remaining, privacy-safe generic wording)
+        // Refill alerts (<= 5 days remaining, <= 1 dose left, 0 left, or leftover after end date)
         var activeMeds = await db.Medications.Where(m => m.Status == "active").ToListAsync(ct);
+        var personCache = new Dictionary<string, Person?>();
         foreach (var med in activeMeds)
         {
-            var daysLeft = EstimateDaysUntilRefill(med);
-            if (daysLeft is null || daysLeft > 5) continue;
-            var person = await db.Persons.FirstOrDefaultAsync(p => p.Id == med.PersonId, ct);
-            if (person is null) continue;
-
-            var genericMsg = $"Refill check: a medicine in {person.DisplayName}'s routine runs out in {daysLeft} day(s).";
-            var recent = (await db.NotificationEvents
-                .Where(n => n.PersonId == person.Id && n.Category == "refill_low" && n.Message == genericMsg)
-                .ToListAsync(ct))
-                .Any(n => n.CreatedAt >= now.AddHours(-24));
-
-            if (!recent)
+            if (!personCache.TryGetValue(med.PersonId, out var person))
             {
-                db.NotificationEvents.Add(new NotificationEvent
-                {
-                    PersonId = person.Id,
-                    RecipientUserId = person.OwnerUserId,
-                    Channel = "in_app",
-                    Category = "refill_low",
-                    Message = genericMsg
-                });
-                refillAlerts++;
+                person = await db.Persons.FirstOrDefaultAsync(p => p.Id == med.PersonId, ct);
+                personCache[med.PersonId] = person;
             }
+            if (person is null) continue;
+            refillAlerts += await TryQueueRefillAlertAsync(db, med, person, now, ct);
         }
 
         // Family Missed-Dose Digest: when >= 2 consecutive doses are missed in the last 24h, send a summary alert to owner & consented caregivers
@@ -342,21 +417,7 @@ public sealed class DoseSchedulerService
             var person = await db.Persons.FirstOrDefaultAsync(p => p.Id == group.Key, ct);
             if (person is null) continue;
 
-            var recipients = new HashSet<string> { person.OwnerUserId };
-            var circle = await db.CareCircles.FirstOrDefaultAsync(c => c.PatientId == person.Id, ct);
-            if (circle is not null)
-            {
-                var cgIds = await db.CareCircleMembers
-                    .Where(m => m.CareCircleId == circle.Id && m.Role == "caregiver")
-                    .Select(m => m.UserId)
-                    .ToListAsync(ct);
-                foreach (var cgId in cgIds)
-                {
-                    if (await db.ConsentRecords.AnyAsync(c => c.PatientId == person.Id && c.GranteeUserId == cgId && c.Active, ct))
-                        recipients.Add(cgId);
-                }
-            }
-
+            var recipients = await ResolveCaregiverRecipientsAsync(db, person, ct);
             var digestMsg = $"Family digest: {person.DisplayName} has missed {streak} consecutive scheduled doses. Please check in.";
             foreach (var rid in recipients)
             {

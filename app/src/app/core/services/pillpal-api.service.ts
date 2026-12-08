@@ -2,7 +2,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AppConfigService } from './app-config.service';
-import { DoseSpeechSlot, OfflineAlarmService } from './offline-alarm.service';
+import { DoseSpeechSlot, OfflineAlarmService, RefillAlertCandidate } from './offline-alarm.service';
 import { OfflineSyncService } from './offline-sync.service';
 import { StandaloneStoreService } from './standalone-store.service';
 import { buildDoseSpeech, LanguageCode, SPEECH_LOCALES, tr } from '../i18n/translations';
@@ -758,12 +758,17 @@ export class PillPalApiService {
     return list.map((rx) => this.normalizeSignedUrl(rx));
   }
 
-  updateMedication(token: string, medId: string, payload: Partial<MedicationDto>) {
-    return this.dispatch(
+  async updateMedication(token: string, medId: string, payload: Partial<MedicationDto>): Promise<MedicationDto> {
+    const updated = await this.dispatch(
       token,
       () => this.store.updateMedication(medId, payload),
       (headers) => firstValueFrom(this.http.patch<MedicationDto>(this.cfg.endpoint(`/api/v1/medications/${medId}`), payload, { headers })),
     );
+    if (payload.status === 'completed' || payload.status === 'stopped') {
+      this.alarms.clearRefillAlertState(medId);
+    }
+    void this.syncAllAlarms(token).catch(() => 0);
+    return updated;
   }
 
   async confirmPrescription(token: string, rxId: string): Promise<PrescriptionDto> {
@@ -794,8 +799,30 @@ export class PillPalApiService {
       persons.map(async (p) => ({
         person: p,
         doses: await this.listDoses(token, p.id).catch(() => [] as DoseEventDto[]),
+        meds: await this.listMedications(token, p.id).catch(() => [] as MedicationDto[]),
       })),
     );
+
+    const refillCandidates: RefillAlertCandidate[] = [];
+    for (const entry of lists) {
+      for (const m of entry.meds) {
+        if (m.status !== 'active' || m.quantity_remaining === null || m.quantity_remaining === undefined) continue;
+        refillCandidates.push({
+          medId: m.id,
+          personName: entry.person.display_name,
+          drugName: m.drug_name_as_written,
+          strength: m.strength,
+          form: m.form,
+          quantityRemaining: m.quantity_remaining,
+          doseUnitsPerIntake: m.dose_units_per_intake || 1,
+          daysUntilRefill: m.days_until_refill,
+          endDate: m.end_date,
+        });
+      }
+    }
+    void this.alarms
+      .syncRefillAlerts(refillCandidates, storedLang || (persons[0]?.preferred_language as LanguageCode) || 'en')
+      .catch(() => 0);
 
     const grouped = new Map<string, { at: Date; person: PersonDto; items: DoseEventDto[] }>();
     for (const entry of lists) {
@@ -1056,6 +1083,8 @@ export class PillPalApiService {
       },
       (headers) => firstValueFrom(this.http.post<void>(this.cfg.endpoint(`/api/v1/medications/${medId}/refill`), { quantity_added, note }, { headers })),
     );
+    this.alarms.clearRefillAlertState(medId);
+    void this.syncAllAlarms(token).catch(() => 0);
   }
 
   listAppointments(token: string, personId: string): Promise<AppointmentDto[]> {

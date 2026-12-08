@@ -300,4 +300,85 @@ public sealed class Module3to5Tests : IClassFixture<WebApplicationFactory<Progra
         Assert.Equal("NEXITO", meds[3].GetProperty("drug_name_as_written").GetString());
         Assert.Equal("5 mg", meds[3].GetProperty("strength").GetString());
     }
+
+    [Fact]
+    public async Task StockDepletion_TracksBeforeAndAfterFoodSeparatelyAndQueuesLastDoseAndOutOfStockAlerts()
+    {
+        var client = _factory.CreateClient();
+        var regResp = await client.PostAsJsonAsync("/api/v1/auth/sso/google", new
+        {
+            email = $"stock_{Guid.NewGuid():N}@gmail.com",
+            full_name = "Ramesh Patel",
+            timezone = "Asia/Kolkata"
+        });
+        regResp.EnsureSuccessStatusCode();
+        var token = (await regResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var personResp = await client.PostAsJsonAsync("/api/v1/persons", new { display_name = "Ramesh Patel", senior_mode = false });
+        personResp.EnsureSuccessStatusCode();
+        var personId = (await personResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+
+        // Create two separate medicines: Before Food with 1 left, After Food with 2 left (1 missed -> 1 left after next dose)
+        var manualResp = await client.PostAsJsonAsync($"/api/v1/persons/{personId}/prescriptions/manual", new
+        {
+            doctor_name = "Dr. Shah",
+            activate_immediately = true,
+            medications = new[]
+            {
+                new
+                {
+                    drug_name_as_written = "Pan-D",
+                    strength = "40 mg",
+                    form = "capsule",
+                    frequency = "1-0-0",
+                    schedule_times = new[] { "08:00" },
+                    food_timing = "before_food",
+                    quantity = 1.0,
+                    dose_units_per_intake = 1.0
+                },
+                new
+                {
+                    drug_name_as_written = "Metformin",
+                    strength = "500 mg",
+                    form = "tablet",
+                    frequency = "1-0-0",
+                    schedule_times = new[] { "08:00" },
+                    food_timing = "after_food",
+                    quantity = 2.0,
+                    dose_units_per_intake = 1.0
+                }
+            }
+        });
+        manualResp.EnsureSuccessStatusCode();
+
+        var doses = await client.GetFromJsonAsync<JsonElement[]>($"/api/v1/persons/{personId}/doses?days_ahead=3&days_back=0");
+        Assert.NotNull(doses);
+        var panDose = doses!.First(d => d.GetProperty("drug_name_as_written").GetString() == "Pan-D");
+        var metDose = doses!.First(d => d.GetProperty("drug_name_as_written").GetString() == "Metformin");
+
+        // Take Pan-D (reaches 0 left -> Stock finished) and take Metformin (reaches 1 left -> Last dose alert)
+        (await client.PostAsJsonAsync($"/api/v1/doses/{panDose.GetProperty("id").GetString()}/action", new { action = "taken" })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync($"/api/v1/doses/{metDose.GetProperty("id").GetString()}/action", new { action = "taken" })).EnsureSuccessStatusCode();
+
+        var meds = await client.GetFromJsonAsync<JsonElement[]>($"/api/v1/persons/{personId}/medications");
+        var panMed = meds!.First(m => m.GetProperty("drug_name_as_written").GetString() == "Pan-D");
+        var metMed = meds!.First(m => m.GetProperty("drug_name_as_written").GetString() == "Metformin");
+        Assert.Equal(0.0, panMed.GetProperty("quantity_remaining").GetDouble());
+        Assert.Equal(1.0, metMed.GetProperty("quantity_remaining").GetDouble());
+
+        var notifs = await client.GetFromJsonAsync<JsonElement[]>("/api/v1/notifications");
+        var refillMsgs = notifs!
+            .Where(n => n.GetProperty("category").GetString() == "refill_low")
+            .Select(n => n.GetProperty("message").GetString() ?? "")
+            .ToList();
+        Assert.Contains(refillMsgs, m => m.Contains("Stock finished:") && m.Contains("Pan-D"));
+        Assert.Contains(refillMsgs, m => m.Contains("Last dose alert:") && m.Contains("Metformin"));
+
+        // Mark Pan-D Course Finished -> status becomes completed and future pending doses stop
+        var completeResp = await client.PatchAsJsonAsync($"/api/v1/medications/{panMed.GetProperty("id").GetString()}", new { status = "completed" });
+        completeResp.EnsureSuccessStatusCode();
+        var afterDoses = await client.GetFromJsonAsync<JsonElement[]>($"/api/v1/persons/{personId}/doses?days_ahead=3&days_back=0");
+        Assert.DoesNotContain(afterDoses!, d => d.GetProperty("drug_name_as_written").GetString() == "Pan-D" && d.GetProperty("status").GetString() == "pending");
+    }
 }
