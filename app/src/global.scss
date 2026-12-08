@@ -54,9 +54,15 @@ ion-icon {
 }
 
 body.senior-mode {
-  --pp-scale: 1.15;
+  --pp-scale: 1.13;
   --pp-bg: #f8fafc;
-  --pp-border: #334155;
+  --pp-border: #94a3b8;
+}
+
+@media (max-width: 440px) {
+  body.senior-mode {
+    --pp-scale: 1.07;
+  }
 }
 
 ion-content {
@@ -1675,15 +1681,29 @@ body.senior-mode .pp-card {
 .pp-senior-banner {
   background: var(--pp-hero);
   color: #ffffff;
-  padding: 11px 16px;
-  border-radius: 14px;
+  padding: 12px 16px;
+  border-radius: 16px;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin-bottom: 14px;
-  font-size: 0.9em;
+  font-size: 0.92em;
+}
+
+.pp-senior-banner-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.88em;
+  cursor: pointer;
 }
 
 .pp-rx-preview {
@@ -3510,30 +3530,42 @@ textarea.pp-input {
   color: var(--pp-muted);
 }
 
-/* Senior Mode Full-Screen High Contrast (Screenshot 3 Right) */
+/* Senior Mode Full-Screen High Contrast */
 .pp-senior-shell {
-  max-width: 480px;
+  width: 100%;
+  max-width: 520px;
   margin: 0 auto;
+  min-width: 0;
 }
 
 .pp-senior-hero-card {
   background: #f1f5f9;
-  border: 2px solid var(--pp-border);
+  border: 2px solid #475569;
   border-radius: 26px;
-  padding: 18px 16px;
+  padding: 16px 14px;
   display: grid;
-  gap: 14px;
+  gap: 12px;
   box-shadow: var(--pp-shadow);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.pp-senior-hero-card > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pp-senior-med-banner {
   background: #ffffff;
-  border: 1px solid var(--pp-border);
+  border: 1.5px solid #94a3b8;
   border-radius: 18px;
-  padding: 16px;
+  padding: 14px;
   display: flex;
-  align-items: center;
-  gap: 14px;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
 }
 
 .pp-senior-pill-ico {
@@ -3550,31 +3582,61 @@ textarea.pp-input {
 }
 
 .pp-senior-kicker {
-  font-size: 1.15em;
+  font-size: 1.05em;
   font-weight: 800;
   color: var(--pp-text);
+  line-height: 1.2;
 }
 
 .pp-senior-drug {
-  margin-top: 2px;
-  font-weight: 700;
+  margin-top: 4px;
+  font-weight: 800;
   color: #0c625b;
-  font-size: 0.96em;
+  font-size: 1.05em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.pp-senior-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
 }
 
 .pp-senior-time {
-  color: var(--pp-muted);
+  color: #334155;
+  font-weight: 700;
+  font-size: 0.9em;
+}
+
+.pp-senior-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pp-senior-quick-actions .pp-pill-btn {
+  flex: 1 1 130px;
+  justify-content: center;
+  min-height: 44px;
 }
 
 .pp-senior-voice-btn {
   width: 100%;
   min-height: 54px;
+  padding: 12px 16px;
   border-radius: 16px;
-  border: 1.5px solid #cbd5e1;
+  border: 1.5px solid #94a3b8;
   background: #ffffff;
   color: var(--pp-text);
   font-weight: 700;
   font-size: 0.95em;
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3582,19 +3644,26 @@ textarea.pp-input {
   cursor: pointer;
 }
 
-.pp-senior-voice-btn ion-icon {
+.pp-senior-voice-btn ion-icon,
+.pp-senior-btn-taken ion-icon,
+.pp-senior-btn-later ion-icon {
   font-size: 22px;
+  flex-shrink: 0;
 }
 
 .pp-senior-btn-taken {
   width: 100%;
   min-height: 62px;
+  padding: 12px 18px;
   border-radius: 999px;
   border: none;
   background: #179c52;
   color: #ffffff;
   font-weight: 800;
-  font-size: 1.1em;
+  font-size: 1.08em;
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
   letter-spacing: 0.02em;
   display: flex;
   align-items: center;
@@ -3606,13 +3675,17 @@ textarea.pp-input {
 
 .pp-senior-btn-later {
   width: 100%;
-  min-height: 58px;
+  min-height: 56px;
+  padding: 12px 18px;
   border-radius: 999px;
   border: none;
   background: #eab23d;
   color: #0f1f24;
   font-weight: 800;
-  font-size: 1.05em;
+  font-size: 1.02em;
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
   letter-spacing: 0.02em;
   display: flex;
   align-items: center;
@@ -3621,12 +3694,95 @@ textarea.pp-input {
   cursor: pointer;
 }
 
+.pp-senior-upcoming-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1.5px solid #94a3b8;
+  color: #0c625b;
+  font-weight: 700;
+  font-size: 0.95em;
+}
+
+.pp-senior-today-summary {
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 16px;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.pp-senior-today-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.88em;
+  color: #334155;
+  font-weight: 700;
+}
+
+.pp-senior-today-head strong {
+  color: #0c625b;
+}
+
+.pp-senior-dose-chips {
+  display: grid;
+  gap: 6px;
+}
+
+.pp-senior-mini-dose {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  font-size: 0.85em;
+}
+
+.pp-senior-mini-dose.done {
+  background: #ecfdf5;
+  border-color: #86efac;
+}
+
+.pp-senior-mini-dose.missed {
+  background: #fff1f2;
+  border-color: #fda4af;
+}
+
+.pp-senior-mini-name {
+  font-weight: 800;
+  color: var(--pp-text);
+}
+
+.pp-senior-mini-time {
+  color: #475569;
+  font-weight: 700;
+}
+
 .pp-senior-safety-box {
   background: #ffffff;
+  border: 1.5px solid #cbd5e1;
   border-radius: 18px;
   padding: 12px;
   display: grid;
   gap: 10px;
+}
+
+.pp-senior-safety-box .pp-inline-form {
+  flex-wrap: wrap;
+}
+
+.pp-senior-safety-box .pp-inline-form .pp-input {
+  flex: 1 1 180px;
 }
 
 .pp-senior-guardrail-card {

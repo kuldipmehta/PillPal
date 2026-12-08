@@ -565,10 +565,10 @@
 
             <div *ngIf="seniorMode" class="pp-senior-banner">
               <strong>{{ t('seniorActiveMsg') }}</strong>
-              <ion-button color="light" fill="outline" size="small" (click)="speakSample()">
-                <ion-icon name="volume-high-outline" slot="start"></ion-icon>
-                {{ t('speakSample') }}
-              </ion-button>
+              <button type="button" class="pp-senior-banner-btn" (click)="speakSample()">
+                <ion-icon name="volume-high-outline"></ion-icon>
+                <span>{{ t('speakSample') }}</span>
+              </button>
             </div>
 
             <app-today-routine

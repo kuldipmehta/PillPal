@@ -50,7 +50,7 @@
 </div>
 
 <!-- =========================================================
-     SENIOR MODE HIGH-CONTRAST VIEW (Matches Screenshot 3 Right)
+     SENIOR MODE HIGH-CONTRAST VIEW
      ========================================================= -->
 <div *ngIf="seniorMode" class="pp-senior-shell">
   <div class="pp-senior-hero-card">
@@ -58,12 +58,33 @@
       <span class="pp-senior-pill-ico"><ion-icon name="medkit-outline"></ion-icon></span>
       <div style="flex:1;min-width:0;">
         <div class="pp-senior-kicker">{{ t('medReminderKicker') }}</div>
-        <div *ngIf="seniorTargetDose as sd" class="pp-senior-drug">
-          {{ sd.drug_name_as_written }} {{ sd.strength }}
-          <span class="pp-senior-time">· {{ (sd.snoozed_until || sd.planned_at) | date:'h:mm a' }}</span>
-        </div>
-        <div *ngIf="!seniorTargetDose" class="pp-senior-drug">{{ t('allDosesTakenNow') }}</div>
+        <ng-container *ngIf="seniorTargetDose as sd; else seniorAllDone">
+          <div class="pp-senior-drug">
+            <span
+              *ngIf="sd.pill_color || sd.pill_shape"
+              class="pp-pill-swatch inline"
+              [ngClass]="'shape-' + (sd.pill_shape || 'round')"
+              [style.background]="pillColorHex(sd.pill_color)"
+            ></span>
+            <span>{{ sd.drug_name_as_written }} {{ sd.strength }}</span>
+          </div>
+          <div class="pp-senior-meta-row">
+            <span class="pp-senior-time">
+              {{ isTargetDoseToday(sd) ? t('todayLabel') : ((sd.snoozed_until || sd.planned_at) | date:'MMM d') }}
+              · {{ (sd.snoozed_until || sd.planned_at) | date:'h:mm a' }}
+            </span>
+            <span *ngIf="foodLabel(sd.food_timing)" class="pp-food-pill" [ngClass]="'food-' + (sd.food_timing || 'unspecified')">
+              {{ foodLabel(sd.food_timing) }}
+            </span>
+          </div>
+        </ng-container>
+        <ng-template #seniorAllDone>
+          <div class="pp-senior-drug">{{ t('allDosesTakenNow') }}</div>
+        </ng-template>
       </div>
+    </div>
+
+    <div class="pp-senior-quick-actions">
       <button type="button" class="pp-pill-btn guide" (click)="openGuide.emit()">
         <ion-icon name="play-circle-outline"></ion-icon><span>{{ t('watchGuideBtn') }}</span>
       </button>
@@ -81,15 +102,33 @@
     </button>
 
     <ng-container *ngIf="!isReadOnly && seniorTargetDose as sd">
-      <button type="button" class="pp-senior-btn-taken" (click)="act(sd.id, 'taken')">
+      <button *ngIf="isActionable(sd)" type="button" class="pp-senior-btn-taken" (click)="act(sd.id, 'taken')">
         <ion-icon name="checkmark-outline"></ion-icon>
         <span>{{ t('iTookThis') }}</span>
       </button>
-      <button *ngIf="sd.status !== 'missed'" type="button" class="pp-senior-btn-later" (click)="act(sd.id, 'snooze')">
+      <button *ngIf="isActionable(sd) && sd.status !== 'missed'" type="button" class="pp-senior-btn-later" (click)="act(sd.id, 'snooze')">
         <ion-icon name="time-outline"></ion-icon>
         <span>{{ t('remindLaterBtn') }}</span>
       </button>
+      <div *ngIf="!isActionable(sd)" class="pp-senior-upcoming-note">
+        <ion-icon name="time-outline"></ion-icon>
+        <span>{{ t('nextDue') }}: <strong>{{ (sd.snoozed_until || sd.planned_at) | date:'h:mm a' }}</strong></span>
+      </div>
     </ng-container>
+
+    <!-- Compact Today Progress & Dose Status List for Seniors -->
+    <div *ngIf="todayOnlyDoses.length > 0" class="pp-senior-today-summary">
+      <div class="pp-senior-today-head">
+        <span>{{ t('todayLabel') }}</span>
+        <strong>{{ takenTodayCount }} / {{ totalTodayCount }} {{ t('taken') }}</strong>
+      </div>
+      <div class="pp-senior-dose-chips">
+        <div *ngFor="let td of todayOnlyDoses" class="pp-senior-mini-dose" [class.done]="td.status === 'taken'" [class.missed]="td.status === 'missed'">
+          <span class="pp-senior-mini-name">{{ td.drug_name_as_written }}</span>
+          <span class="pp-senior-mini-time">{{ (td.snoozed_until || td.planned_at) | date:'h:mm a' }} · {{ doseRowStatus(td).label }}</span>
+        </div>
+      </div>
+    </div>
 
     <div class="pp-senior-safety-box">
       <form (ngSubmit)="checkSafety()" class="pp-inline-form">

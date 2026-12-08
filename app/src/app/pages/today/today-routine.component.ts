@@ -330,7 +330,18 @@ export class TodayRoutineComponent implements OnChanges {
   }
 
   get seniorTargetDose(): DoseEventDto | null {
-    return this.nextDose ?? this.latestMissedDose ?? this.todayOnlyDoses.find((d) => this.isActionable(d)) ?? null;
+    const todayMissed = this.todayOnlyDoses.find((d) => d.status === 'missed');
+    if (todayMissed) return todayMissed;
+    const todayActionable = this.todayOnlyDoses.find((d) => this.isActionable(d));
+    if (todayActionable) return todayActionable;
+    const todayPending = this.todayOnlyDoses.find((d) => d.status === 'pending' || d.status === 'snoozed');
+    return todayPending ?? null;
+  }
+
+  isTargetDoseToday(d: DoseEventDto): boolean {
+    const now = new Date();
+    const dt = new Date(d.snoozed_until || d.planned_at);
+    return dt.getFullYear() === now.getFullYear() && dt.getMonth() === now.getMonth() && dt.getDate() === now.getDate();
   }
 
   get seniorVoiceLabel(): string {
