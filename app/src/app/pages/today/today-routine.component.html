@@ -562,43 +562,6 @@
       </div>
     </div>
 
-    <div class="pp-card">
-      <div class="pp-card-head">
-        <div class="pp-inline" style="gap:8px;">
-          <span class="pp-logo-badge teal sm"><ion-icon name="notifications-outline"></ion-icon></span>
-          <strong>{{ t('alertsTitle') }}</strong>
-        </div>
-        <button type="button" class="pp-pill-btn" (click)="syncAlerts()">
-          <ion-icon name="refresh-outline"></ion-icon><span>{{ t('checkBtn') }}</span>
-        </button>
-      </div>
-      <p *ngIf="personAlerts.length === 0" class="pp-muted-sm">{{ t('noAlerts') }}</p>
-      <div *ngFor="let n of personAlerts.slice(0, 5)" class="pp-alert-line">
-        <span class="pp-alert-ico" [ngClass]="'tone-' + alertMeta(n.category).tone">
-          <ion-icon [name]="alertMeta(n.category).icon"></ion-icon>
-        </span>
-        <div class="pp-alert-body">
-          <span class="pp-alert-cat" [ngClass]="'tone-' + alertMeta(n.category).tone">{{ alertMeta(n.category).label }}</span>
-          <span class="pp-alert-msg">{{ formatAlertMessage(n.message) }}</span>
-          <div class="pp-alert-receipt-row">
-            <span *ngIf="n.acknowledged_at" class="pp-receipt-chip">
-              <ion-icon name="checkmark-circle-outline"></ion-icon>
-              <span>{{ t('seenByAt', { name: n.acknowledged_by_name || 'Family', time: (n.acknowledged_at | date:'shortTime') || '' }) }}</span>
-            </span>
-            <button
-              *ngIf="!n.acknowledged_at && (n.category.includes('missed') || n.category === 'refill_low')"
-              type="button"
-              class="pp-mini-btn ack"
-              [disabled]="acknowledgingId === n.id"
-              (click)="acknowledgeAlert(n.id)"
-            >
-              {{ acknowledgingId === n.id ? t('saving') : t('ackSeenBtn') }}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <div class="pp-card pp-vitals-card">
       <div class="pp-vitals-head">
         <div class="pp-inline" style="gap:8px;min-width:0;">

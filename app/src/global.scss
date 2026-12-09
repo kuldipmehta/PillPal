@@ -1351,7 +1351,8 @@ ion-content {
   padding: 10px 18px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px 12px;
+  overflow: visible;
 }
 
 .pp-header-brand {
@@ -1371,6 +1372,9 @@ ion-content {
   color: var(--pp-text);
   margin-right: 4px;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pp-profile-wrap {
@@ -1389,9 +1393,13 @@ ion-content {
 .pp-header-controls {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
   margin-left: auto;
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .pp-icon-circle-btn {
@@ -4788,23 +4796,53 @@ textarea.pp-input {
 }
 
 @media (max-width: 440px) {
-  .pp-header-brand span {
+  .pp-header-brand > .pp-brand-name {
     display: none;
+  }
+
+  .pp-header-brand app-pill-logo {
+    flex-shrink: 0;
   }
 
   .pp-app-header {
     padding: 8px 8px;
     gap: 6px;
+    flex-wrap: nowrap;
   }
 
   .pp-header-controls {
     gap: 5px;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
   }
 
   .pp-icon-circle-btn {
     width: 30px;
     height: 30px;
     font-size: 15px;
+  }
+}
+
+@media (min-width: 900px) {
+  .pp-app-header {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+}
+
+@media (min-width: 900px) and (max-width: 1180px) {
+  .pp-app-header {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .pp-desktop-page-title {
+    font-size: 1.08em;
+    max-width: 200px;
+  }
+
+  .pp-header-controls {
+    gap: 6px;
   }
 }
 
