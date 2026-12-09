@@ -25,6 +25,7 @@ import {
   AuditLogDto,
   CareCircleMemberDto,
   MedicationDto,
+  NotificationDto,
   PersonDto,
   PillPalApiService,
   UserDto,
@@ -97,6 +98,11 @@ export class AppComponent implements OnInit {
   showConfirmPassword = false;
   showAddProfile = false;
   showSettings = false;
+  showNotifications = false;
+  headerNotifications: NotificationDto[] = [];
+  headerMeds: MedicationDto[] = [];
+  acknowledgingNotifId: string | null = null;
+  updatingNotifMedId: string | null = null;
   showUserProfile = false;
   readonly carePlansEnabled = false;
   showPlans = false;
@@ -169,7 +175,17 @@ export class AppComponent implements OnInit {
   setTab(tab: AppComponent['activeTab']): void {
     this.activeTab = tab;
     this.showSettings = false;
+    this.showNotifications = false;
     void this.content?.scrollToTop(0);
+    void this.loadHeaderAlerts();
+  }
+
+  toggleNotifications(): void {
+    this.showNotifications = !this.showNotifications;
+    if (this.showNotifications) {
+      this.showSettings = false;
+      void this.loadHeaderAlerts();
+    }
   }
 
   openPlans(): void {
@@ -831,6 +847,135 @@ export class AppComponent implements OnInit {
     ]);
     this.members = mems;
     this.auditLogs = logs;
+    await this.loadHeaderAlerts();
+  }
+
+  async loadHeaderAlerts(): Promise<void> {
+    if (!this.token || !this.activePersonId) return;
+    const [notifs, meds] = await Promise.all([
+      this.api.listNotifications(this.token).catch(() => [] as NotificationDto[]),
+      this.api.listMedications(this.token, this.activePersonId).catch(() => [] as MedicationDto[]),
+    ]);
+    this.headerNotifications = notifs;
+    this.headerMeds = meds;
+  }
+
+  private isMedCourseEndedWithStock(m: MedicationDto): boolean {
+    const d = new Date();
+    const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return Boolean(m.end_date && m.end_date < todayStr && (m.quantity_remaining ?? 0) > 0);
+  }
+
+  get lowStockBellItems(): Array<{ med: MedicationDto; tier: 'out' | 'ended' | 'last' | 'low'; badge: string; detail: string }> {
+    const out: Array<{ med: MedicationDto; tier: 'out' | 'ended' | 'last' | 'low'; badge: string; detail: string }> = [];
+    for (const m of this.headerMeds) {
+      if (m.status !== 'active') continue;
+      const qty = m.quantity_remaining;
+      if (qty === null || qty === undefined) continue;
+      const doseUnit = Math.max(1, m.dose_units_per_intake || 1);
+      const days = m.days_until_refill ?? 0;
+
+      if (qty <= 0) {
+        out.push({
+          med: m,
+          tier: 'out',
+          badge: `0 ${this.t('unitsLeft')}`,
+          detail: this.t('outOfStockBadge'),
+        });
+      } else if (this.isMedCourseEndedWithStock(m)) {
+        out.push({
+          med: m,
+          tier: 'ended',
+          badge: `${qty} ${this.t('unitsLeft')}`,
+          detail: this.t('courseEndedLeftBadge', { qty }),
+        });
+      } else if (qty <= doseUnit) {
+        out.push({
+          med: m,
+          tier: 'last',
+          badge: `${qty} ${this.t('unitsLeft')}`,
+          detail: this.t('lastLeftBadge', { qty }),
+        });
+      } else if (m.days_until_refill !== null && m.days_until_refill !== undefined && days <= 5) {
+        out.push({
+          med: m,
+          tier: 'low',
+          badge: `${days}d`,
+          detail: `${qty} ${this.t('unitsLeft')} · ${this.t('runsOutInDays', { days })}`,
+        });
+      }
+    }
+    return out;
+  }
+
+  get unreadBellAlerts(): NotificationDto[] {
+    const lowNames = this.lowStockBellItems.map((x) => x.med.drug_name_as_written.toLowerCase());
+    return this.headerNotifications
+      .filter((n) => (n.person_id === this.activePersonId || !n.person_id) && !n.acknowledged_at)
+      .filter((n) => {
+        if (n.category === 'refill_low') {
+          const msgLow = (n.message || '').toLowerCase();
+          if (lowNames.some((nm) => nm && msgLow.includes(nm))) return false;
+        }
+        return true;
+      })
+      .slice(0, 12);
+  }
+
+  get notificationBadgeCount(): number {
+    return this.lowStockBellItems.length + this.unreadBellAlerts.length;
+  }
+
+  async quickRefillFromBell(med: MedicationDto): Promise<void> {
+    if (!this.token || this.updatingNotifMedId || this.activePerson?.your_role === 'viewer') return;
+    const raw = window.prompt(`Add refill units for ${med.drug_name_as_written}:`, '30');
+    const qty = raw ? Number(raw) : 0;
+    if (!qty || qty <= 0) return;
+    this.updatingNotifMedId = med.id;
+    try {
+      await this.api.addRefill(this.token, med.id, qty, 'Refilled from Notification Bell');
+      this.refreshSeq++;
+      await this.loadHeaderAlerts();
+      this.statusMsg = `Added ${qty} units to ${med.drug_name_as_written}.`;
+    } catch (err: unknown) {
+      this.errorMsg = (err as { error?: { detail?: string } })?.error?.detail || 'Could not log refill.';
+    } finally {
+      this.updatingNotifMedId = null;
+    }
+  }
+
+  async markCourseDoneFromBell(med: MedicationDto): Promise<void> {
+    if (!this.token || this.updatingNotifMedId || this.activePerson?.your_role === 'viewer') return;
+    if (!window.confirm(`${med.drug_name_as_written}: ${this.t('markCompletedBtn')}?`)) return;
+    this.updatingNotifMedId = med.id;
+    try {
+      await this.api.updateMedication(this.token, med.id, { status: 'completed' });
+      this.refreshSeq++;
+      await this.loadHeaderAlerts();
+      this.statusMsg = `${med.drug_name_as_written}: ${this.t('courseCompletedMsg')}`;
+    } catch (err: unknown) {
+      this.errorMsg = (err as { error?: { detail?: string } })?.error?.detail || 'Could not update medication.';
+    } finally {
+      this.updatingNotifMedId = null;
+    }
+  }
+
+  async ackBellAlert(notificationId: string): Promise<void> {
+    if (!this.token || this.acknowledgingNotifId) return;
+    this.acknowledgingNotifId = notificationId;
+    try {
+      const updated = await this.api.acknowledgeNotification(
+        this.token,
+        notificationId,
+        this.user?.full_name || this.user?.email || 'Family',
+      );
+      this.headerNotifications = this.headerNotifications.map((n) => (n.id === notificationId ? { ...n, ...updated } : n));
+      this.refreshSeq++;
+    } catch (err: unknown) {
+      this.errorMsg = (err as { error?: { detail?: string } })?.error?.detail || 'Could not acknowledge alert.';
+    } finally {
+      this.acknowledgingNotifId = null;
+    }
   }
 
   async inviteMember(): Promise<void> {
@@ -883,6 +1028,9 @@ export class AppComponent implements OnInit {
 
   signOut(): void {
     this.activeGuide = null;
+    this.showNotifications = false;
+    this.headerNotifications = [];
+    this.headerMeds = [];
     this.showUserProfile = false;
     this.showEmergencyCard = false;
     this.emergencyMeds = [];

@@ -415,16 +415,98 @@
                 <button type="button" class="pp-icon-circle-btn" (click)="speakSample()" [title]="t('speakSample')" [attr.aria-label]="t('speakSample')">
                   <ion-icon name="volume-high-outline"></ion-icon>
                 </button>
+                <button
+                  type="button"
+                  class="pp-icon-circle-btn pp-bell-btn"
+                  [class.on]="showNotifications"
+                  (click)="toggleNotifications()"
+                  [title]="t('alertsTitle')"
+                  [attr.aria-label]="t('alertsTitle')"
+                >
+                  <ion-icon name="notifications-outline"></ion-icon>
+                  <span *ngIf="notificationBadgeCount > 0" class="pp-bell-badge">
+                    {{ notificationBadgeCount > 99 ? '99+' : notificationBadgeCount }}
+                  </span>
+                </button>
                 <button type="button" class="pp-icon-circle-btn" (click)="showAddProfile = !showAddProfile" [title]="t('addProfilePlaceholder')" [attr.aria-label]="t('addProfilePlaceholder')">
                   <ion-icon name="person-add-outline"></ion-icon>
                 </button>
-                <button type="button" class="pp-icon-circle-btn" [class.on]="showSettings" (click)="showSettings = !showSettings" aria-label="Settings">
+                <button type="button" class="pp-icon-circle-btn" [class.on]="showSettings" (click)="showSettings = !showSettings; showNotifications = false" aria-label="Settings">
                   <ion-icon name="settings-outline"></ion-icon>
                 </button>
               </div>
             </header>
 
-            <div *ngIf="showSettings" class="pp-popover-backdrop" (click)="showSettings = false"></div>
+            <div *ngIf="showSettings || showNotifications" class="pp-popover-backdrop" (click)="showSettings = false; showNotifications = false"></div>
+
+            <!-- NOTIFICATION BELL DRAWER -->
+            <div *ngIf="showNotifications" class="pp-notif-panel" role="dialog" [attr.aria-label]="t('alertsTitle')">
+              <div class="pp-notif-head">
+                <div class="pp-inline" style="gap:8px;min-width:0;">
+                  <strong>{{ t('alertsTitle') }}</strong>
+                  <span *ngIf="notificationBadgeCount > 0" class="pp-notif-count-pill">{{ notificationBadgeCount }}</span>
+                </div>
+                <div class="pp-inline" style="gap:8px;">
+                  <button type="button" class="pp-link-btn" (click)="setTab('refills')">{{ t('openRefillsBtn') }} →</button>
+                  <button type="button" class="pp-close-btn" (click)="showNotifications = false" aria-label="Close">
+                    <ion-icon name="close-outline"></ion-icon>
+                  </button>
+                </div>
+              </div>
+
+              <div *ngIf="notificationBadgeCount === 0" class="pp-notif-empty">
+                <ion-icon name="checkmark-circle-outline"></ion-icon>
+                <span>{{ t('notifAllCaughtUp') }}</span>
+              </div>
+
+              <div *ngIf="notificationBadgeCount > 0" class="pp-notif-list">
+                <!-- Low / Empty Stock Cards -->
+                <div *ngFor="let item of lowStockBellItems" class="pp-notif-item" [ngClass]="'tier-' + item.tier">
+                  <div class="pp-notif-item-top">
+                    <strong>{{ item.med.drug_name_as_written }} <span *ngIf="item.med.strength">{{ item.med.strength }}</span></strong>
+                    <span class="pp-notif-tier-tag" [ngClass]="'tier-' + item.tier">{{ item.badge }}</span>
+                  </div>
+                  <div class="pp-muted-sm">{{ item.detail }}</div>
+                  <div *ngIf="activePerson?.your_role !== 'viewer'" class="pp-notif-actions">
+                    <button
+                      type="button"
+                      class="pp-mini-btn"
+                      [disabled]="updatingNotifMedId === item.med.id"
+                      (click)="quickRefillFromBell(item.med)"
+                    >
+                      {{ t('notifRefillBtn') }}
+                    </button>
+                    <button
+                      type="button"
+                      class="pp-mini-btn ghost"
+                      [disabled]="updatingNotifMedId === item.med.id"
+                      (click)="markCourseDoneFromBell(item.med)"
+                    >
+                      {{ t('markCompletedBtn') }}
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Dose / Caregiver Alert Items -->
+                <div *ngFor="let n of unreadBellAlerts" class="pp-notif-item tier-alert">
+                  <div class="pp-notif-item-top">
+                    <strong>{{ n.category.includes('missed') ? t('alertCat_missed') : t('alertCat_alert') }}</strong>
+                    <span class="pp-muted-sm">{{ n.created_at | date:'shortTime' }}</span>
+                  </div>
+                  <div class="pp-muted-sm">{{ n.message }}</div>
+                  <div class="pp-notif-actions">
+                    <button
+                      type="button"
+                      class="pp-mini-btn ack"
+                      [disabled]="acknowledgingNotifId === n.id"
+                      (click)="ackBellAlert(n.id)"
+                    >
+                      {{ acknowledgingNotifId === n.id ? t('saving') : t('ackSeenBtn') }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
             <div *ngIf="showSettings" class="pp-settings-panel" role="dialog" aria-label="Settings">
               <div class="pp-settings-user-row">
                 <img *ngIf="user?.avatar_url" [src]="user?.avatar_url" alt="Profile" class="pp-avatar-img-sm" />
@@ -583,12 +665,11 @@
               [lang]="lang"
               [refreshSeq]="refreshSeq"
               (personUpdated)="onPersonUpdated($event)"
-              (statusChanged)="statusMsg = $event"
+              (statusChanged)="statusMsg = $event; loadHeaderAlerts()"
               (errorOccurred)="errorMsg = $event"
               (openGuide)="activeGuide = 'today'"
               (openChat)="openMedChat()"
               (openPrescriptions)="setTab('prescriptions')"
-              (openRefills)="setTab('refills')"
               (openEmergency)="openEmergencyCard()"
             ></app-today-routine>
 
@@ -614,7 +695,7 @@
               [isReadOnly]="activePerson.your_role === 'viewer'"
               [lang]="lang"
               [refreshSeq]="refreshSeq"
-              (statusChanged)="statusMsg = $event"
+              (statusChanged)="statusMsg = $event; loadHeaderAlerts()"
               (errorOccurred)="errorMsg = $event"
               (openGuide)="activeGuide = 'refills'"
               (openChat)="openMedChat()"
