@@ -10,6 +10,8 @@ import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -131,6 +133,9 @@ public class PillAlarmActivity extends AppCompatActivity {
 
         titleView.setText(title);
         bodyView.setText(body);
+        boolean isMultiLine = body != null && (body.contains("\n") || body.contains("• "));
+        bodyView.setGravity(isMultiLine ? Gravity.START : Gravity.CENTER);
+        bodyView.setTextSize(TypedValue.COMPLEX_UNIT_SP, isMultiLine ? 15.5f : 17f);
 
         if (pulseAnim != null) pulseAnim.cancel();
         pulseAnim = ObjectAnimator.ofPropertyValuesHolder(

@@ -92,6 +92,7 @@ export class AppComponent implements OnInit {
   user: UserDto | null = null;
   lang: LanguageCode = (localStorage.getItem('pillpal_lang') as LanguageCode) || 'en';
   seniorMode = false;
+  darkMode = localStorage.getItem('pillpal_theme') === 'dark';
   activeTab: 'today' | 'prescriptions' | 'refills' | 'care' | 'history' = 'today';
   activeGuide: GuideModuleId | null = null;
   showPassword = false;
@@ -170,7 +171,9 @@ export class AppComponent implements OnInit {
     public readonly appUpdate: AppUpdateService,
     public readonly syncService: OfflineSyncService,
     private readonly zone: NgZone,
-  ) {}
+  ) {
+    this.applyTheme();
+  }
 
   setTab(tab: AppComponent['activeTab']): void {
     this.activeTab = tab;
@@ -203,7 +206,24 @@ export class AppComponent implements OnInit {
     localStorage.setItem('pillpal_lang', next);
   }
 
+  toggleDarkMode(): void {
+    this.darkMode = !this.darkMode;
+    localStorage.setItem('pillpal_theme', this.darkMode ? 'dark' : 'light');
+    this.applyTheme();
+  }
+
+  private applyTheme(): void {
+    document.body.classList.toggle('dark-mode', this.darkMode);
+    document.documentElement.classList.toggle('dark-mode', this.darkMode);
+    document.documentElement.style.colorScheme = this.darkMode ? 'dark' : 'light';
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', this.darkMode ? '#0b1416' : '#0C625B');
+    }
+  }
+
   async ngOnInit(): Promise<void> {
+    this.applyTheme();
     this.syncService.status$.subscribe((st) => {
       this.zone.run(() => {
         const recovered = this.wasOffline && st.online;

@@ -5,7 +5,7 @@ import { AppConfigService } from './app-config.service';
 import { DoseSpeechSlot, OfflineAlarmService, RefillAlertCandidate } from './offline-alarm.service';
 import { OfflineSyncService } from './offline-sync.service';
 import { StandaloneStoreService } from './standalone-store.service';
-import { buildDoseSpeech, LanguageCode, SPEECH_LOCALES, tr } from '../i18n/translations';
+import { buildDoseSpeech, buildMultiMedTitle, LanguageCode, SPEECH_LOCALES, tr } from '../i18n/translations';
 
 export interface UserDto {
   id: string;
@@ -824,8 +824,9 @@ export class PillPalApiService {
       .syncRefillAlerts(refillCandidates, storedLang || (persons[0]?.preferred_language as LanguageCode) || 'en')
       .catch(() => 0);
 
-    const grouped = new Map<string, { at: Date; person: PersonDto; items: DoseEventDto[] }>();
+    const grouped = new Map<string, { at: Date; person: PersonDto; items: Array<{ dose: DoseEventDto; med?: MedicationDto }> }>();
     for (const entry of lists) {
+      const medById = new Map(entry.meds.map((m) => [m.id, m]));
       for (const d of entry.doses) {
         if (d.status !== 'pending' && d.status !== 'snoozed') continue;
         const dt = new Date(d.status === 'snoozed' && d.snoozed_until ? d.snoozed_until : d.planned_at);
@@ -836,37 +837,83 @@ export class PillPalApiService {
         if (!grouped.has(mapKey)) {
           grouped.set(mapKey, { at: new Date(minKey), person: entry.person, items: [] });
         }
-        grouped.get(mapKey)!.items.push(d);
+        grouped.get(mapKey)!.items.push({ dose: d, med: medById.get(d.medication_id) });
       }
     }
 
+    const enPluralForms: Record<string, [string, string]> = {
+      tablet: ['tablet', 'tablets'],
+      capsule: ['capsule', 'capsules'],
+      drops: ['drop', 'drops'],
+      injection: ['injection', 'injections'],
+      inhaler: ['inhaler', 'inhalers'],
+    };
+
+    const formatDoseAmount = (med: MedicationDto | undefined, useLang: LanguageCode): string => {
+      const form = (med?.form || '').toLowerCase();
+      const rawUnits = Number(med?.dose_units_per_intake ?? 1);
+      const units = Number.isFinite(rawUnits) && rawUnits > 0 ? rawUnits : 1;
+      const qtyText = Number.isInteger(units) ? String(units) : String(Number(units.toFixed(2)));
+      if (form in enPluralForms) {
+        const [singular, plural] = enPluralForms[form];
+        const word = useLang === 'en' ? (units === 1 ? singular : plural) : tr(useLang, `form_${form}`);
+        return `${qtyText} ${word}`;
+      }
+      if (form === 'syrup') {
+        const syrupLabel = tr(useLang, 'form_syrup');
+        return units === 1 ? syrupLabel : `${qtyText} × ${syrupLabel}`;
+      }
+      return units === 1 ? '' : `${qtyText}×`;
+    };
+
+    const foodKeyFor = (foodTiming?: string): string =>
+      foodTiming === 'before_food' || foodTiming === 'empty_stomach'
+        ? 'beforeFoodOpt'
+        : foodTiming === 'after_food'
+          ? 'afterFoodOpt'
+          : foodTiming === 'with_food'
+            ? 'withFoodOpt'
+            : '';
+
+    const formatMedLine = (item: { dose: DoseEventDto; med?: MedicationDto }, useLang: LanguageCode): string => {
+      const d = item.dose;
+      const m = item.med;
+      const base = `${d.drug_name_as_written || m?.drug_name_as_written || 'Medicine'} ${d.strength || m?.strength || ''}`.trim();
+      const amount = formatDoseAmount(m, useLang);
+      const foodKey = foodKeyFor(d.food_timing || m?.food_timing);
+      const food = foodKey ? ` (${tr(useLang, foodKey)})` : '';
+      return amount ? `${base} — ${amount}${food}` : `${base}${food}`;
+    };
+
+    const formatSpokenItem = (item: { dose: DoseEventDto; med?: MedicationDto }, useLang: LanguageCode): string => {
+      const d = item.dose;
+      const m = item.med;
+      const base = `${d.drug_name_as_written || m?.drug_name_as_written || 'Medicine'} ${d.strength || m?.strength || ''}`.trim();
+      const amount = formatDoseAmount(m, useLang).replace('×', ' ');
+      const foodKey = foodKeyFor(d.food_timing || m?.food_timing);
+      return [base, amount, foodKey ? tr(useLang, foodKey) : ''].filter(Boolean).join(', ');
+    };
+
     const slots: DoseSpeechSlot[] = Array.from(grouped.values()).map(({ at, person, items }) => {
       const lang: LanguageCode = storedLang || (person.preferred_language as LanguageCode) || 'en';
-      const medDesc = (d: DoseEventDto, useLang: LanguageCode) => {
-        const base = `${d.drug_name_as_written || 'Medicine'} ${d.strength || ''}`.trim();
-        const foodKey =
-          d.food_timing === 'before_food' || d.food_timing === 'empty_stomach'
-            ? 'beforeFoodOpt'
-            : d.food_timing === 'after_food'
-              ? 'afterFoodOpt'
-              : d.food_timing === 'with_food'
-                ? 'withFoodOpt'
-                : '';
-        return foodKey ? `${base} (${tr(useLang, foodKey)})` : base;
-      };
-      const localizedMeds = items.map((d) => medDesc(d, lang)).join(', ');
-      const englishMeds = items.map((d) => medDesc(d, 'en')).join(', ');
       const clock = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-      const title = `PillPal · ${items.map((d) => `${d.drug_name_as_written || 'Medicine'} ${d.strength || ''}`.trim()).join(', ')}`;
+      const firstBase = `${items[0].dose.drug_name_as_written || items[0].med?.drug_name_as_written || 'Medicine'} ${items[0].dose.strength || items[0].med?.strength || ''}`.trim();
+      const title = items.length === 1 ? `PillPal · ${firstBase}` : buildMultiMedTitle(lang, items.length, clock);
+      const body =
+        items.length === 1
+          ? `${clock} · ${formatMedLine(items[0], lang)}`
+          : items.map((item) => `• ${formatMedLine(item, lang)}`).join('\n');
+      const localizedSpeechMeds = items.map((item) => formatSpokenItem(item, lang)).join('; ');
+      const englishSpeechMeds = items.map((item) => formatSpokenItem(item, 'en')).join('; ');
       return {
         at,
         title,
-        body: `${clock} · ${localizedMeds}`,
-        speechText: buildDoseSpeech(lang, person.display_name, localizedMeds),
+        body,
+        speechText: buildDoseSpeech(lang, person.display_name, localizedSpeechMeds),
         speechLocale: SPEECH_LOCALES[lang] || 'en-US',
-        fallbackSpeech: buildDoseSpeech('en', person.display_name, englishMeds),
+        fallbackSpeech: buildDoseSpeech('en', person.display_name, englishSpeechMeds),
         speakEnabled: person.voice_reminders_enabled !== false,
-        doseIds: items.map((d) => d.id),
+        doseIds: items.map((item) => item.dose.id),
       };
     });
 

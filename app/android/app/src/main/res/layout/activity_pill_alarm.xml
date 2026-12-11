@@ -75,29 +75,37 @@
             android:id="@+id/pillAlarmTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="14dp"
             android:gravity="center"
             android:text="PillPal Medicine Reminder"
             android:textColor="#FFFFFF"
-            android:textSize="24sp"
+            android:textSize="22sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/pillAlarmBody"
+        <ScrollView
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="0dp"
             android:layout_marginTop="10dp"
-            android:gravity="center"
-            android:lineSpacingExtra="4dp"
-            android:text="Time for your scheduled medicines."
-            android:textColor="#CCFBF1"
-            android:textSize="17sp" />
+            android:layout_weight="1"
+            android:fadeScrollbars="false"
+            android:fillViewport="true">
+
+            <TextView
+                android:id="@+id/pillAlarmBody"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:lineSpacingExtra="5dp"
+                android:text="Time for your scheduled medicines."
+                android:textColor="#CCFBF1"
+                android:textSize="17sp" />
+        </ScrollView>
 
         <Button
             android:id="@+id/pillAlarmReplayBtn"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="14dp"
             android:background="@drawable/pill_alarm_pill_snooze"
             android:paddingStart="18dp"
             android:paddingEnd="18dp"

@@ -527,8 +527,30 @@ export class OfflineAlarmService {
       const ms = slot.at.getTime();
       if (!Number.isFinite(ms) || ms <= now + 15000) continue;
       const minuteKey = Math.floor(ms / 60000) * 60000;
-      if (!byMinute.has(minuteKey)) {
+      const existing = byMinute.get(minuteKey);
+      if (!existing) {
         byMinute.set(minuteKey, { ...slot, at: new Date(minuteKey) });
+      } else {
+        const mergedDoseIds = Array.from(new Set([...(existing.doseIds || []), ...(slot.doseIds || [])]));
+        const mergedBody = existing.body === slot.body ? existing.body : `${existing.body}\n${slot.body}`;
+        const mergedSpeech =
+          existing.speechText === slot.speechText ? existing.speechText : `${existing.speechText} ${slot.speechText}`;
+        const mergedFallback =
+          existing.fallbackSpeech === slot.fallbackSpeech
+            ? existing.fallbackSpeech
+            : `${existing.fallbackSpeech} ${slot.fallbackSpeech}`;
+        byMinute.set(minuteKey, {
+          ...existing,
+          title:
+            mergedDoseIds.length > 1
+              ? `PillPal · ${mergedDoseIds.length} (${this.formatClock(existing.at)})`
+              : existing.title,
+          body: mergedBody,
+          speechText: mergedSpeech,
+          fallbackSpeech: mergedFallback,
+          speakEnabled: existing.speakEnabled || slot.speakEnabled,
+          doseIds: mergedDoseIds,
+        });
       }
     }
     // Keep one slot free for the "open PillPal" keep-alive reminder (stays under iOS's 64 cap).

@@ -6531,7 +6531,20 @@ textarea.pp-input {
   margin: 0;
   font-size: 1em;
   color: #ccfbf1;
-  line-height: 1.45;
+  line-height: 1.5;
+  white-space: pre-line;
+  max-height: 36vh;
+  overflow-y: auto;
+  width: 100%;
+}
+
+.pp-ringing-body.multi {
+  text-align: left;
+  font-size: 0.94em;
+  background: rgba(5, 38, 34, 0.45);
+  border: 1px solid rgba(45, 212, 191, 0.28);
+  border-radius: 14px;
+  padding: 10px 14px;
 }
 
 .pp-ringing-actions {
@@ -6980,6 +6993,33 @@ textarea.pp-input {
   text-decoration: none;
 }
 
+.pp-inline-brand-link {
+  color: #0c625b;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.pp-theme-hero-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.pp-theme-hero-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
 @media (max-width: 780px) {
   .pp-plans-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -6992,4 +7032,676 @@ textarea.pp-input {
   .pp-about-actions {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* =========================================================
+   DARK MODE THEME (body.dark-mode + Senior Mode support)
+   ========================================================= */
+body.dark-mode {
+  --ion-color-primary: #2dd4bf;
+  --ion-color-primary-rgb: 45, 212, 191;
+  --ion-color-primary-contrast: #06211f;
+  --ion-color-primary-shade: #14b8a6;
+  --ion-color-primary-tint: #5eead4;
+  --ion-background-color: #0b1416;
+  --ion-text-color: #eef6f7;
+
+  --pp-bg: #0b1416;
+  --pp-ivory: #111c1f;
+  --pp-surface: #132125;
+  --pp-border: #274046;
+  --pp-text: #eef6f7;
+  --pp-muted: #9eb5ba;
+  --pp-hero: linear-gradient(150deg, #0a4b46 0%, #071e24 100%);
+  --pp-btn-grad: linear-gradient(90deg, #0d7a70 0%, #0f4c5c 100%);
+  --pp-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+
+  color-scheme: dark;
+  background: var(--pp-bg);
+  color: var(--pp-text);
+}
+
+body.dark-mode.senior-mode {
+  --pp-bg: #091113;
+  --pp-surface: #111e22;
+  --pp-border: #476c75;
+  --pp-text: #ffffff;
+  --pp-muted: #bdd0d4;
+}
+
+body.dark-mode ion-content {
+  --background: var(--pp-bg);
+  --color: var(--pp-text);
+}
+
+body.dark-mode .pp-top-safety {
+  background: #083935;
+  color: #ccfbf1;
+  border-bottom: 1px solid #164e4a;
+}
+
+/* Login & Auth */
+body.dark-mode .pp-login-wrap {
+  background: var(--pp-bg);
+}
+
+body.dark-mode .pp-login-grid {
+  background: var(--pp-surface);
+  border-color: var(--pp-border);
+}
+
+body.dark-mode .pp-lang-pill.light {
+  background: #192b30;
+  border-color: var(--pp-border);
+}
+
+body.dark-mode .pp-lang-pill.light button {
+  color: var(--pp-muted);
+}
+
+body.dark-mode .pp-lang-pill.light button.active {
+  background: #0d7a70;
+  color: #ffffff;
+}
+
+body.dark-mode .pp-lang-select {
+  background-color: #192b30;
+  border-color: var(--pp-border);
+  color: var(--pp-text);
+}
+
+body.dark-mode .pp-lang-select-dark option {
+  background: #132125;
+  color: #eef6f7;
+}
+
+body.dark-mode .pp-sso-btn {
+  background: #192b30;
+  border-color: var(--pp-border);
+  color: var(--pp-text);
+}
+
+body.dark-mode .pp-sso-btn:hover {
+  background: #20363c;
+  border-color: #2dd4bf;
+}
+
+body.dark-mode .pp-link-inline,
+body.dark-mode .pp-auth-switch a,
+body.dark-mode .pp-inline-brand-link,
+body.dark-mode .pp-about-legal-links a,
+body.dark-mode .pp-link-btn {
+  color: #5eead4;
+}
+
+body.dark-mode .pp-link-btn.danger {
+  color: #fda4af;
+}
+
+/* Shell: Sidebar, Header, Bottom Tabs */
+body.dark-mode .pp-sidebar,
+body.dark-mode .pp-app-header,
+body.dark-mode .pp-bottom-tabs {
+  background: #101c1f;
+  border-color: var(--pp-border);
+}
+
+body.dark-mode .pp-side-brand-title,
+body.dark-mode .pp-header-brand {
+  color: #5eead4;
+}
+
+body.dark-mode .pp-side-btn {
+  color: var(--pp-muted);
+}
+
+body.dark-mode .pp-side-btn:hover {
+  background: #182b30;
+  color: var(--pp-text);
+}
+
+body.dark-mode .pp-side-btn.active {
+  background: #0d7a70;
+  color: #ffffff;
+}
+
+body.dark-mode .pp-bottom-btn {
+  color: var(--pp-muted);
+}
+
+body.dark-mode .pp-bottom-btn.active {
+  color: #5eead4;
+}
+
+body.dark-mode .pp-bottom-btn.active::before {
+  background: #2dd4bf;
+}
+
+body.dark-mode .pp-lang-select:focus {
+  border-color: #2dd4bf;
+}
+
+body.dark-mode .pp-icon-circle-btn {
+  background: #192b30;
+  border-color: var(--pp-border);
+  color: var(--pp-text);
+}
+
+body.dark-mode .pp-icon-circle-btn:hover {
+  border-color: #2dd4bf;
+  background: #20363c;
+}
+
+body.dark-mode .pp-icon-circle-btn.on {
+  background: #134e4a;
+  border-color: #2dd4bf;
+  color: #5eead4;
+}
+
+/* Popovers & Modals */
+body.dark-mode .pp-settings-panel,
+body.dark-mode .pp-notif-panel,
+body.dark-mode .pp-sync-drawer,
+body.dark-mode .pp-guide-dialog {
+  background: #132125;
+  border-color: #2d4c53;
+  color: var(--pp-text);
+  box-shadow: 0 20px 46px rgba(0, 0, 0, 0.6);
+}
+
+body.dark-mode .pp-settings-user-row,
+body.dark-mode .pp-notif-head,
+body.dark-mode .pp-checklist-row,
+body.dark-mode .pp-audit-item,
+body.dark-mode .pp-report-row,
+body.dark-mode .pp-alert-line,
+body.dark-mode .pp-about-kv {
+  border-bottom-color: var(--pp-border);
+}
+
+body.dark-mode .pp-notif-item,
+body.dark-mode .pp-emerg-tile,
+body.dark-mode .pp-conflict-row,
+body.dark-mode .pp-rx-preview,
+body.dark-mode .pp-snippet,
+body.dark-mode .pp-file-drop,
+body.dark-mode .pp-photo-preview,
+body.dark-mode .pp-lock-preview,
+body.dark-mode .pp-guide-chap,
+body.dark-mode .pp-avatar-edit-row,
+body.dark-mode .pp-plan-free-card,
+body.dark-mode .pp-vitals-time {
+  background: #192b30;
+  border-color: var(--pp-border);
+  color: var(--pp-text);
+}
+
+body.dark-mode .pp-notif-item.tier-out,
+body.dark-mode .pp-digest-banner,
+body.dark-mode .pp-alert-error,
+body.dark-mode .pp-emerg-contact,
+body.dark-mode .pp-sync-pill.conflict,
+body.dark-mode .pp-conflict-row.conflict,
+body.dark-mode .pp-pill-btn.emergency,
+body.dark-mode .pp-checklist-row.overdue,
+body.dark-mode .pp-alert-missed-card,
+body.dark-mode .pp-alarm-strip.bad,
+body.dark-mode .pp-chat-bubble.role-safety,
+body.dark-mode .pp-chat-listening-bar,
+body.dark-mode .pp-circle-action-btn.danger,
+body.dark-mode .pp-badge-coral,
+body.dark-mode .pp-pill-status.st-missed,
+body.dark-mode .pp-notif-count-pill,
+body.dark-mode .pp-stat-top-ico.coral,
+body.dark-mode .pp-alert-ico.tone-bad,
+body.dark-mode .pp-alert-cat.tone-bad,
+body.dark-mode .pp-report-ico.bad,
+body.dark-mode .pp-anim-ico.warn,
+body.dark-mode .pp-guide-badge.emergency,
+body.dark-mode .pp-diff-row.diff-possible_duplicate_salt .pp-diff-tag {
+  background: #30171d;
+  border-color: #6e2736;
+  color: #fda4af;
+}
+
+body.dark-mode .pp-notif-item.tier-last,
+body.dark-mode .pp-notif-item.tier-ended,
+body.dark-mode .pp-draft-banner,
+body.dark-mode .pp-dup-warn,
+body.dark-mode .pp-sync-pill.offline,
+body.dark-mode .pp-alert-warn,
+body.dark-mode .pp-reminder-preview.warn,
+body.dark-mode .pp-next-meta-chip.food,
+body.dark-mode .pp-slot-tile.slot-noon,
+body.dark-mode .pp-pill-status.st-due,
+body.dark-mode .pp-alert-ico.tone-warn,
+body.dark-mode .pp-alert-cat.tone-warn,
+body.dark-mode .pp-report-ico.warn,
+body.dark-mode .pp-anim-perm-row,
+body.dark-mode .pp-voice-check-card,
+body.dark-mode .pp-chat-unclear,
+body.dark-mode .pp-circle-action-btn.warn,
+body.dark-mode .pp-diff-row.diff-schedule_changed .pp-diff-tag {
+  background: #2b2111;
+  border-color: #6b4a16;
+  color: #fde68a;
+}
+
+body.dark-mode .pp-notif-item.tier-low,
+body.dark-mode .pp-onboard-card,
+body.dark-mode .pp-diff-card,
+body.dark-mode .pp-vital-chip,
+body.dark-mode .pp-vital-snap,
+body.dark-mode .pp-sync-pill,
+body.dark-mode .pp-secondary-btn,
+body.dark-mode .pp-pill-btn.guide,
+body.dark-mode .pp-chip.on,
+body.dark-mode .pp-action-tile.active,
+body.dark-mode .pp-action-tile.pp-tile-chat,
+body.dark-mode .pp-chat-examples-card,
+body.dark-mode .pp-chat-mic-btn,
+body.dark-mode .pp-chat-attach-preview,
+body.dark-mode .pp-about-hero-card,
+body.dark-mode .pp-care-owner-banner,
+body.dark-mode .pp-next-med-ico,
+body.dark-mode .pp-next-meta-chip,
+body.dark-mode .pp-med-icon,
+body.dark-mode .pp-logo-badge.teal,
+body.dark-mode .pp-provider-pill,
+body.dark-mode .pp-guide-badge,
+body.dark-mode .pp-guide-chap.active,
+body.dark-mode .pp-verify-ico-circle,
+body.dark-mode .pp-stat-top-ico.teal,
+body.dark-mode .pp-alert-ico.tone-teal,
+body.dark-mode .pp-alert-cat.tone-teal,
+body.dark-mode .pp-anim-ico,
+body.dark-mode .pp-anim-chips span.on,
+body.dark-mode .pp-anim-safety-banner,
+body.dark-mode .pp-plan-card.featured,
+body.dark-mode .pp-plan-cycle {
+  background: #143133;
+  border-color: #245958;
+  color: #5eead4;
+}
+
+body.dark-mode .pp-pill-btn.guide:hover {
+  background: #1a4042;
+  border-color: #2dd4bf;
+}
+
+body.dark-mode .pp-alert-ok,
+body.dark-mode .pp-alarm-strip,
+body.dark-mode .pp-pill-btn.wa,
+body.dark-mode .pp-receipt-chip,
+body.dark-mode .pp-reminder-preview,
+body.dark-mode .pp-badge-mint,
+body.dark-mode .pp-pill-status.st-taken,
+body.dark-mode .pp-quick-check-btn,
+body.dark-mode .pp-stat-top-ico.green,
+body.dark-mode .pp-alert-ico.tone-green,
+body.dark-mode .pp-report-ico.ok,
+body.dark-mode .pp-status.s-taken,
+body.dark-mode .pp-chat-bubble.role-confirmed,
+body.dark-mode .pp-plan-save,
+body.dark-mode .pp-diff-row.diff-added .pp-diff-tag,
+body.dark-mode .pp-senior-mini-dose.done {
+  background: #112e24;
+  border-color: #1f6346;
+  color: #86efac;
+}
+
+body.dark-mode .pp-med-icon.lab,
+body.dark-mode .pp-vital-snap.sugar,
+body.dark-mode .pp-slot-tile.slot-morning,
+body.dark-mode .pp-talklog-card.lab,
+body.dark-mode .pp-chat-bubble.role-translation {
+  background: #12283a;
+  border-color: #214e73;
+  color: #93c5fd;
+}
+
+body.dark-mode .pp-slot-tile.slot-night {
+  background: #251e3e;
+  border-color: #4d3b85;
+  color: #c4b5fd;
+}
+
+body.dark-mode .slot-night-ico {
+  color: #c4b5fd;
+}
+
+body.dark-mode .slot-morning-ico,
+body.dark-mode .pp-vital-snap.sugar strong {
+  color: #7dd3fc;
+}
+
+/* Cards, Tables, Rows */
+body.dark-mode .pp-card,
+body.dark-mode .pp-row,
+body.dark-mode .pp-med-card,
+body.dark-mode .pp-med-form,
+body.dark-mode .pp-visit-card,
+body.dark-mode .pp-member-card,
+body.dark-mode .pp-checklist-card,
+body.dark-mode .pp-caregiver-summary,
+body.dark-mode .pp-next-focus-card,
+body.dark-mode .pp-stat-accent-card,
+body.dark-mode .pp-report-table,
+body.dark-mode .pp-onboard-step,
+body.dark-mode .pp-emerg-med-item,
+body.dark-mode .pp-diff-row,
+body.dark-mode .pp-anim-card,
+body.dark-mode .pp-anim-stat,
+body.dark-mode .pp-anim-audit-row,
+body.dark-mode .pp-anim-doc,
+body.dark-mode .pp-chat-draft-card,
+body.dark-mode .pp-chat-ex-text,
+body.dark-mode .pp-plan-card,
+body.dark-mode .pp-about-kv-list {
+  background: var(--pp-surface);
+  border-color: var(--pp-border);
+  color: var(--pp-text);
+}
+
+body.dark-mode .pp-chat-ex-text:hover {
+  background: #192b30;
+  border-color: #2dd4bf;
+}
+
+/* Inputs, Selects & Custom Select Menu */
+body.dark-mode .pp-input,
+body.dark-mode select.pp-input,
+body.dark-mode .pp-select-trigger.variant-field {
+  background-color: #192b30;
+  background: #192b30;
+  border-color: var(--pp-border);
+  color: var(--pp-text);
+  color-scheme: dark;
+}
+
+body.dark-mode .pp-input::placeholder {
+  color: #7f989e;
+}
+
+body.dark-mode select.pp-input option {
+  background: #132125;
+  color: #eef6f7;
+}
+
+body.dark-mode .pp-input:focus,
+body.dark-mode .pp-custom-select.open .pp-select-trigger.variant-field {
+  background: #1d3238;
+  border-color: #2dd4bf;
+}
+
+body.dark-mode .pp-select-trigger.variant-pill {
+  background: #192b30;
+  border-color: var(--pp-border);
+  color: var(--pp-text);
+}
+
+body.dark-mode .pp-custom-select.open .pp-select-trigger.variant-pill {
+  background: #143133;
+  border-color: #2dd4bf;
+}
+
+body.dark-mode .pp-select-menu {
+  background: #132125;
+  border-color: #2d4c53;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+}
+
+body.dark-mode .pp-select-opt {
+  color: var(--pp-text);
+}
+
+body.dark-mode .pp-select-opt:hover {
+  background: #1d3238;
+}
+
+body.dark-mode .pp-select-opt.selected {
+  background: #143133;
+  color: #5eead4;
+}
+
+body.dark-mode .pp-select-ico,
+body.dark-mode .pp-select-chevron,
+body.dark-mode .pp-select-opt-ico,
+body.dark-mode .pp-select-check,
+body.dark-mode .pp-label-with-ico ion-icon,
+body.dark-mode .pp-safety-line ion-icon,
+body.dark-mode .pp-section-title ion-icon,
+body.dark-mode .pp-accent-text,
+body.dark-mode .pp-diff-head,
+body.dark-mode .pp-sync-subhead,
+body.dark-mode .pp-insights-tips,
+body.dark-mode .pp-next-overline,
+body.dark-mode .pp-med-form-head,
+body.dark-mode .pp-file-drop ion-icon,
+body.dark-mode .pp-details summary,
+body.dark-mode .pp-profile-subhead,
+body.dark-mode .pp-chat-ex-head,
+body.dark-mode .pp-chat-ex-tag,
+body.dark-mode .pp-report-brand,
+body.dark-mode .pp-stat-val.teal,
+body.dark-mode .pp-plan-price strong,
+body.dark-mode .pp-plan-features li ion-icon,
+body.dark-mode .pp-anim-stat.teal strong,
+body.dark-mode .pp-anim-select-bar ion-icon,
+body.dark-mode .pp-food-tag ion-icon,
+body.dark-mode .pp-emerg-med-item span,
+body.dark-mode .pp-vital-snap strong {
+  color: #5eead4;
+}
+
+/* Neutral Chips, Segments, Buttons & Tags */
+body.dark-mode .pp-seg,
+body.dark-mode .pp-seg.pp-seg-3,
+body.dark-mode .pp-food-tag,
+body.dark-mode .pp-meal-anchor-pill,
+body.dark-mode .pp-view-only-pill,
+body.dark-mode .pp-role-pill,
+body.dark-mode .pp-pill-status.st-later,
+body.dark-mode .pp-report-disclaimer,
+body.dark-mode .pp-status,
+body.dark-mode .pp-diff-tag,
+body.dark-mode .pp-guide-mod-tab,
+body.dark-mode .pp-anim-select-bar,
+body.dark-mode .pp-chat-bubble.role-assistant,
+body.dark-mode .pp-close-btn {
+  background: #1a2d33;
+  border-color: var(--pp-border);
+  color: var(--pp-text);
+}
+
+body.dark-mode .pp-seg button {
+  color: var(--pp-muted);
+}
+
+body.dark-mode .pp-seg button.on {
+  background: #0d7a70;
+  color: #ffffff;
+}
+
+body.dark-mode .pp-pill-btn,
+body.dark-mode .pp-mini-btn.ghost,
+body.dark-mode .pp-chip,
+body.dark-mode .pp-action-tile,
+body.dark-mode .pp-btn-outline-teal,
+body.dark-mode .pp-icon-mini-speak,
+body.dark-mode .pp-anim-btn.outline,
+body.dark-mode .pp-chat-attach-btn,
+body.dark-mode .pp-circle-action-btn {
+  background: #192b30;
+  border-color: var(--pp-border);
+  color: var(--pp-text);
+}
+
+body.dark-mode .pp-pill-btn:hover,
+body.dark-mode .pp-chip:hover,
+body.dark-mode .pp-action-tile:hover {
+  background: #20363c;
+  border-color: #2dd4bf;
+}
+
+body.dark-mode .pp-pill-btn ion-icon,
+body.dark-mode .pp-action-tile ion-icon,
+body.dark-mode .pp-btn-outline-teal,
+body.dark-mode .pp-mini-btn.ghost,
+body.dark-mode .pp-chat-attach-btn {
+  color: #5eead4;
+}
+
+body.dark-mode .pp-pill-btn.danger,
+body.dark-mode .pp-pill-btn.danger ion-icon {
+  color: #fda4af;
+  border-color: #6e2736;
+}
+
+body.dark-mode .pp-pill-btn.on,
+body.dark-mode .pp-guide-mod-tab.active,
+body.dark-mode .pp-mini-btn.ack {
+  border-color: #2dd4bf;
+  background: #143133;
+  color: #5eead4;
+}
+
+body.dark-mode .pp-mini-btn {
+  background: #1d3c40;
+  border: 1px solid #2e5d63;
+  color: #eef6f7;
+}
+
+body.dark-mode .pp-update-banner .pp-mini-btn {
+  background: #5eead4;
+  color: #052e2b;
+  border-color: transparent;
+}
+
+body.dark-mode .pp-card-accent {
+  border-color: #2dd4bf;
+}
+
+body.dark-mode .pp-stat-accent-card.accent-teal {
+  border-bottom-color: #2dd4bf;
+}
+
+@media (max-width: 899px) {
+  body.dark-mode .pp-stat-accent-card.accent-teal {
+    border-left-color: #2dd4bf;
+    border-bottom-color: var(--pp-border);
+  }
+}
+
+body.dark-mode .pp-mini-btn.danger {
+  background: #9f1239;
+  border-color: #e11d48;
+  color: #ffffff;
+}
+
+body.dark-mode .pp-switch {
+  background: #334e54;
+}
+
+body.dark-mode .pp-switch::after {
+  background: #eef6f7;
+}
+
+body.dark-mode .pp-widget-bar,
+body.dark-mode .pp-refill-bar,
+body.dark-mode .pp-anim-progress,
+body.dark-mode .pp-scrub-seg {
+  background: #243b41;
+}
+
+/* Text Legibility Fixes (Dark Slate Text -> Light Text in Dark Mode) */
+body.dark-mode .pp-insights-summary,
+body.dark-mode .pp-vitals-title,
+body.dark-mode .pp-vital-snap.weight strong,
+body.dark-mode .pp-senior-today-head {
+  color: var(--pp-text);
+}
+
+body.dark-mode .pp-vitals-time,
+body.dark-mode .pp-vital-snap small,
+body.dark-mode .pp-alert-missed-sub,
+body.dark-mode .pp-senior-time,
+body.dark-mode .pp-senior-mini-time {
+  color: var(--pp-muted);
+}
+
+body.dark-mode .pp-vital-snap.weight {
+  background: #192b30;
+  border-color: var(--pp-border);
+}
+
+body.dark-mode .pp-verified-inline,
+body.dark-mode .pp-anim-sub.ok,
+body.dark-mode .pp-anim-ok-chip,
+body.dark-mode .pp-anim-alarm-ready,
+body.dark-mode .pp-anim-audit-row ion-icon,
+body.dark-mode .pp-stat-val.green,
+body.dark-mode .pp-anim-stat.green strong,
+body.dark-mode .pp-pill-btn.wa ion-icon {
+  color: #4ade80;
+}
+
+body.dark-mode .pp-flag-text {
+  color: #fbbf24;
+}
+
+body.dark-mode .pp-emerg-contact-head {
+  color: #fda4af;
+}
+
+/* Senior Mode Cards in Dark Mode */
+body.dark-mode .pp-senior-hero-card {
+  background: #132125;
+  border-color: #355860;
+}
+
+body.dark-mode .pp-senior-med-banner,
+body.dark-mode .pp-senior-voice-btn,
+body.dark-mode .pp-senior-upcoming-note,
+body.dark-mode .pp-senior-today-summary,
+body.dark-mode .pp-senior-safety-box {
+  background: #192b30;
+  border-color: #355860;
+  color: var(--pp-text);
+}
+
+body.dark-mode .pp-senior-mini-dose {
+  background: #152529;
+  border-color: #355860;
+  color: var(--pp-text);
+}
+
+body.dark-mode .pp-senior-mini-dose.missed {
+  background: #30171d;
+  border-color: #6e2736;
+  color: #fda4af;
+}
+
+body.dark-mode .pp-senior-pill-ico {
+  background: #143133;
+  color: #5eead4;
+}
+
+body.dark-mode .pp-senior-drug,
+body.dark-mode .pp-senior-upcoming-note,
+body.dark-mode .pp-senior-today-head strong {
+  color: #5eead4;
+}
+
+body.dark-mode .pp-senior-btn-later {
+  background: #d97706;
+  color: #ffffff;
+}
+
+body.dark-mode .pp-color-dot {
+  border-color: #476c75;
+}
+
+body.dark-mode .pp-color-dot.active {
+  border-color: #5eead4;
 }

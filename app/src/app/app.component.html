@@ -64,6 +64,15 @@
                   [ngModel]="lang"
                   (ngModelChange)="setLanguage($event)"
                 ></app-select>
+                <button
+                  type="button"
+                  class="pp-theme-hero-btn"
+                  (click)="toggleDarkMode()"
+                  [title]="darkMode ? t('lightMode') : t('darkMode')"
+                  [attr.aria-label]="darkMode ? t('lightMode') : t('darkMode')"
+                >
+                  <ion-icon [name]="darkMode ? 'sunny-outline' : 'moon-outline'"></ion-icon>
+                </button>
               </div>
             </div>
 
@@ -110,6 +119,15 @@
               [ngModel]="lang"
               (ngModelChange)="setLanguage($event)"
             ></app-select>
+            <button
+              type="button"
+              class="pp-icon-circle-btn sm"
+              (click)="toggleDarkMode()"
+              [title]="darkMode ? t('lightMode') : t('darkMode')"
+              [attr.aria-label]="darkMode ? t('lightMode') : t('darkMode')"
+            >
+              <ion-icon [name]="darkMode ? 'sunny-outline' : 'moon-outline'"></ion-icon>
+            </button>
           </div>
 
           <div class="pp-auth-card">
@@ -146,7 +164,7 @@
                 <ion-icon name="checkmark-circle-outline"></ion-icon>
               </div>
               <p class="pp-muted-sm" style="margin:0;line-height:1.5;text-align:center;">{{ t('verifySub') }}</p>
-              <strong style="text-align:center;color:#0c625b;">{{ verifyPendingEmail }}</strong>
+              <strong class="pp-accent-text" style="text-align:center;">{{ verifyPendingEmail }}</strong>
               <button type="button" class="pp-primary-btn" [disabled]="resendingVerification" (click)="resendVerificationEmail()">
                 {{ resendingVerification ? t('resendingVerify') : t('resendVerifyBtn') }}
               </button>
@@ -282,11 +300,11 @@
           <div class="pp-login-footer">
             Reminder &amp; record tool only · Never gives medical advice ·
             <ng-container *ngIf="carePlansEnabled">
-              <a href="javascript:void(0)" (click)="openPlans()" style="color:#0c625b;text-decoration:none;font-weight:600;">{{ t('carePlansBtn') }}</a> ·
+              <a href="javascript:void(0)" (click)="openPlans()" class="pp-inline-brand-link">{{ t('carePlansBtn') }}</a> ·
             </ng-container>
-            <a href="javascript:void(0)" (click)="openAboutApp()" style="color:#0c625b;text-decoration:none;font-weight:600;">{{ t('aboutVersionLbl') }}</a> ·
-            <a href="/privacy.html" style="color:#0c625b;text-decoration:none;font-weight:600;">Privacy</a> ·
-            <a href="/terms.html" style="color:#0c625b;text-decoration:none;font-weight:600;">Terms</a>
+            <a href="javascript:void(0)" (click)="openAboutApp()" class="pp-inline-brand-link">{{ t('aboutVersionLbl') }}</a> ·
+            <a href="/privacy.html" class="pp-inline-brand-link">Privacy</a> ·
+            <a href="/terms.html" class="pp-inline-brand-link">Terms</a>
           </div>
         </div>
       </div>
@@ -411,6 +429,17 @@
                   <span>{{ t('seniorMode') }}</span>
                   <input type="checkbox" class="pp-switch sm" [checked]="seniorMode" (change)="toggleSeniorMode()" />
                 </label>
+
+                <button
+                  type="button"
+                  class="pp-icon-circle-btn pp-desktop-only"
+                  [class.on]="darkMode"
+                  (click)="toggleDarkMode()"
+                  [title]="darkMode ? t('lightMode') : t('darkMode')"
+                  [attr.aria-label]="darkMode ? t('lightMode') : t('darkMode')"
+                >
+                  <ion-icon [name]="darkMode ? 'sunny-outline' : 'moon-outline'"></ion-icon>
+                </button>
 
                 <button type="button" class="pp-icon-circle-btn" (click)="speakSample()" [title]="t('speakSample')" [attr.aria-label]="t('speakSample')">
                   <ion-icon name="volume-high-outline"></ion-icon>
@@ -543,6 +572,14 @@
               <label class="pp-toggle-row">
                 <span>{{ t('seniorMode') }}</span>
                 <input type="checkbox" class="pp-switch" [checked]="seniorMode" (change)="toggleSeniorMode()" />
+              </label>
+
+              <label class="pp-toggle-row">
+                <span class="pp-inline" style="gap:8px;">
+                  <ion-icon [name]="darkMode ? 'moon-outline' : 'sunny-outline'"></ion-icon>
+                  <span>{{ t('darkMode') }}</span>
+                </span>
+                <input type="checkbox" class="pp-switch" [checked]="darkMode" (change)="toggleDarkMode()" />
               </label>
 
               <div class="pp-settings-actions">
@@ -979,7 +1016,7 @@
       </div>
 
       <h2 class="pp-ringing-title">{{ al.title }}</h2>
-      <p class="pp-ringing-body">{{ al.body }}</p>
+      <p class="pp-ringing-body" [class.multi]="al.body.includes('\n')">{{ al.body }}</p>
 
       <button type="button" class="pp-pill-btn" style="background:#134e4a;color:#ccfbf1;border-color:#2dd4bf;" (click)="replayWebAlarmSpeech()">
         <ion-icon name="volume-high-outline"></ion-icon>

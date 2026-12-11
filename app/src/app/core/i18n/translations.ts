@@ -96,6 +96,8 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     beforeFoodOpt: 'Before Food',
     afterFoodOpt: 'After Food',
     anyFoodOpt: 'With / Any Food',
+    darkMode: 'Dark Mode',
+    lightMode: 'Light Mode',
     signOut: 'Sign Out',
   },
   gu: {
@@ -169,6 +171,8 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     beforeFoodOpt: 'જમ્યા પહેલા',
     afterFoodOpt: 'જમ્યા પછી',
     anyFoodOpt: 'કોઈપણ સમયે / સાથે',
+    darkMode: 'ડાર્ક મોડ',
+    lightMode: 'લાઇટ મોડ',
     signOut: 'સાઇન આઉટ',
   },
   hi: {
@@ -231,6 +235,8 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     missedLabel: 'छूट गई',
     addProfilePlaceholder: 'माता-पिता या मरीज़ का नाम (जैसे आशा देवी)',
     addBtn: 'जोड़ें',
+    darkMode: 'डार्क मोड',
+    lightMode: 'लाइट मोड',
     signOut: 'लॉग आउट',
   },
   mr: {
@@ -282,6 +288,8 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     missedLabel: 'चुकलेली',
     addProfilePlaceholder: 'पालक किंवा रुग्णाचे नाव (उदा. आशा देवी)',
     addBtn: 'जोडा',
+    darkMode: 'डार्क मोड',
+    lightMode: 'लाइट मोड',
     signOut: 'साइन आउट',
   },
   ta: {
@@ -333,6 +341,8 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     missedLabel: 'தவறியவை',
     addProfilePlaceholder: 'பெற்றோர் அல்லது நோயாளி பெயர்',
     addBtn: 'சேர்',
+    darkMode: 'டார்க் மோட்',
+    lightMode: 'லைட் மோட்',
     signOut: 'வெளியேறு',
   },
   bn: {
@@ -384,6 +394,8 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     missedLabel: 'মিস হয়েছে',
     addProfilePlaceholder: 'রোগী বা অভিভাবকের নাম',
     addBtn: 'যোগ করুন',
+    darkMode: 'ডার্ক মোড',
+    lightMode: 'লাইট মোড',
     signOut: 'সাইন আউট',
   },
   es: {
@@ -435,6 +447,8 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     missedLabel: 'Perdidas',
     addProfilePlaceholder: 'Nombre del familiar o paciente',
     addBtn: 'Agregar',
+    darkMode: 'Modo Oscuro',
+    lightMode: 'Modo Claro',
     signOut: 'Salir',
   },
   fr: {
@@ -486,6 +500,8 @@ export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
     missedLabel: 'Manqués',
     addProfilePlaceholder: 'Nom du parent ou patient',
     addBtn: 'Ajouter',
+    darkMode: 'Mode Sombre',
+    lightMode: 'Mode Clair',
     signOut: 'Déconnexion',
   },
 };
@@ -550,5 +566,26 @@ export function buildDoseSpeech(lang: LanguageCode, personName: string, medLabel
       return `Rappel pour ${personName}. Veuillez prendre ${medLabel}.`;
     default:
       return `Reminder for ${personName}. Please take ${medLabel}.`;
+  }
+}
+
+export function buildMultiMedTitle(lang: LanguageCode, count: number, clock: string): string {
+  switch (lang) {
+    case 'gu':
+      return `PillPal · ${count} દવાઓ (${clock})`;
+    case 'hi':
+      return `PillPal · ${count} दवाइयाँ (${clock})`;
+    case 'mr':
+      return `PillPal · ${count} औषधे (${clock})`;
+    case 'ta':
+      return `PillPal · ${count} மருந்துகள் (${clock})`;
+    case 'bn':
+      return `PillPal · ${count}টি ওষুধ (${clock})`;
+    case 'es':
+      return `PillPal · ${count} medicinas (${clock})`;
+    case 'fr':
+      return `PillPal · ${count} médicaments (${clock})`;
+    default:
+      return `PillPal · ${count} medicines (${clock})`;
   }
 }
