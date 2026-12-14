@@ -706,7 +706,7 @@
               (errorOccurred)="errorMsg = $event"
               (openGuide)="activeGuide = 'today'"
               (openChat)="openMedChat()"
-              (openPrescriptions)="setTab('prescriptions')"
+              (openPrescriptions)="openPrescriptionsTab($event)"
               (openEmergency)="openEmergencyCard()"
             ></app-today-routine>
 
@@ -718,6 +718,7 @@
               [isReadOnly]="activePerson.your_role === 'viewer'"
               [lang]="lang"
               [refreshSeq]="refreshSeq"
+              [initialMode]="rxInitialMode"
               (statusChanged)="statusMsg = $event; loadCareCircle()"
               (errorOccurred)="errorMsg = $event"
               (openGuide)="activeGuide = 'prescriptions'"

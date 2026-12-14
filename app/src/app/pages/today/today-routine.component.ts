@@ -9,6 +9,7 @@ import { PillPalLogoComponent } from '../../core/components/pillpal-logo.compone
 import {
   AdherenceHistoryDto,
   DoseEventDto,
+  MedicationDto,
   NotificationDto,
   PersonDto,
   PillPalApiService,
@@ -38,11 +39,18 @@ export class TodayRoutineComponent implements OnChanges {
   @Output() errorOccurred = new EventEmitter<string>();
   @Output() openGuide = new EventEmitter<void>();
   @Output() openChat = new EventEmitter<void>();
-  @Output() openPrescriptions = new EventEmitter<void>();
+  @Output() openPrescriptions = new EventEmitter<'scan' | 'manual' | void>();
   @Output() openEmergency = new EventEmitter<void>();
 
   doses: DoseEventDto[] = [];
+  medications: MedicationDto[] = [];
   notifications: NotificationDto[] = [];
+  loadedOnce = false;
+  skipWelcomeHome = false;
+  private lastPersonId = '';
+  welcomeCareTarget: 'self' | 'elder' = 'self';
+  elderProfileName = '';
+  savingPersona = false;
   sendingDigest = false;
   acknowledgingId: string | null = null;
   history: AdherenceHistoryDto | null = null;
@@ -79,6 +87,14 @@ export class TodayRoutineComponent implements OnChanges {
   ) {}
 
   async ngOnChanges(): Promise<void> {
+    if (this.personId !== this.lastPersonId) {
+      this.lastPersonId = this.personId;
+      this.loadedOnce = false;
+      this.skipWelcomeHome = false;
+      this.welcomeCareTarget = this.person?.senior_mode || this.seniorMode ? 'elder' : 'self';
+      const curName = (this.person?.display_name || this.personName || '').trim();
+      this.elderProfileName = curName && curName !== 'My Family Routine' ? curName : '';
+    }
     if (this.person) {
       this.breakfastTime = this.person.breakfast_time || '08:00';
       this.lunchTime = this.person.lunch_time || '13:00';
@@ -88,6 +104,70 @@ export class TodayRoutineComponent implements OnChanges {
     }
     if (this.token && this.personId) {
       await this.refresh();
+    }
+  }
+
+  get showWelcomeHome(): boolean {
+    return (
+      this.loadedOnce &&
+      !this.isReadOnly &&
+      !this.skipWelcomeHome &&
+      this.medications.length === 0 &&
+      this.doses.length === 0
+    );
+  }
+
+  async chooseWelcomeTarget(target: 'self' | 'elder'): Promise<void> {
+    this.welcomeCareTarget = target;
+    if (!this.token || !this.personId || this.isReadOnly || this.savingPersona) return;
+    if (target === 'self') {
+      if (this.person?.senior_mode) {
+        this.savingPersona = true;
+        try {
+          const updated = await this.api.updatePerson(this.token, this.personId, { senior_mode: false });
+          this.personUpdated.emit(updated);
+          this.statusChanged.emit(this.t('homeSelfSavedMsg'));
+        } catch {
+          /* keep responsive */
+        } finally {
+          this.savingPersona = false;
+        }
+      }
+      return;
+    }
+    if (!this.person?.senior_mode || this.person?.voice_reminders_enabled === false) {
+      this.savingPersona = true;
+      try {
+        const updated = await this.api.updatePerson(this.token, this.personId, {
+          senior_mode: true,
+          voice_reminders_enabled: true,
+        });
+        this.personUpdated.emit(updated);
+        this.statusChanged.emit(this.t('homeElderSavedMsg', { name: updated.display_name || this.firstName }));
+      } catch {
+        /* keep responsive */
+      } finally {
+        this.savingPersona = false;
+      }
+    }
+  }
+
+  async saveElderProfileName(): Promise<void> {
+    const nextName = this.elderProfileName.trim();
+    if (!nextName || !this.token || !this.personId || this.isReadOnly || this.savingPersona) return;
+    this.savingPersona = true;
+    try {
+      const updated = await this.api.updatePerson(this.token, this.personId, {
+        display_name: nextName,
+        senior_mode: true,
+        voice_reminders_enabled: true,
+      });
+      this.personUpdated.emit(updated);
+      this.statusChanged.emit(this.t('homeElderSavedMsg', { name: nextName }));
+    } catch (err: unknown) {
+      this.errorOccurred.emit((err as { error?: { detail?: string } })?.error?.detail || 'Could not update profile.');
+    } finally {
+      this.savingPersona = false;
     }
   }
 
@@ -602,20 +682,24 @@ export class TodayRoutineComponent implements OnChanges {
 
   async refresh(): Promise<void> {
     try {
-      const [d, notifs, diag, hist, vits] = await Promise.all([
+      const [d, meds, notifs, diag, hist, vits] = await Promise.all([
         this.api.listDoses(this.token, this.personId),
+        this.api.listMedications(this.token, this.personId).catch(() => [] as MedicationDto[]),
         this.api.listNotifications(this.token),
         this.alarms.getDiagnostics(),
         this.api.getHistory(this.token, this.personId).catch(() => null),
         this.api.listVitals(this.token, this.personId).catch(() => [] as VitalReadingDto[]),
       ]);
       this.doses = d;
+      this.medications = meds;
       this.notifications = notifs;
       this.alarmDiagnostics = diag;
       this.history = hist;
       this.vitals = vits;
     } catch (err: unknown) {
       this.errorOccurred.emit((err as { error?: { detail?: string } })?.error?.detail || 'Failed to load daily schedule.');
+    } finally {
+      this.loadedOnce = true;
     }
   }
 

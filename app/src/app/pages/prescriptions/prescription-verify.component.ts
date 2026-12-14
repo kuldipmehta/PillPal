@@ -43,6 +43,7 @@ export class PrescriptionVerifyComponent implements OnChanges {
   @Input() isReadOnly = false;
   @Input() lang: LanguageCode = 'en';
   @Input() refreshSeq = 0;
+  @Input() initialMode: 'scan' | 'manual' | null = null;
   @Output() statusChanged = new EventEmitter<string>();
   @Output() errorOccurred = new EventEmitter<string>();
   @Output() openGuide = new EventEmitter<void>();
@@ -74,7 +75,11 @@ export class PrescriptionVerifyComponent implements OnChanges {
   async ngOnChanges(): Promise<void> {
     if (this.token && this.personId) {
       await this.loadPrescriptions();
-      if (this.mode === null && this.prescriptions.length === 0 && !this.isReadOnly) this.mode = 'manual';
+      if (this.initialMode) {
+        this.mode = this.initialMode;
+      } else if (this.mode === null && this.prescriptions.length === 0 && !this.isReadOnly) {
+        this.mode = 'manual';
+      }
     }
   }
 

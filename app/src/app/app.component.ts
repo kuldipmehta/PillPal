@@ -114,6 +114,7 @@ export class AppComponent implements OnInit {
   showMedChat = false;
   medChatOcrContext: string | null = null;
   refreshSeq = 0;
+  rxInitialMode: 'scan' | 'manual' | null = null;
   showInviteForm = false;
   submittingAuth = false;
   resendingVerification = false;
@@ -176,11 +177,19 @@ export class AppComponent implements OnInit {
   }
 
   setTab(tab: AppComponent['activeTab']): void {
+    if (tab !== 'prescriptions') {
+      this.rxInitialMode = null;
+    }
     this.activeTab = tab;
     this.showSettings = false;
     this.showNotifications = false;
     void this.content?.scrollToTop(0);
     void this.loadHeaderAlerts();
+  }
+
+  openPrescriptionsTab(mode?: 'scan' | 'manual' | void): void {
+    this.rxInitialMode = mode === 'scan' || mode === 'manual' ? mode : null;
+    this.setTab('prescriptions');
   }
 
   toggleNotifications(): void {
@@ -459,6 +468,10 @@ export class AppComponent implements OnInit {
 
   onPersonUpdated(updated: PersonDto): void {
     this.persons = this.persons.map((p) => (p.id === updated.id ? updated : p));
+    if (updated.id === this.activePersonId) {
+      this.seniorMode = Boolean(updated.senior_mode);
+      document.body.classList.toggle('senior-mode', this.seniorMode);
+    }
   }
 
   onUserProfileUpdated(updated: UserDto): void {
