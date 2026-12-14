@@ -42,14 +42,14 @@
 <!-- Shared Meal Schedule Settings Drawer -->
 <ng-template #mealSettingsDrawer>
   <div *ngIf="showMealSettings && !isReadOnly" class="pp-card pp-card-accent">
-    <div class="pp-card-head">
-      <strong class="pp-accent-text">{{ t('mealScheduleTitle') }}</strong>
-      <button type="button" class="pp-close-btn" (click)="showMealSettings = false" aria-label="Close">
+    <div class="pp-card-head pp-card-head-nowrap">
+      <strong class="pp-accent-text" style="flex:1;min-width:0;">{{ t('mealScheduleTitle') }}</strong>
+      <button type="button" class="pp-close-btn" style="flex-shrink:0;" (click)="showMealSettings = false" aria-label="Close">
         <ion-icon name="close-outline"></ion-icon>
       </button>
     </div>
     <form (ngSubmit)="saveMealTimes()" class="pp-stack">
-      <div class="pp-field-row pp-field-row-3">
+      <div class="pp-field-row pp-field-row-3 pp-meal-times-grid">
         <label class="pp-field">
           <span class="pp-label pp-label-with-ico"><ion-icon name="partly-sunny-outline"></ion-icon> {{ t('breakfastLabel') }}</span>
           <input class="pp-input" type="time" [(ngModel)]="breakfastTime" name="breakfastTime" required />
@@ -63,7 +63,7 @@
           <input class="pp-input" type="time" [(ngModel)]="dinnerTime" name="dinnerTime" required />
         </label>
       </div>
-      <div class="pp-field-row">
+      <div class="pp-field-row pp-meal-offsets-grid">
         <label class="pp-field">
           <span class="pp-label">{{ t('beforeFoodMin') }}</span>
           <input class="pp-input" type="number" inputmode="numeric" min="0" max="180" step="5" [(ngModel)]="beforeFoodOffset" name="beforeFoodOffset" />

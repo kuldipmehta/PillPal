@@ -1935,6 +1935,16 @@ body.senior-mode .pp-card {
   margin-bottom: 10px;
 }
 
+.pp-card-head.pp-card-head-nowrap {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+input[type='time'].pp-input {
+  padding: 8px 10px;
+  font-variant-numeric: tabular-nums;
+}
+
 .pp-card-head .pp-section-title {
   margin: 0;
 }
@@ -4780,8 +4790,30 @@ textarea.pp-input {
 }
 
 @media (max-width: 600px) {
-  .pp-field-row:not(.pp-field-row-3) {
+  .pp-field-row:not(.pp-field-row-3):not(.pp-meal-offsets-grid) {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pp-field-row.pp-meal-offsets-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+  }
+
+  .pp-field-row.pp-field-row-3.pp-meal-times-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .pp-meal-times-grid .pp-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(138px, 48%);
+    align-items: center;
+    gap: 10px;
+  }
+
+  .pp-meal-times-grid .pp-label {
+    white-space: normal;
+    line-height: 1.25;
   }
 
   .pp-chip-row {
@@ -4857,8 +4889,12 @@ textarea.pp-input {
 }
 
 @media (max-width: 390px) {
-  .pp-field-row.pp-field-row-3 {
+  .pp-field-row.pp-field-row-3:not(.pp-meal-times-grid) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .pp-field-row.pp-meal-offsets-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .pp-action-sub {
