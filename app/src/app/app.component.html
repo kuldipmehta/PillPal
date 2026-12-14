@@ -331,6 +331,9 @@
           </div>
 
           <nav class="pp-side-nav">
+            <button type="button" class="pp-side-btn" [class.active]="activeTab === 'home'" (click)="setTab('home')">
+              <ion-icon name="home-outline"></ion-icon><span>{{ t('tabHome') }}</span>
+            </button>
             <button type="button" class="pp-side-btn" [class.active]="activeTab === 'today'" (click)="setTab('today')">
               <ion-icon name="time-outline"></ion-icon><span>{{ t('tabToday') }}</span>
             </button>
@@ -691,12 +694,13 @@
             </div>
 
             <app-today-routine
-              *ngIf="activePerson && activeTab === 'today' && token"
+              *ngIf="activePerson && (activeTab === 'home' || activeTab === 'today') && token"
               [token]="token"
               [personId]="activePerson.id"
               [personName]="activePerson.display_name"
               [currentUserName]="user?.full_name || user?.email || ''"
               [person]="activePerson"
+              [viewMode]="activeTab === 'home' ? 'home' : 'today'"
               [isReadOnly]="activePerson.your_role === 'viewer'"
               [seniorMode]="seniorMode"
               [lang]="lang"
@@ -708,6 +712,7 @@
               (openChat)="openMedChat()"
               (openPrescriptions)="openPrescriptionsTab($event)"
               (openEmergency)="openEmergencyCard()"
+              (openToday)="setTab('today')"
             ></app-today-routine>
 
             <app-prescription-verify
@@ -855,8 +860,11 @@
         </div>
       </div>
 
-      <!-- Fixed 5-Icon Mobile Bottom Tab Bar (Matches Screenshots 1, 2 & 4 uniformly on Android + iOS) -->
+      <!-- Fixed 6-Icon Mobile Bottom Tab Bar -->
       <nav *ngIf="activePerson" slot="fixed" class="pp-bottom-tabs no-print">
+        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'home'" (click)="setTab('home')">
+          <ion-icon name="home-outline"></ion-icon><span>{{ t('tabHome') }}</span>
+        </button>
         <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'today'" (click)="setTab('today')">
           <ion-icon name="time-outline"></ion-icon><span>{{ t('tabToday') }}</span>
         </button>

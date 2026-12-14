@@ -93,7 +93,7 @@ export class AppComponent implements OnInit {
   lang: LanguageCode = (localStorage.getItem('pillpal_lang') as LanguageCode) || 'en';
   seniorMode = false;
   darkMode = localStorage.getItem('pillpal_theme') === 'dark';
-  activeTab: 'today' | 'prescriptions' | 'refills' | 'care' | 'history' = 'today';
+  activeTab: 'home' | 'today' | 'prescriptions' | 'refills' | 'care' | 'history' = 'home';
   activeGuide: GuideModuleId | null = null;
   showPassword = false;
   showConfirmPassword = false;
@@ -407,6 +407,8 @@ export class AppComponent implements OnInit {
 
   get currentPageTitle(): string {
     switch (this.activeTab) {
+      case 'home':
+        return this.t('tabHome');
       case 'today':
         return this.t('todayTitle');
       case 'prescriptions':

@@ -31,6 +31,7 @@ export class TodayRoutineComponent implements OnChanges {
   @Input() currentUserName = '';
   @Input() person: PersonDto | null = null;
   @Input() isReadOnly = false;
+  @Input() viewMode: 'home' | 'today' = 'today';
   @Input() seniorMode = false;
   @Input() lang: LanguageCode = 'en';
   @Input() refreshSeq = 0;
@@ -41,6 +42,7 @@ export class TodayRoutineComponent implements OnChanges {
   @Output() openChat = new EventEmitter<void>();
   @Output() openPrescriptions = new EventEmitter<'scan' | 'manual' | void>();
   @Output() openEmergency = new EventEmitter<void>();
+  @Output() openToday = new EventEmitter<void>();
 
   doses: DoseEventDto[] = [];
   medications: MedicationDto[] = [];
@@ -107,14 +109,12 @@ export class TodayRoutineComponent implements OnChanges {
     }
   }
 
+  get activeMedicationsCount(): number {
+    return this.medications.filter((m) => m.status === 'active').length;
+  }
+
   get showWelcomeHome(): boolean {
-    return (
-      this.loadedOnce &&
-      !this.isReadOnly &&
-      !this.skipWelcomeHome &&
-      this.medications.length === 0 &&
-      this.doses.length === 0
-    );
+    return this.viewMode === 'home';
   }
 
   async chooseWelcomeTarget(target: 'self' | 'elder'): Promise<void> {

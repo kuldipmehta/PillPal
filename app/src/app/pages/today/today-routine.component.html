@@ -85,21 +85,39 @@
 </ng-template>
 
 <!-- =========================================================
-     FIRST-TIME WELCOME HOME LAUNCHPAD (When 0 medicines exist)
+     DEDICATED HOME TAB (Setup for New Users + Hub for Active Users)
      ========================================================= -->
 <div *ngIf="showWelcomeHome; else routineShell" class="pp-welcome-shell">
   <div class="pp-welcome-main">
     <div class="pp-welcome-hero">
       <div class="pp-welcome-hero-head">
         <app-pill-logo [size]="40" variant="glass"></app-pill-logo>
-        <div>
-          <div class="pp-welcome-kicker">{{ t('homeWelcomeKicker') }}</div>
-          <h2 class="pp-welcome-title">{{ t('homeWelcomeTitle', { name: firstName }) }}</h2>
+        <div style="flex:1;min-width:0;">
+          <div class="pp-welcome-kicker">
+            {{ activeMedicationsCount > 0 ? t('homeActiveKicker') : t('homeWelcomeKicker') }}
+          </div>
+          <h2 class="pp-welcome-title">
+            {{ activeMedicationsCount > 0 ? t('homeActiveTitle', { name: firstName }) : t('homeWelcomeTitle', { name: firstName }) }}
+          </h2>
         </div>
       </div>
-      <p class="pp-welcome-sub">{{ t('homeWelcomeSub') }}</p>
+      <p class="pp-welcome-sub">
+        {{
+          activeMedicationsCount > 0
+            ? t('homeActiveSub', { count: activeMedicationsCount, taken: takenTodayCount, total: totalTodayCount })
+            : t('homeWelcomeSub')
+        }}
+      </p>
 
-      <div class="pp-who-grid">
+      <div *ngIf="activeMedicationsCount > 0 || isReadOnly" style="margin-top:12px;">
+        <button type="button" class="pp-elder-save-btn pp-mini-btn" (click)="openToday.emit()">
+          <ion-icon name="time-outline"></ion-icon>
+          <span>{{ t('homeOpenTodayBtn') }}</span>
+          <ion-icon name="chevron-forward-outline"></ion-icon>
+        </button>
+      </div>
+
+      <div *ngIf="!isReadOnly" class="pp-who-grid">
         <button
           type="button"
           class="pp-who-card"
@@ -123,7 +141,7 @@
         </button>
       </div>
 
-      <form *ngIf="welcomeCareTarget === 'elder'" (ngSubmit)="saveElderProfileName()" class="pp-elder-inline-form">
+      <form *ngIf="!isReadOnly && welcomeCareTarget === 'elder'" (ngSubmit)="saveElderProfileName()" class="pp-elder-inline-form">
         <input
           class="pp-input pp-elder-inline-input"
           [(ngModel)]="elderProfileName"
@@ -138,7 +156,7 @@
 
     <ng-container *ngTemplateOutlet="mealSettingsDrawer"></ng-container>
 
-    <div class="pp-card pp-welcome-actions-card">
+    <div *ngIf="!isReadOnly" class="pp-card pp-welcome-actions-card">
       <div class="pp-card-head" style="margin-bottom:10px;">
         <div class="pp-inline" style="gap:8px;">
           <span class="pp-logo-badge teal sm"><ion-icon name="medkit-outline"></ion-icon></span>
@@ -184,7 +202,7 @@
       </div>
 
       <div class="pp-welcome-quick-grid">
-        <button type="button" class="pp-welcome-quick-tile" (click)="showMealSettings = !showMealSettings">
+        <button *ngIf="!isReadOnly" type="button" class="pp-welcome-quick-tile" (click)="showMealSettings = !showMealSettings">
           <ion-icon name="restaurant-outline"></ion-icon>
           <strong>{{ t('homeMealSetupTitle') }}</strong>
           <span>{{ formatShiftedMeal(breakfastTime, 0) }} · {{ formatShiftedMeal(lunchTime, 0) }} · {{ formatShiftedMeal(dinnerTime, 0) }}</span>
@@ -209,8 +227,8 @@
         </button>
       </div>
 
-      <button type="button" class="pp-welcome-skip-btn" (click)="skipWelcomeHome = true">
-        <span>{{ t('homeSkipBtn') }}</span>
+      <button type="button" class="pp-welcome-skip-btn" (click)="openToday.emit()">
+        <span>{{ activeMedicationsCount > 0 ? t('homeOpenTodayBtn') : t('homeSkipBtn') }}</span>
         <ion-icon name="chevron-forward-outline"></ion-icon>
       </button>
     </div>
