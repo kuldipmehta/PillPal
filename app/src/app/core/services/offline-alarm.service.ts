@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { LocalNotifications } from '@capacitor/local-notifications';
+import { LocalNotificationSchema, LocalNotifications } from '@capacitor/local-notifications';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import { BehaviorSubject } from 'rxjs';
 import { buildDoseSpeech, buildSampleSpeech, LanguageCode, SPEECH_LOCALES } from '../i18n/translations';
@@ -183,7 +183,7 @@ export class OfflineAlarmService {
     if (this.nativeAlarmAvailable()) await PillAlarm.openFullScreenIntentSettings();
   }
 
-  /** Real end-to-end test: arms a native full-screen lock-screen alarm 10 s from now (or opens ringing UI on web). */
+  /** Real end-to-end test: arms a native lock-screen alarm/notification 10 s from now (or opens ringing UI on web). */
   async scheduleTestInOneMinute(personName = 'Family', lang: LanguageCode = 'en', medLabel = 'Metformin 500 mg'): Promise<string> {
     const speechText = buildDoseSpeech(lang, personName, medLabel);
     const fallbackSpeech = buildDoseSpeech('en', personName, medLabel);
@@ -193,6 +193,32 @@ export class OfflineAlarmService {
       if (perm.display !== 'granted') return 'Notifications are blocked for PillPal. Turn them on in phone Settings → Apps → PillPal → Notifications.';
       await PillAlarm.scheduleTest({ seconds: 10, speechText, speechLocale, fallbackSpeech });
       return `Lock-screen alarm set for 10 seconds from now (${medLabel}). Lock your phone now to see Taken & Snooze ring at full volume!`;
+    }
+    if (Capacitor.isNativePlatform()) {
+      const perm = await LocalNotifications.requestPermissions();
+      if (perm.display !== 'granted') return 'Notifications are blocked for PillPal. Turn them on in iPhone Settings → PillPal → Notifications.';
+      await this.ensureChannel();
+      await this.ensureDoseActionTypes();
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: 1001,
+            title: `PillPal · ${medLabel}`,
+            body: speechText,
+            channelId: this.channelId,
+            actionTypeId: this.doseActionTypeId,
+            extra: {
+              speechText,
+              speechLocale,
+              fallbackSpeech,
+              speakEnabled: true,
+              doseIds: [],
+            },
+            schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true },
+          },
+        ],
+      });
+      return `Lock-screen notification set for 10 seconds from now (${medLabel}). Lock your phone to see Taken & Snooze 15m!`;
     }
     this.triggerWebAlarm({
       title: `PillPal · ${medLabel}`,
@@ -206,23 +232,44 @@ export class OfflineAlarmService {
   }
 
   async consumePendingNativeActions(): Promise<PendingNativeAlarmAction[]> {
-    if (!this.nativeAlarmAvailable()) return [];
-    try {
-      const res = await PillAlarm.consumePendingActions();
-      return Array.isArray(res?.actions) ? res.actions : [];
-    } catch {
-      return [];
+    if (this.nativeAlarmAvailable()) {
+      try {
+        const res = await PillAlarm.consumePendingActions();
+        return Array.isArray(res?.actions) ? res.actions : [];
+      } catch {
+        return [];
+      }
     }
+    if (Capacitor.isNativePlatform() && typeof localStorage !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(this.iosPendingActionsKey);
+        if (!raw) return [];
+        localStorage.removeItem(this.iosPendingActionsKey);
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
   }
 
   async onNativeAlarmAction(cb: () => void): Promise<() => void> {
-    if (!this.nativeAlarmAvailable()) return () => undefined;
-    try {
-      const handle = await PillAlarm.addListener('alarmAction', () => cb());
-      return () => void handle.remove().catch(() => undefined);
-    } catch {
-      return () => undefined;
+    if (this.nativeAlarmAvailable()) {
+      try {
+        const handle = await PillAlarm.addListener('alarmAction', () => cb());
+        return () => void handle.remove().catch(() => undefined);
+      } catch {
+        return () => undefined;
+      }
     }
+    if (Capacitor.isNativePlatform()) {
+      this.localActionListeners.add(cb);
+      return () => {
+        this.localActionListeners.delete(cb);
+      };
+    }
+    return () => undefined;
   }
 
   async openExactAlarmSettings(): Promise<void> {
@@ -236,12 +283,16 @@ export class OfflineAlarmService {
   /** Separate quieter notification channel for low-stock / refill alerts. */
   readonly refillChannelId = 'pillpal_refill_alert_v1';
   /** Notification id ranges owned by PillPal reminders (cancelled and rebuilt on every sync). */
+  private readonly doseActionTypeId = 'PILLPAL_DOSE_ACTIONS';
+  private readonly iosPendingActionsKey = 'pillpal_ios_pending_actions_v1';
   private readonly doseIdBase = 2000;
   private readonly keepAliveId = 3999;
   private readonly refillIdBase = 4500;
   private readonly refillIdMax = 4549;
   private channelReady = false;
   private refillChannelReady = false;
+  private actionTypesReady = false;
+  private localActionListeners = new Set<() => void>();
   private syncChain: Promise<unknown> = Promise.resolve();
   private webTimers: ReturnType<typeof setTimeout>[] = [];
   private webLoopTimer: ReturnType<typeof setInterval> | null = null;
@@ -249,6 +300,7 @@ export class OfflineAlarmService {
 
   constructor() {
     if (Capacitor.isNativePlatform() && !this.nativeAlarmAvailable()) {
+      void this.ensureDoseActionTypes();
       void LocalNotifications.addListener('localNotificationReceived', (n) => {
         const extra = (n.extra || {}) as Partial<DoseSpeechSlot>;
         if (extra.speakEnabled !== false && extra.speechText) {
@@ -257,10 +309,67 @@ export class OfflineAlarmService {
       });
       void LocalNotifications.addListener('localNotificationActionPerformed', (act) => {
         const extra = (act.notification.extra || {}) as Partial<DoseSpeechSlot>;
+        if (act.actionId === 'taken' || act.actionId === 'snooze') {
+          const doseIds = Array.isArray(extra.doseIds) ? extra.doseIds : [];
+          if (doseIds.length > 0 && typeof localStorage !== 'undefined') {
+            try {
+              const raw = localStorage.getItem(this.iosPendingActionsKey);
+              const queue = raw ? (JSON.parse(raw) as PendingNativeAlarmAction[]) : [];
+              queue.push({ doseIds, action: act.actionId, actedAt: Date.now() });
+              localStorage.setItem(this.iosPendingActionsKey, JSON.stringify(queue));
+            } catch {
+              /* ignore storage errors */
+            }
+          }
+          if (act.actionId === 'snooze') {
+            const snoozeId = 9000 + Math.floor(Math.random() * 500);
+            void LocalNotifications.schedule({
+              notifications: [
+                {
+                  id: snoozeId,
+                  title: act.notification.title || 'PillPal Medicine Reminder',
+                  body: act.notification.body || 'Snoozed reminder — time for your medicine.',
+                  channelId: this.channelId,
+                  actionTypeId: this.doseActionTypeId,
+                  extra,
+                  schedule: { at: new Date(Date.now() + 15 * 60000), allowWhileIdle: true },
+                },
+              ],
+            }).catch(() => undefined);
+          }
+          this.localActionListeners.forEach((fn) => {
+            try {
+              fn();
+            } catch {
+              /* ignore */
+            }
+          });
+          return;
+        }
         if (extra.speakEnabled !== false && extra.speechText) {
           void this.speakText(extra.speechText, (localStorage.getItem('pillpal_lang') as LanguageCode) || 'en', extra.fallbackSpeech || extra.speechText);
         }
       });
+    }
+  }
+
+  private async ensureDoseActionTypes(): Promise<void> {
+    if (this.actionTypesReady || !Capacitor.isNativePlatform() || this.nativeAlarmAvailable()) return;
+    try {
+      await LocalNotifications.registerActionTypes({
+        types: [
+          {
+            id: this.doseActionTypeId,
+            actions: [
+              { id: 'taken', title: 'Taken ✓' },
+              { id: 'snooze', title: 'Snooze 15m' },
+            ],
+          },
+        ],
+      });
+      this.actionTypesReady = true;
+    } catch {
+      /* ignore */
     }
   }
 
@@ -472,27 +581,10 @@ export class OfflineAlarmService {
   }
 
   async sendPrivacySafeTestAlarm(timeLabel = '8:00 AM', personName = 'Family', lang: LanguageCode = 'en'): Promise<string> {
-    if (this.nativeAlarmAvailable()) {
+    if (Capacitor.isNativePlatform()) {
       return this.scheduleTestInOneMinute(personName, lang);
     }
     const body = `Time for your ${timeLabel} medicines.`;
-    if (Capacitor.isNativePlatform()) {
-      const perm = await LocalNotifications.requestPermissions();
-      if (perm.display !== 'granted') return 'Notification permission denied on device. Enable notifications for PillPal in phone Settings.';
-      await this.ensureChannel();
-      await LocalNotifications.schedule({
-        notifications: [
-          {
-            id: 1001,
-            title: 'PillPal Medicine Reminder',
-            body,
-            channelId: this.channelId,
-            schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true },
-          },
-        ],
-      });
-      return `Test alarm scheduled in 5 seconds. Lock your phone to check it appears: "${body}"`;
-    }
 
     if (typeof window !== 'undefined' && 'Notification' in window) {
       let perm = Notification.permission;
@@ -628,6 +720,7 @@ export class OfflineAlarmService {
     }
 
     await this.ensureChannel();
+    await this.ensureDoseActionTypes();
 
     // Cancel every PillPal reminder we created before (including old repeating daily slots).
     const pending = await LocalNotifications.getPending();
@@ -636,16 +729,18 @@ export class OfflineAlarmService {
       await LocalNotifications.cancel({ notifications: stale.map((n) => ({ id: n.id })) });
     }
 
-    const notifications = upcoming.map((s, idx) => ({
+    const notifications: LocalNotificationSchema[] = upcoming.map((s, idx) => ({
       id: this.doseIdBase + idx,
       title: s.title,
       body: s.body,
       channelId: this.channelId,
+      actionTypeId: this.doseActionTypeId,
       extra: {
         speechText: s.speechText,
         speechLocale: s.speechLocale,
         fallbackSpeech: s.fallbackSpeech,
         speakEnabled: s.speakEnabled,
+        doseIds: s.doseIds || [],
       },
       schedule: { at: s.at, allowWhileIdle: true },
     }));
@@ -657,7 +752,7 @@ export class OfflineAlarmService {
         title: 'PillPal',
         body: 'Open PillPal to keep your medicine reminders running.',
         channelId: this.channelId,
-        extra: { speechText: '', speechLocale: 'en-US', fallbackSpeech: '', speakEnabled: false },
+        extra: { speechText: '', speechLocale: 'en-US', fallbackSpeech: '', speakEnabled: false, doseIds: [] },
         schedule: { at: new Date(last.at.getTime() + 2 * 3600 * 1000), allowWhileIdle: true },
       });
     }
