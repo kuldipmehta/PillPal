@@ -94,6 +94,7 @@ interface PillAlarmPlugin {
   openBatterySettings(): Promise<void>;
   openFullScreenIntentSettings(): Promise<void>;
   openAppSettings(): Promise<void>;
+  addListener(eventName: 'alarmAction', listenerFunc: (info: { action?: string }) => void): Promise<{ remove: () => Promise<void> }>;
 }
 
 const PillAlarm = registerPlugin<PillAlarmPlugin>('PillAlarm');
@@ -211,6 +212,16 @@ export class OfflineAlarmService {
       return Array.isArray(res?.actions) ? res.actions : [];
     } catch {
       return [];
+    }
+  }
+
+  async onNativeAlarmAction(cb: () => void): Promise<() => void> {
+    if (!this.nativeAlarmAvailable()) return () => undefined;
+    try {
+      const handle = await PillAlarm.addListener('alarmAction', () => cb());
+      return () => void handle.remove().catch(() => undefined);
+    } catch {
+      return () => undefined;
     }
   }
 

@@ -154,6 +154,7 @@ export class AppComponent implements OnInit {
   };
   showSyncDrawer = false;
   private wasOffline = false;
+  private refreshAlarmsChain: Promise<void> = Promise.resolve();
 
   alarmDiagnostics: AlarmDiagnostics = {
     platform: 'web',
@@ -321,13 +322,25 @@ export class AppComponent implements OnInit {
     }
 
     if (Capacitor.isNativePlatform()) {
-      // Every time the app comes back to the foreground, roll the alarm window forward.
+      // Every time the app comes back to the foreground or receives a native lock-screen action, drain & sync.
       void App.addListener('appStateChange', ({ isActive }) => {
         if (isActive) this.zone.run(() => void this.refreshAlarms());
+      });
+      void this.alarms.onNativeAlarmAction(() => {
+        this.zone.run(() => void this.refreshAlarms());
+      });
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && this.token) {
+          this.zone.run(() => void this.refreshAlarms());
+        }
       });
     }
 
     if (!this.token) return;
+    await this.flushOfflineQueue(true);
+    await this.api.syncPendingNativeAlarmActions(this.token).catch(() => 0);
     try {
       this.user = await this.api.me(this.token);
       await this.loadProfiles();
@@ -338,14 +351,22 @@ export class AppComponent implements OnInit {
     await this.refreshAlarms();
   }
 
-  /** Drains any lock-screen Taken/Snooze actions and rebuilds the phone's exact dose alarms. */
-  async refreshAlarms(): Promise<void> {
+  /** Serializes draining lock-screen Taken/Snooze taps and rebuilding phone dose alarms. */
+  refreshAlarms(): Promise<void> {
+    const run = () => this.doRefreshAlarms();
+    const next = this.refreshAlarmsChain.then(run, run);
+    this.refreshAlarmsChain = next.catch(() => undefined);
+    return next;
+  }
+
+  private async doRefreshAlarms(): Promise<void> {
     if (!this.token) return;
     await this.flushOfflineQueue(true);
     try {
       const synced = await this.api.syncPendingNativeAlarmActions(this.token);
       if (synced > 0) {
         this.refreshSeq += 1;
+        void this.loadHeaderAlerts();
       }
       await this.api.syncAllAlarms(this.token);
     } catch (err) {

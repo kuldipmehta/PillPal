@@ -2,13 +2,16 @@ package com.pillpal.familyapp;
 
 import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -23,6 +26,48 @@ import org.json.JSONObject;
 /** JavaScript bridge: window.Capacitor.Plugins.PillAlarm */
 @CapacitorPlugin(name = "PillAlarm")
 public class PillAlarmPlugin extends Plugin {
+
+    private BroadcastReceiver actionReceiver;
+
+    @Override
+    public void load() {
+        super.load();
+        actionReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                JSObject data = new JSObject();
+                data.put("action", intent != null ? intent.getStringExtra("action") : "");
+                notifyListeners("alarmAction", data);
+            }
+        };
+        ContextCompat.registerReceiver(
+            getContext(),
+            actionReceiver,
+            new IntentFilter(PillAlarmScheduler.ACTION_ALARM_ACTION_QUEUED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        );
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        if (PillAlarmScheduler.hasPendingActions(getContext())) {
+            JSObject data = new JSObject();
+            data.put("action", "resume");
+            notifyListeners("alarmAction", data);
+        }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (actionReceiver != null) {
+            try {
+                getContext().unregisterReceiver(actionReceiver);
+            } catch (Exception ignored) {}
+            actionReceiver = null;
+        }
+        super.handleOnDestroy();
+    }
 
     @PluginMethod
     public void schedule(PluginCall call) {

@@ -81,7 +81,7 @@ export class OfflineSyncService {
   isNetworkOrOutage(err: unknown): boolean {
     if (!this.isOnline) return true;
     const status = (err as { status?: number })?.status;
-    return status === 0 || status === 502 || status === 503 || status === 504 || status === 408;
+    return status === undefined || status === 0 || status === 408 || status === 429 || status >= 500;
   }
 
   isConflictError(err: unknown): boolean {

@@ -920,33 +920,26 @@ export class PillPalApiService {
     return this.alarms.scheduleUpcomingDoses(slots);
   }
 
-  /** Replays any Taken / Snooze taps made from Android Lock-Screen Alarm UI into API & local store. */
+  /** Replays any Taken / Snooze taps made from Android Lock-Screen Alarm UI into API & offline-safe queue. */
   async syncPendingNativeAlarmActions(token: string): Promise<number> {
     if (!token) return 0;
     const pending = await this.alarms.consumePendingNativeActions();
     if (pending.length === 0) return 0;
     let applied = 0;
     for (const item of pending) {
+      const action = item.action === 'snooze' ? 'snooze' : 'taken';
       for (const doseId of item.doseIds || []) {
         if (!doseId) continue;
         try {
-          await this.dispatch(
-            token,
-            () => this.store.actOnDose(doseId, item.action, 15),
-            (headers) =>
-              firstValueFrom(
-                this.http.post<DoseEventDto>(
-                  this.cfg.endpoint(`/api/v1/doses/${doseId}/action`),
-                  { action: item.action, snooze_minutes: 15 },
-                  { headers },
-                ),
-              ),
-          );
+          await this.actOnDose(token, doseId, action, 15, '', 'Medicine dose', true);
           applied += 1;
         } catch {
           // Dose may already be marked or deleted; continue safely
         }
       }
+    }
+    if (applied > 0) {
+      await this.syncAllAlarms(token).catch(() => 0);
     }
     return applied;
   }
@@ -1063,17 +1056,38 @@ export class PillPalApiService {
     snooze_minutes = 15,
     personId = '',
     doseLabel = 'Medicine dose',
+    skipAlarmSync = false,
   ): Promise<DoseEventDto> {
     if (this.isOffline(token)) {
       const ev = this.store.actOnDose(doseId, action, snooze_minutes);
-      await this.syncAllAlarms(token).catch(() => 0);
+      if (!skipAlarmSync) {
+        await this.syncAllAlarms(token).catch(() => 0);
+      }
       return ev;
     }
 
+    const findCachedDose = (): { pid: string; cached: DoseEventDto[]; existing?: DoseEventDto } => {
+      if (personId) {
+        const list = this.readCache<DoseEventDto[]>(`pillpal_doses_cache_${personId}`, []);
+        return { pid: personId, cached: list, existing: list.find((d) => d.id === doseId) };
+      }
+      if (typeof localStorage !== 'undefined') {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i) || '';
+          if (!k.startsWith('pillpal_doses_cache_')) continue;
+          const list = this.readCache<DoseEventDto[]>(k, []);
+          const found = list.find((d) => d.id === doseId);
+          if (found) {
+            return { pid: k.replace('pillpal_doses_cache_', ''), cached: list, existing: found };
+          }
+        }
+      }
+      return { pid: '', cached: [] };
+    };
+
     const queueOptimistically = (): DoseEventDto => {
-      const cached = personId ? this.readCache<DoseEventDto[]>(`pillpal_doses_cache_${personId}`, []) : [];
-      const existing = cached.find((d) => d.id === doseId);
-      const pid = personId || existing?.person_id || '';
+      const { pid: foundPid, cached, existing } = findCachedDose();
+      const pid = personId || existing?.person_id || foundPid;
       const label = existing ? `${existing.drug_name_as_written || ''} ${existing.strength || ''}`.trim() : doseLabel;
       this.sync.enqueueDoseAction(pid, doseId, action, snooze_minutes, `${label} (${action})`);
       const optimistic: DoseEventDto = existing
@@ -1112,7 +1126,9 @@ export class PillPalApiService {
           { headers: this.authHeaders(token) },
         ),
       );
-      await this.syncAllAlarms(token).catch(() => 0);
+      if (!skipAlarmSync) {
+        await this.syncAllAlarms(token).catch(() => 0);
+      }
       return ev;
     } catch (err) {
       if (this.sync.isNetworkOrOutage(err)) {

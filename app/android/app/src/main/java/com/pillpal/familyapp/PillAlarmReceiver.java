@@ -140,11 +140,9 @@ public class PillAlarmReceiver extends BroadcastReceiver {
             }
         } catch (Exception ignored) {}
 
-        Intent closeUi = new Intent(PillAlarmScheduler.ACTION_ALARM_DISMISSED);
-        closeUi.setPackage(context.getPackageName());
-        context.sendBroadcast(closeUi);
-
         long now = System.currentTimeMillis();
+        PillAlarmScheduler.queuePendingAction(context, doseIdsJson, action, now);
+
         if ("snooze".equals(action)) {
             long snoozeAt = now + 15L * 60_000L;
             PillAlarmScheduler.armSnooze(
@@ -160,6 +158,13 @@ public class PillAlarmReceiver extends BroadcastReceiver {
             );
         }
 
-        PillAlarmScheduler.queuePendingAction(context, doseIdsJson, action, now);
+        Intent closeUi = new Intent(PillAlarmScheduler.ACTION_ALARM_DISMISSED);
+        closeUi.setPackage(context.getPackageName());
+        context.sendBroadcast(closeUi);
+
+        Intent notifyApp = new Intent(PillAlarmScheduler.ACTION_ALARM_ACTION_QUEUED);
+        notifyApp.setPackage(context.getPackageName());
+        notifyApp.putExtra("action", action);
+        context.sendBroadcast(notifyApp);
     }
 }

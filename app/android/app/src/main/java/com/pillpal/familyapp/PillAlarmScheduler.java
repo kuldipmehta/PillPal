@@ -25,6 +25,7 @@ public final class PillAlarmScheduler {
     static final String ACTION_TAKEN = "com.pillpal.familyapp.ALARM_TAKEN";
     static final String ACTION_SNOOZE = "com.pillpal.familyapp.ALARM_SNOOZE";
     static final String ACTION_ALARM_DISMISSED = "com.pillpal.familyapp.ALARM_DISMISSED";
+    static final String ACTION_ALARM_ACTION_QUEUED = "com.pillpal.familyapp.ALARM_ACTION_QUEUED";
     static final String CHANNEL_ID = "pillpal_dose_alarm_v4";
     static final int FOREGROUND_ALARM_ID = 79001;
 
@@ -143,16 +144,26 @@ public final class PillAlarmScheduler {
             item.put("action", action);
             item.put("actedAt", actedAtMs);
             queue.put(item);
-            prefs(ctx).edit().putString(KEY_PENDING_ACTIONS, queue.toString()).apply();
+            // Synchronous commit so BroadcastReceiver exit cannot drop the tap.
+            prefs(ctx).edit().putString(KEY_PENDING_ACTIONS, queue.toString()).commit();
         } catch (Exception e) {
             Log.w(TAG, "Could not queue pending alarm action", e);
+        }
+    }
+
+    static synchronized boolean hasPendingActions(Context ctx) {
+        try {
+            JSONArray queue = new JSONArray(prefs(ctx).getString(KEY_PENDING_ACTIONS, "[]"));
+            return queue.length() > 0;
+        } catch (Exception e) {
+            return false;
         }
     }
 
     static synchronized JSONArray consumePendingActions(Context ctx) {
         try {
             String raw = prefs(ctx).getString(KEY_PENDING_ACTIONS, "[]");
-            prefs(ctx).edit().remove(KEY_PENDING_ACTIONS).apply();
+            prefs(ctx).edit().remove(KEY_PENDING_ACTIONS).commit();
             return new JSONArray(raw);
         } catch (Exception e) {
             return new JSONArray();
