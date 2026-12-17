@@ -151,6 +151,10 @@ export class RefillsVisitsComponent implements OnChanges {
     return this.medications.filter((m) => m.status === 'active');
   }
 
+  get lowStockCount(): number {
+    return this.activeMedications.filter((m) => this.isLowStock(m)).length;
+  }
+
   async shareRefillListWhatsApp(): Promise<void> {
     const active = this.activeMedications;
     if (active.length === 0) return;

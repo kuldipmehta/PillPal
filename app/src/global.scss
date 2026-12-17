@@ -1,24 +1,24 @@
 :root {
-  --ion-color-primary: #0c625b;
-  --ion-color-primary-rgb: 12, 98, 91;
+  --ion-color-primary: #0b6e64;
+  --ion-color-primary-rgb: 11, 110, 100;
   --ion-color-primary-contrast: #ffffff;
-  --ion-color-primary-shade: #09524c;
-  --ion-color-primary-tint: #1e746d;
+  --ion-color-primary-shade: #085a51;
+  --ion-color-primary-tint: #149e90;
 
   --ion-color-secondary: #102a3c;
-  --ion-color-success: #16a34a;
+  --ion-color-success: #15803d;
   --ion-color-warning: #d97706;
-  --ion-color-danger: #dc2626;
+  --ion-color-danger: #e11d48;
 
-  --pp-bg: #f4f7f7;
-  --pp-ivory: #f7f7f2;
+  --pp-bg: #f3f6f5;
+  --pp-ivory: #f8fbfa;
   --pp-surface: #ffffff;
-  --pp-border: #dce5e6;
-  --pp-text: #0f1f24;
-  --pp-muted: #586975;
-  --pp-hero: linear-gradient(150deg, #0b5c55 0%, #092c34 100%);
-  --pp-btn-grad: linear-gradient(90deg, #0c625b 0%, #0d3240 100%);
-  --pp-shadow: 0 10px 28px rgba(15, 31, 36, 0.06);
+  --pp-border: #dfe9e6;
+  --pp-text: #0f2421;
+  --pp-muted: #5a706c;
+  --pp-hero: linear-gradient(155deg, #0b6e64 0%, #092c34 100%);
+  --pp-btn-grad: linear-gradient(135deg, #0b6e64 0%, #0d8277 100%);
+  --pp-shadow: 0 10px 28px rgba(15, 36, 33, 0.055);
   --pp-scale: 1;
 }
 
@@ -33,8 +33,10 @@ body {
   margin: 0;
   background: var(--pp-bg);
   color: var(--pp-text);
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
   font-size: calc(15px * var(--pp-scale));
+  letter-spacing: -0.005em;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -1763,12 +1765,13 @@ ion-content {
 .pp-card {
   background: var(--pp-surface);
   border: 1px solid var(--pp-border);
-  border-radius: 18px;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.035);
-  padding: 16px 18px;
+  border-radius: 20px;
+  box-shadow: 0 6px 20px rgba(15, 36, 33, 0.045);
+  padding: 18px 20px;
   margin-bottom: 14px;
   min-width: 0;
   max-width: 100%;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 body.senior-mode .pp-card {
@@ -7095,15 +7098,15 @@ body.dark-mode {
   --ion-background-color: #0b1416;
   --ion-text-color: #eef6f7;
 
-  --pp-bg: #0b1416;
-  --pp-ivory: #111c1f;
-  --pp-surface: #132125;
-  --pp-border: #274046;
-  --pp-text: #eef6f7;
-  --pp-muted: #9eb5ba;
-  --pp-hero: linear-gradient(150deg, #0a4b46 0%, #071e24 100%);
-  --pp-btn-grad: linear-gradient(90deg, #0d7a70 0%, #0f4c5c 100%);
-  --pp-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --pp-bg: #081012;
+  --pp-ivory: #0f1b1f;
+  --pp-surface: #111e22;
+  --pp-border: #1e353b;
+  --pp-text: #ecf7f5;
+  --pp-muted: #93aba7;
+  --pp-hero: linear-gradient(155deg, #0b514a 0%, #071e24 100%);
+  --pp-btn-grad: linear-gradient(135deg, #0d7a70 0%, #149e90 100%);
+  --pp-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
 
   color-scheme: dark;
   background: var(--pp-bg);
@@ -10007,6 +10010,216 @@ body.dark-mode .pp-kids-bubble strong {
 
 body.dark-mode .pp-kids-next-copy span {
   color: #cbd5e1;
+}
+
+/* =========================================================
+   CLINICAL-PRO MODULE POLISH (AUTH · REFILLS · CARE · REPORT · DARK MODE)
+   ========================================================= */
+.pp-auth-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #edf4f2;
+  border: 1px solid var(--pp-border);
+  margin-bottom: 14px;
+}
+
+.pp-auth-seg button {
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--pp-muted);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s, box-shadow 0.16s;
+}
+
+.pp-auth-seg button.active {
+  background: #ffffff;
+  color: var(--pp-text);
+  box-shadow: 0 2px 8px rgba(15, 36, 33, 0.08);
+}
+
+.pp-sidebar {
+  width: 242px;
+  background: var(--pp-surface);
+  border-right: 1px solid var(--pp-border);
+}
+
+.pp-app-header {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--pp-border);
+}
+
+.pp-refill-kpi-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.pp-refill-kpi {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #e6f6f3;
+  border: 1px solid #b5dfd7;
+  color: #0b6e64;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.pp-refill-kpi.warn {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #b45309;
+}
+
+.pp-refill-kpi.info {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+  color: #0369a1;
+}
+
+.pp-visit-date-badge {
+  width: 46px;
+  height: 48px;
+  border-radius: 13px;
+  background: #e6f6f3;
+  border: 1px solid #b5dfd7;
+  color: #0b6e64;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+  flex-shrink: 0;
+}
+
+.pp-visit-date-badge small {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pp-visit-date-badge strong {
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-visit-date-badge.lab {
+  background: #f5f3ff;
+  border-color: #ddd6fe;
+  color: #6d28d9;
+}
+
+.pp-stat-accent-card {
+  border-radius: 18px;
+  border-bottom-width: 1px;
+  box-shadow: 0 4px 14px rgba(15, 36, 33, 0.04);
+}
+
+.pp-stat-val {
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-stat-mini-track {
+  margin-top: 8px;
+  height: 4px;
+  border-radius: 999px;
+  background: #e5efec;
+  overflow: hidden;
+}
+
+.pp-stat-mini-track span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.pp-stat-mini-track span.teal {
+  background: #0b6e64;
+}
+
+.pp-stat-mini-track span.green {
+  background: #15803d;
+}
+
+.pp-stat-mini-track span.coral {
+  background: #e11d48;
+}
+
+.pp-member-card,
+.pp-med-card,
+.pp-visit-card,
+.pp-refill-card {
+  border-radius: 18px;
+  box-shadow: 0 4px 14px rgba(15, 36, 33, 0.035);
+}
+
+.pp-audit-item {
+  border-radius: 12px;
+}
+
+body.dark-mode .pp-auth-seg {
+  background: #0f1d21;
+  border-color: var(--pp-border);
+}
+
+body.dark-mode .pp-auth-seg button {
+  color: var(--pp-muted);
+}
+
+body.dark-mode .pp-auth-seg button.active {
+  background: #193036;
+  color: #ecf7f5;
+}
+
+body.dark-mode .pp-app-header {
+  background: rgba(17, 30, 34, 0.92);
+}
+
+body.dark-mode .pp-refill-kpi {
+  background: #123334;
+  border-color: #1f5353;
+  color: #5eead4;
+}
+
+body.dark-mode .pp-refill-kpi.warn {
+  background: #33240f;
+  border-color: #784f18;
+  color: #fcd34d;
+}
+
+body.dark-mode .pp-refill-kpi.info {
+  background: #112a3e;
+  border-color: #1e4b6b;
+  color: #7dd3fc;
+}
+
+body.dark-mode .pp-visit-date-badge {
+  background: #133436;
+  border-color: #1f5456;
+  color: #5eead4;
+}
+
+body.dark-mode .pp-visit-date-badge.lab {
+  background: #281e45;
+  border-color: #4c3b7a;
+  color: #c4b5fd;
+}
+
+body.dark-mode .pp-stat-mini-track {
+  background: #1d3237;
 }
 
 @media (prefers-reduced-motion: reduce) {

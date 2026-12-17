@@ -30,16 +30,19 @@
       <div class="pp-stat-top-ico teal"><ion-icon name="shield-checkmark-outline"></ion-icon></div>
       <div class="pp-stat-val teal">{{ history.summary.adherence_rate_percent }}%</div>
       <div class="pp-stat-lbl">{{ t('adherence30d') }}</div>
+      <div class="pp-stat-mini-track"><span class="teal" [style.width.%]="history.summary.adherence_rate_percent"></span></div>
     </div>
     <div class="pp-stat-accent-card accent-green">
       <div class="pp-stat-top-ico green"><ion-icon name="checkmark-circle-outline"></ion-icon></div>
       <div class="pp-stat-val green">{{ history.summary.taken }}</div>
       <div class="pp-stat-lbl">{{ t('taken') }} / {{ history.summary.skipped }} {{ t('skip') }}</div>
+      <div class="pp-stat-mini-track"><span class="green" [style.width.%]="history.summary.taken + history.summary.missed > 0 ? (history.summary.taken * 100 / (history.summary.taken + history.summary.missed)) : 0"></span></div>
     </div>
     <div class="pp-stat-accent-card accent-coral">
       <div class="pp-stat-top-ico coral"><ion-icon name="alert-circle-outline"></ion-icon></div>
       <div class="pp-stat-val coral">{{ history.summary.missed }}</div>
       <div class="pp-stat-lbl">{{ t('missedLabel') }}</div>
+      <div class="pp-stat-mini-track"><span class="coral" [style.width.%]="history.summary.taken + history.summary.missed > 0 ? (history.summary.missed * 100 / (history.summary.taken + history.summary.missed)) : 0"></span></div>
     </div>
   </div>
 

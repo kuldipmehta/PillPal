@@ -19,6 +19,17 @@
       </div>
     </div>
 
+    <div *ngIf="activeMedications.length > 0 || appointments.length > 0" class="pp-refill-kpi-row">
+      <span class="pp-refill-kpi" [class.warn]="lowStockCount > 0">
+        <ion-icon [name]="lowStockCount > 0 ? 'alert-circle-outline' : 'checkmark-circle-outline'"></ion-icon>
+        <span>{{ lowStockCount }} {{ t('alertCat_refill') }}</span>
+      </span>
+      <span class="pp-refill-kpi info">
+        <ion-icon name="calendar-outline"></ion-icon>
+        <span>{{ appointments.length }} {{ t('visitsTitle') }}</span>
+      </span>
+    </div>
+
     <div *ngIf="medications.length === 0" class="pp-card pp-empty">
       <ion-icon name="medkit-outline"></ion-icon>
       <div>{{ t('noMedsRefillMsg') }}</div>
@@ -101,12 +112,13 @@
     </div>
 
     <div *ngFor="let a of appointments" class="pp-visit-card">
-      <span class="pp-med-icon" [class.lab]="a.kind === 'lab_test'">
-        <ion-icon [name]="a.kind === 'lab_test' ? 'flask-outline' : 'calendar-outline'"></ion-icon>
-      </span>
+      <div class="pp-visit-date-badge" [class.lab]="a.kind === 'lab_test'">
+        <small>{{ a.scheduled_at | date:'MMM' }}</small>
+        <strong>{{ a.scheduled_at | date:'dd' }}</strong>
+      </div>
       <div class="pp-visit-info">
         <strong>{{ a.title }}</strong>
-        <div class="pp-muted-sm">{{ a.scheduled_at | date:'MMM d · h:mm a' }}</div>
+        <div class="pp-muted-sm">{{ a.scheduled_at | date:'EEE · h:mm a' }}</div>
       </div>
       <span class="pp-pill-status st-taken">{{ visitStatusLabel(a.status) }}</span>
     </div>

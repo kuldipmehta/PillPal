@@ -376,6 +376,9 @@
             <span class="pp-pill-status" [ngClass]="m.status === 'active' ? 'st-taken' : 'st-due'">
               {{ t('status_' + (m.status || 'active')) }}
             </span>
+            <span *ngIf="m.quantity_remaining !== null && m.quantity_remaining !== undefined" class="pp-pill-status" [ngClass]="m.quantity_remaining <= (m.dose_units_per_intake || 1) ? 'st-missed' : 'st-due'">
+              {{ m.quantity_remaining }} {{ t('unitsLeft') }}
+            </span>
           </div>
         </div>
 
