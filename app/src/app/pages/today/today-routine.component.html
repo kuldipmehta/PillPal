@@ -156,7 +156,7 @@
 
     <ng-container *ngTemplateOutlet="mealSettingsDrawer"></ng-container>
 
-    <div *ngIf="!isReadOnly" class="pp-card pp-welcome-actions-card">
+    <div *ngIf="!isReadOnly && activeMedicationsCount === 0" class="pp-card pp-welcome-actions-card">
       <div class="pp-card-head" style="margin-bottom:10px;">
         <div class="pp-inline" style="gap:8px;">
           <span class="pp-logo-badge teal sm"><ion-icon name="medkit-outline"></ion-icon></span>
@@ -401,35 +401,9 @@
         <h2 class="pp-greeting-title">{{ greetingTitle }}</h2>
         <div class="pp-greeting-date">{{ todayFormatted }}</div>
       </div>
-      <div class="pp-head-actions">
-        <span *ngIf="isReadOnly" class="pp-view-only-pill">{{ t('viewOnlyPill') }}</span>
-        <button type="button" class="pp-pill-btn guide" (click)="openGuide.emit()">
-          <ion-icon name="play-circle-outline"></ion-icon><span>{{ t('watchGuideBtn') }}</span>
-        </button>
-        <button type="button" class="pp-pill-btn emergency" (click)="openEmergency.emit()">
-          <ion-icon name="heart-outline"></ion-icon><span>{{ t('emergencyCardBtn') }}</span>
-        </button>
-        <button type="button" class="pp-pill-btn wa" (click)="shareTodayWhatsApp()">
-          <ion-icon name="logo-whatsapp"></ion-icon><span>{{ t('shareWaTodayBtn') }}</span>
-        </button>
-        <button *ngIf="!isReadOnly" type="button" class="pp-pill-btn" [class.on]="showMealSettings" (click)="showMealSettings = !showMealSettings">
-          <ion-icon name="restaurant-outline"></ion-icon><span>{{ t('mealTimesBtn') }}</span>
-        </button>
-        <button
-          *ngIf="isNative"
-          type="button"
-          class="pp-pill-btn"
-          [class.on]="showAlarmDetails"
-          [class.warn]="hasAlarmWarning"
-          (click)="showAlarmDetails = !showAlarmDetails"
-        >
-          <ion-icon name="alarm-outline"></ion-icon><span>{{ t('alarmHealthBtn') }}</span>
-        </button>
-      </div>
+      <span *ngIf="isReadOnly" class="pp-view-only-pill">{{ t('viewOnlyPill') }}</span>
     </div>
 
-    <!-- Meal Schedule Settings Drawer -->
-    <ng-container *ngTemplateOutlet="mealSettingsDrawer"></ng-container>
 
     <!-- CAREGIVER VIEW-ONLY SUMMARY + MISSED ALERT (Matches Screenshot 2) -->
     <ng-container *ngIf="isReadOnly">
@@ -454,6 +428,55 @@
 
     <!-- PATIENT / MANAGER GRAPHICAL DASHBOARD HERO + NEXT DOSE CARD -->
     <ng-container *ngIf="!isReadOnly">
+      <div *ngIf="nextDose as nd" class="pp-next-focus-card">
+        <div class="pp-next-card-head">
+          <span class="pp-next-med-ico"><ion-icon name="medkit-outline"></ion-icon></span>
+          <div class="pp-next-card-copy">
+            <div class="pp-next-overline">{{ t('nextDoseLabel') }}</div>
+            <div class="pp-next-title">
+              <span
+                *ngIf="nd.pill_color"
+                class="pp-pill-swatch inline"
+                [ngClass]="'shape-' + (nd.pill_shape || 'round')"
+                [style.background]="pillColorHex(nd.pill_color)"
+                [title]="(nd.pill_color || '') + ' ' + (nd.pill_shape || '')"
+              ></span>
+              {{ nd.drug_name_as_written }} <span *ngIf="nd.strength">{{ nd.strength }}</span>
+            </div>
+            <div class="pp-next-sub">{{ t('scheduledAsRx') }}</div>
+          </div>
+        </div>
+        <div class="pp-next-meta-row">
+          <span class="pp-next-meta-chip">
+            <ion-icon name="alarm-outline"></ion-icon>
+            <span>{{ (nd.snoozed_until || nd.planned_at) | date:'h:mm a' }} · {{ slotLabel(nd) }}</span>
+          </span>
+          <span *ngIf="foodLabel(nd.food_timing)" class="pp-next-meta-chip food">
+            <ion-icon name="restaurant-outline"></ion-icon>
+            <span>{{ foodLabel(nd.food_timing) }}</span>
+          </span>
+        </div>
+        <button
+          type="button"
+          class="pp-dose-take-btn"
+          [class.bursting]="burstDoseId === nd.id"
+          (click)="act(nd.id, 'taken')"
+        >
+          <ion-icon name="checkmark-circle"></ion-icon>
+          <span>{{ t('iTookItVisual') }}</span>
+        </button>
+        <div class="pp-dose-secondary-row">
+          <button type="button" class="pp-dose-sec-btn" (click)="act(nd.id, 'snooze')">
+            <ion-icon name="time-outline"></ion-icon>
+            <span>{{ t('laterMinutesBtn', { min: 15 }) }}</span>
+          </button>
+          <button type="button" class="pp-dose-sec-btn" (click)="act(nd.id, 'skip')">
+            <ion-icon name="close-circle-outline"></ion-icon>
+            <span>{{ t('skip') }}</span>
+          </button>
+        </div>
+      </div>
+
       <div class="pp-progress-hero pp-dash-hero">
         <div class="pp-dash-hero-top">
           <!-- Circular SVG Adherence Gauge -->
@@ -541,58 +564,36 @@
         </div>
       </div>
 
-      <div *ngIf="nextDose as nd" class="pp-next-focus-card">
-        <div class="pp-next-card-head">
-          <span class="pp-next-med-ico"><ion-icon name="medkit-outline"></ion-icon></span>
-          <div class="pp-next-card-copy">
-            <div class="pp-next-overline">{{ t('nextDoseLabel') }}</div>
-            <div class="pp-next-title">
-              <span
-                *ngIf="nd.pill_color"
-                class="pp-pill-swatch inline"
-                [ngClass]="'shape-' + (nd.pill_shape || 'round')"
-                [style.background]="pillColorHex(nd.pill_color)"
-                [title]="(nd.pill_color || '') + ' ' + (nd.pill_shape || '')"
-              ></span>
-              {{ nd.drug_name_as_written }} <span *ngIf="nd.strength">{{ nd.strength }}</span>
-            </div>
-            <div class="pp-next-sub">{{ t('scheduledAsRx') }}</div>
-          </div>
-        </div>
-        <div class="pp-next-meta-row">
-          <span class="pp-next-meta-chip">
-            <ion-icon name="alarm-outline"></ion-icon>
-            <span>{{ (nd.snoozed_until || nd.planned_at) | date:'h:mm a' }} · {{ slotLabel(nd) }}</span>
-          </span>
-          <span *ngIf="foodLabel(nd.food_timing)" class="pp-next-meta-chip food">
-            <ion-icon name="restaurant-outline"></ion-icon>
-            <span>{{ foodLabel(nd.food_timing) }}</span>
-          </span>
-        </div>
-        <div class="pp-action-pair pp-confirm-icon-bar" style="margin-top:12px;">
-          <button
-            type="button"
-            class="pp-confirm-circle lg"
-            [class.bursting]="burstDoseId === nd.id"
-            (click)="act(nd.id, 'taken')"
-            [title]="t('taken')"
-            [attr.aria-label]="t('taken')"
-          >
-            <ion-icon name="checkmark-outline"></ion-icon>
-          </button>
-          <button
-            type="button"
-            class="pp-btn-outline-teal"
-            (click)="act(nd.id, 'snooze')"
-            [title]="t('snooze')"
-            [attr.aria-label]="t('snooze')"
-          >
-            <ion-icon name="alarm-outline"></ion-icon>
-            <span>15m</span>
-          </button>
-        </div>
-      </div>
     </ng-container>
+
+    <!-- Secondary tools sit below the dose card so the main action comes first -->
+    <div class="pp-more-actions-label">{{ t('moreToolsLbl') }}</div>
+    <div class="pp-head-actions pp-more-actions">
+      <button type="button" class="pp-pill-btn guide" (click)="openGuide.emit()">
+        <ion-icon name="play-circle-outline"></ion-icon><span>{{ t('watchGuideBtn') }}</span>
+      </button>
+      <button type="button" class="pp-pill-btn emergency" (click)="openEmergency.emit()">
+        <ion-icon name="heart-outline"></ion-icon><span>{{ t('emergencyCardBtn') }}</span>
+      </button>
+      <button type="button" class="pp-pill-btn wa" (click)="shareTodayWhatsApp()">
+        <ion-icon name="logo-whatsapp"></ion-icon><span>{{ t('shareWaTodayBtn') }}</span>
+      </button>
+      <button *ngIf="!isReadOnly" type="button" class="pp-pill-btn" [class.on]="showMealSettings" (click)="showMealSettings = !showMealSettings">
+        <ion-icon name="restaurant-outline"></ion-icon><span>{{ t('mealTimesBtn') }}</span>
+      </button>
+      <button
+        *ngIf="isNative"
+        type="button"
+        class="pp-pill-btn"
+        [class.on]="showAlarmDetails"
+        [class.warn]="hasAlarmWarning"
+        (click)="showAlarmDetails = !showAlarmDetails"
+      >
+        <ion-icon name="alarm-outline"></ion-icon><span>{{ t('alarmHealthBtn') }}</span>
+      </button>
+    </div>
+    <!-- Meal Schedule Settings Drawer -->
+    <ng-container *ngTemplateOutlet="mealSettingsDrawer"></ng-container>
 
     <!-- FIRST-TIME 3-STEP ONBOARDING CHECKLIST -->
     <div *ngIf="doses.length === 0 && !isReadOnly" class="pp-card pp-onboard-card">

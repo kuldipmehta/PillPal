@@ -8891,3 +8891,154 @@ body.dark-mode .pp-pill-btn.warn {
   border-color: #f59e0b;
   color: #fcd34d;
 }
+
+/* =========================================================
+   ALL-AGES UI P0: labelled actions, compact safety line,
+   next-dose-first layout
+   ========================================================= */
+
+/* Safety notice: full text once, then a single tappable line */
+button.pp-top-safety {
+  width: 100%;
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.pp-top-safety.compact {
+  padding-top: calc(5px + env(safe-area-inset-top));
+  padding-bottom: 5px;
+  font-size: 0.72em;
+}
+
+.pp-top-safety .pp-top-safety-chev {
+  font-size: 14px;
+  opacity: 0.85;
+}
+
+/* Header icon buttons carry a short text caption */
+.pp-icon-circle-btn.pp-labeled-btn {
+  width: auto;
+  min-width: 52px;
+  height: 52px;
+  padding: 4px 8px;
+  border-radius: 14px;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 20px;
+  position: relative;
+}
+
+.pp-icon-circle-btn.pp-labeled-btn .pp-btn-caption {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* Next dose: one large labelled confirm button plus labelled secondary actions */
+.pp-dose-take-btn {
+  width: 100%;
+  min-height: 60px;
+  margin-top: 14px;
+  border: 0;
+  border-radius: 16px;
+  background: #15803d;
+  color: #ffffff;
+  box-shadow: 0 4px 0 #0f5e2c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: inherit;
+  font-size: 1.15em;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pp-dose-take-btn ion-icon {
+  font-size: 26px;
+}
+
+.pp-dose-take-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #0f5e2c;
+}
+
+.pp-dose-take-btn.bursting {
+  animation: pp-take-pulse 0.5s ease-out;
+}
+
+@keyframes pp-take-pulse {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-dose-take-btn.bursting {
+    animation: none;
+  }
+}
+
+.pp-dose-secondary-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.pp-dose-sec-btn {
+  min-height: 52px;
+  border-radius: 14px;
+  border: 1.5px solid #c9dad6;
+  background: #ffffff;
+  color: #0b3b37;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: inherit;
+  font-size: 1em;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 10px;
+}
+
+.pp-dose-sec-btn ion-icon {
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+body.dark-mode .pp-dose-sec-btn {
+  background: transparent;
+  color: #e6f4f1;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+/* Secondary tools row below the dose card */
+.pp-more-actions-label {
+  font-size: 0.8em;
+  font-weight: 700;
+  color: var(--pp-muted, #5b6f6c);
+  margin: 4px 2px 8px;
+}
+
+.pp-more-actions {
+  margin-bottom: 16px;
+}
+
+/* Morning / Afternoon / Night labels: show the whole word; the count moves to its own line if space runs out */
+.pp-slot-visual-top {
+  flex-wrap: wrap;
+}
+
+.pp-slot-visual-lbl span {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+body.senior-mode .pp-dose-take-btn {
+  min-height: 72px;
+  font-size: 1.3em;
+}

@@ -93,6 +93,8 @@ export class AppComponent implements OnInit {
   lang: LanguageCode = (localStorage.getItem('pillpal_lang') as LanguageCode) || 'en';
   seniorMode = false;
   darkMode = localStorage.getItem('pillpal_theme') === 'dark';
+  /** Full safety text is shown until the user has seen it once; afterwards a one-line version that expands on tap. */
+  safetyBannerExpanded = localStorage.getItem('pillpal_safety_seen') !== '1';
   activeTab: 'home' | 'today' | 'prescriptions' | 'refills' | 'care' | 'history' = 'home';
   activeGuide: GuideModuleId | null = null;
   showPassword = false;
@@ -234,6 +236,11 @@ export class AppComponent implements OnInit {
     localStorage.setItem('pillpal_lang', next);
   }
 
+  toggleSafetyBanner(): void {
+    this.safetyBannerExpanded = !this.safetyBannerExpanded;
+    localStorage.setItem('pillpal_safety_seen', '1');
+  }
+
   toggleDarkMode(): void {
     this.darkMode = !this.darkMode;
     localStorage.setItem('pillpal_theme', this.darkMode ? 'dark' : 'light');
@@ -251,6 +258,8 @@ export class AppComponent implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
+    // Remember that the full safety notice was shown once; later launches start with the compact line.
+    localStorage.setItem('pillpal_safety_seen', '1');
     this.applyTheme();
     this.syncService.status$.subscribe((st) => {
       this.zone.run(() => {

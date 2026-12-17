@@ -314,10 +314,17 @@
          SIGNED-IN APP SHELL (Matches Screens 1–5 across Mobile & Desktop)
          =================================================== -->
     <ng-container *ngIf="token">
-      <div class="pp-top-safety no-print">
+      <button
+        type="button"
+        class="pp-top-safety no-print"
+        [class.compact]="!safetyBannerExpanded"
+        [attr.aria-expanded]="safetyBannerExpanded"
+        (click)="toggleSafetyBanner()"
+      >
         <ion-icon name="shield-checkmark-outline"></ion-icon>
-        <span>{{ t('safetyBanner') }}</span>
-      </div>
+        <span>{{ safetyBannerExpanded ? t('safetyBanner') : t('safetyBannerShort') }}</span>
+        <ion-icon class="pp-top-safety-chev" [name]="safetyBannerExpanded ? 'chevron-up-outline' : 'information-circle-outline'"></ion-icon>
+      </button>
 
       <div class="pp-desktop-layout">
         <!-- Desktop Sidebar (Matches Screenshot 4) -->
@@ -452,27 +459,27 @@
                   <ion-icon [name]="darkMode ? 'sunny-outline' : 'moon-outline'"></ion-icon>
                 </button>
 
-                <button type="button" class="pp-icon-circle-btn" (click)="speakSample()" [title]="t('speakSample')" [attr.aria-label]="t('speakSample')">
+                <button type="button" class="pp-icon-circle-btn pp-labeled-btn" (click)="speakSample()" [title]="t('speakSample')" [attr.aria-label]="t('speakSample')">
                   <ion-icon name="volume-high-outline"></ion-icon>
+                  <span class="pp-btn-caption">{{ t('hearBtnShort') }}</span>
                 </button>
                 <button
                   type="button"
-                  class="pp-icon-circle-btn pp-bell-btn"
+                  class="pp-icon-circle-btn pp-labeled-btn pp-bell-btn"
                   [class.on]="showNotifications"
                   (click)="toggleNotifications()"
                   [title]="t('alertsTitle')"
                   [attr.aria-label]="t('alertsTitle')"
                 >
                   <ion-icon name="notifications-outline"></ion-icon>
+                  <span class="pp-btn-caption">{{ t('alertsBtnShort') }}</span>
                   <span *ngIf="notificationBadgeCount > 0" class="pp-bell-badge">
                     {{ notificationBadgeCount > 99 ? '99+' : notificationBadgeCount }}
                   </span>
                 </button>
-                <button type="button" class="pp-icon-circle-btn" (click)="showAddProfile = !showAddProfile" [title]="t('addProfilePlaceholder')" [attr.aria-label]="t('addProfilePlaceholder')">
-                  <ion-icon name="person-add-outline"></ion-icon>
-                </button>
-                <button type="button" class="pp-icon-circle-btn" [class.on]="showSettings" (click)="showSettings = !showSettings; showNotifications = false" aria-label="Settings">
+                <button type="button" class="pp-icon-circle-btn pp-labeled-btn" [class.on]="showSettings" (click)="showSettings = !showSettings; showNotifications = false" [attr.aria-label]="t('settingsBtnShort')">
                   <ion-icon name="settings-outline"></ion-icon>
+                  <span class="pp-btn-caption">{{ t('settingsBtnShort') }}</span>
                 </button>
               </div>
             </header>
@@ -564,6 +571,9 @@
                 <ion-icon name="person-circle-outline"></ion-icon><span>{{ t('myProfileBtn') }}</span>
               </button>
 
+              <button type="button" class="pp-pill-btn full" (click)="showAddProfile = true; showSettings = false">
+                <ion-icon name="person-add-outline"></ion-icon><span>{{ t('addPersonBtn') }}</span>
+              </button>
               <button type="button" class="pp-pill-btn emergency full" (click)="openEmergencyCard()">
                 <ion-icon name="heart-outline"></ion-icon><span>{{ t('emergencyCardBtn') }}</span>
               </button>
@@ -921,52 +931,53 @@
         </button>
       </nav>
 
-      <!-- UNIVERSAL (+) ADD PRESCRIPTION / MEDICINE ACTION SHEET -->
-      <div *ngIf="showAddSheet" class="pp-guide-backdrop pp-add-sheet-backdrop" (click)="showAddSheet = false">
-        <div class="pp-add-sheet" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-          <div class="pp-add-sheet-handle"></div>
-          <div class="pp-card-head pp-card-head-nowrap" style="margin-bottom:4px;">
-            <div style="flex:1;min-width:0;">
-              <h3 class="pp-add-sheet-title">{{ t('addSheetTitle') }}</h3>
-              <p class="pp-muted-sm" style="margin:2px 0 0;">{{ t('addSheetSub') }}</p>
-            </div>
-            <button type="button" class="pp-close-btn" style="flex-shrink:0;" (click)="showAddSheet = false" aria-label="Close">
-              <ion-icon name="close-outline"></ion-icon>
-            </button>
-          </div>
-
-          <div class="pp-welcome-action-list">
-            <button type="button" class="pp-welcome-action primary" (click)="chooseAddMethod('scan')">
-              <span class="pp-welcome-act-ico"><ion-icon name="camera-outline"></ion-icon></span>
-              <div class="pp-welcome-act-copy">
-                <strong>{{ t('homeScanRxTitle') }}</strong>
-                <span>{{ t('homeScanRxSub') }}</span>
-              </div>
-              <span class="pp-welcome-badge">{{ t('homeFastestBadge') }}</span>
-            </button>
-
-            <button type="button" class="pp-welcome-action" (click)="chooseAddMethod('voice')">
-              <span class="pp-welcome-act-ico"><ion-icon name="mic-outline"></ion-icon></span>
-              <div class="pp-welcome-act-copy">
-                <strong>{{ t('homeVoiceTitle') }}</strong>
-                <span>{{ t('homeVoiceSub') }}</span>
-              </div>
-              <ion-icon name="chevron-forward-outline" class="pp-welcome-chev"></ion-icon>
-            </button>
-
-            <button type="button" class="pp-welcome-action" (click)="chooseAddMethod('manual')">
-              <span class="pp-welcome-act-ico"><ion-icon name="create-outline"></ion-icon></span>
-              <div class="pp-welcome-act-copy">
-                <strong>{{ t('homeManualTitle') }}</strong>
-                <span>{{ t('homeManualSub') }}</span>
-              </div>
-              <ion-icon name="chevron-forward-outline" class="pp-welcome-chev"></ion-icon>
-            </button>
-          </div>
-        </div>
-      </div>
     </ng-container>
   </ion-content>
+
+  <!-- UNIVERSAL (+) ADD PRESCRIPTION / MEDICINE ACTION SHEET -->
+  <div *ngIf="token && showAddSheet" class="pp-guide-backdrop pp-add-sheet-backdrop" (click)="showAddSheet = false">
+    <div class="pp-add-sheet" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="pp-add-sheet-handle"></div>
+      <div class="pp-card-head pp-card-head-nowrap" style="margin-bottom:4px;">
+        <div style="flex:1;min-width:0;">
+          <h3 class="pp-add-sheet-title">{{ t('addSheetTitle') }}</h3>
+          <p class="pp-muted-sm" style="margin:2px 0 0;">{{ t('addSheetSub') }}</p>
+        </div>
+        <button type="button" class="pp-close-btn" style="flex-shrink:0;" (click)="showAddSheet = false" aria-label="Close">
+          <ion-icon name="close-outline"></ion-icon>
+        </button>
+      </div>
+
+      <div class="pp-welcome-action-list">
+        <button type="button" class="pp-welcome-action primary" (click)="chooseAddMethod('scan')">
+          <span class="pp-welcome-act-ico"><ion-icon name="camera-outline"></ion-icon></span>
+          <div class="pp-welcome-act-copy">
+            <strong>{{ t('homeScanRxTitle') }}</strong>
+            <span>{{ t('homeScanRxSub') }}</span>
+          </div>
+          <span class="pp-welcome-badge">{{ t('homeFastestBadge') }}</span>
+        </button>
+
+        <button type="button" class="pp-welcome-action" (click)="chooseAddMethod('voice')">
+          <span class="pp-welcome-act-ico"><ion-icon name="mic-outline"></ion-icon></span>
+          <div class="pp-welcome-act-copy">
+            <strong>{{ t('homeVoiceTitle') }}</strong>
+            <span>{{ t('homeVoiceSub') }}</span>
+          </div>
+          <ion-icon name="chevron-forward-outline" class="pp-welcome-chev"></ion-icon>
+        </button>
+
+        <button type="button" class="pp-welcome-action" (click)="chooseAddMethod('manual')">
+          <span class="pp-welcome-act-ico"><ion-icon name="create-outline"></ion-icon></span>
+          <div class="pp-welcome-act-copy">
+            <strong>{{ t('homeManualTitle') }}</strong>
+            <span>{{ t('homeManualSub') }}</span>
+          </div>
+          <ion-icon name="chevron-forward-outline" class="pp-welcome-chev"></ion-icon>
+        </button>
+      </div>
+    </div>
+  </div>
 
   <app-module-guide-modal
     [moduleId]="activeGuide"
@@ -1060,7 +1071,7 @@
   </div>
 
   <button
-    *ngIf="token && activePerson && !showMedChat"
+    *ngIf="token && activePerson && !showMedChat && !showAddSheet && !showSettings && !showNotifications && !showEmergencyCard && !showUserProfile"
     type="button"
     class="pp-chat-fab no-print"
     (click)="openMedChat()"
