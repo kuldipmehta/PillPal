@@ -71,6 +71,8 @@ export interface PersonDto {
   preferred_language: string;
   voice_reminders_enabled: boolean;
   senior_mode: boolean;
+  ui_mode?: 'adult' | 'elder' | 'child';
+  text_scale?: number;
   your_role: string;
   consent_active: boolean;
   breakfast_time?: string;
@@ -655,7 +657,17 @@ export class PillPalApiService {
     );
   }
 
-  createPerson(token: string, payload: { display_name: string; timezone: string; preferred_language: string; senior_mode: boolean }) {
+  createPerson(
+    token: string,
+    payload: {
+      display_name: string;
+      timezone: string;
+      preferred_language: string;
+      senior_mode: boolean;
+      ui_mode?: 'adult' | 'elder' | 'child';
+      text_scale?: number;
+    },
+  ) {
     return this.dispatch(
       token,
       () => this.store.createPerson(token, payload),

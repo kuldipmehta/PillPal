@@ -145,6 +145,8 @@ static void EnsurePersonMealColumns(PillPalDbContext db)
             "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"DinnerTime\" text NOT NULL DEFAULT '20:00';",
             "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"BeforeFoodOffsetMinutes\" integer NOT NULL DEFAULT 30;",
             "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"AfterFoodOffsetMinutes\" integer NOT NULL DEFAULT 30;",
+            "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"UiMode\" text NOT NULL DEFAULT 'adult';",
+            "ALTER TABLE \"Persons\" ADD COLUMN IF NOT EXISTS \"TextScale\" double precision NOT NULL DEFAULT 1.0;",
             "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"EmailVerified\" boolean NOT NULL DEFAULT true;",
             "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"PhoneNumber\" text NULL;",
             "ALTER TABLE \"Users\" ADD COLUMN IF NOT EXISTS \"DateOfBirth\" date NULL;",
@@ -223,6 +225,8 @@ static void EnsurePersonMealColumns(PillPalDbContext db)
         ("DinnerTime", "ALTER TABLE \"Persons\" ADD COLUMN \"DinnerTime\" TEXT NOT NULL DEFAULT '20:00';"),
         ("BeforeFoodOffsetMinutes", "ALTER TABLE \"Persons\" ADD COLUMN \"BeforeFoodOffsetMinutes\" INTEGER NOT NULL DEFAULT 30;"),
         ("AfterFoodOffsetMinutes", "ALTER TABLE \"Persons\" ADD COLUMN \"AfterFoodOffsetMinutes\" INTEGER NOT NULL DEFAULT 30;"),
+        ("UiMode", "ALTER TABLE \"Persons\" ADD COLUMN \"UiMode\" TEXT NOT NULL DEFAULT 'adult';"),
+        ("TextScale", "ALTER TABLE \"Persons\" ADD COLUMN \"TextScale\" REAL NOT NULL DEFAULT 1.0;"),
     };
     foreach (var (col, sql) in alters)
     {

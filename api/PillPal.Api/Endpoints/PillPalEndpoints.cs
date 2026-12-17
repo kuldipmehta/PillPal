@@ -206,10 +206,19 @@ public static class PillPalEndpoints
         return await emailSender.SendVerificationLinkAsync(user.Email, user.FullName, verifyUrl, ct);
     }
 
+    private static string NormalizeUiMode(string? mode, bool seniorMode)
+    {
+        var m = (mode ?? "").Trim().ToLowerInvariant();
+        if (m is "child" or "elder" or "adult") return m;
+        return seniorMode ? "elder" : "adult";
+    }
+
     private static PersonDto ToPersonDto(Person p, string role, bool consented) => new(
         p.Id, p.OwnerUserId, p.DisplayName, p.DateOfBirth,
         p.Timezone, p.PreferredLanguage, p.VoiceRemindersEnabled, p.SeniorMode, role, consented,
-        p.BreakfastTime, p.LunchTime, p.DinnerTime, p.BeforeFoodOffsetMinutes, p.AfterFoodOffsetMinutes);
+        p.BreakfastTime, p.LunchTime, p.DinnerTime, p.BeforeFoodOffsetMinutes, p.AfterFoodOffsetMinutes,
+        NormalizeUiMode(p.UiMode, p.SeniorMode),
+        p.TextScale > 0 ? p.TextScale : 1.0);
 
     private static ConsentDto ToConsentDto(ConsentRecord c) =>
         new(c.Id, c.PatientId, c.GranteeUserId, c.Scope, c.Active, c.GrantedAt, c.RevokedAt);
@@ -684,7 +693,9 @@ public static class PillPalEndpoints
                 Timezone = req.Timezone,
                 PreferredLanguage = req.PreferredLanguage,
                 VoiceRemindersEnabled = req.VoiceRemindersEnabled,
-                SeniorMode = req.SeniorMode,
+                SeniorMode = req.SeniorMode || string.Equals(req.UiMode, "elder", StringComparison.OrdinalIgnoreCase),
+                UiMode = NormalizeUiMode(req.UiMode, req.SeniorMode),
+                TextScale = req.TextScale.HasValue ? Math.Clamp(req.TextScale.Value, 0.9, 1.45) : (req.SeniorMode ? 1.15 : 1.0),
                 BreakfastTime = DoseSchedulerService.NormalizeMealTime(req.BreakfastTime, "08:00"),
                 LunchTime = DoseSchedulerService.NormalizeMealTime(req.LunchTime, "13:00"),
                 DinnerTime = DoseSchedulerService.NormalizeMealTime(req.DinnerTime, "20:00"),
@@ -761,7 +772,23 @@ public static class PillPalEndpoints
             if (req.Timezone is not null) { person.Timezone = req.Timezone; mealChanged = true; }
             if (req.PreferredLanguage is not null) person.PreferredLanguage = req.PreferredLanguage;
             if (req.VoiceRemindersEnabled.HasValue) person.VoiceRemindersEnabled = req.VoiceRemindersEnabled.Value;
-            if (req.SeniorMode.HasValue) person.SeniorMode = req.SeniorMode.Value;
+            if (req.UiMode is not null)
+            {
+                person.UiMode = NormalizeUiMode(req.UiMode, person.SeniorMode);
+                person.SeniorMode = person.UiMode == "elder";
+            }
+            if (req.SeniorMode.HasValue)
+            {
+                person.SeniorMode = req.SeniorMode.Value;
+                if (req.UiMode is null)
+                {
+                    person.UiMode = req.SeniorMode.Value ? "elder" : (person.UiMode == "elder" ? "adult" : person.UiMode);
+                }
+            }
+            if (req.TextScale.HasValue)
+            {
+                person.TextScale = Math.Clamp(req.TextScale.Value, 0.9, 1.45);
+            }
             if (req.BreakfastTime is not null) { person.BreakfastTime = DoseSchedulerService.NormalizeMealTime(req.BreakfastTime, person.BreakfastTime); mealChanged = true; }
             if (req.LunchTime is not null) { person.LunchTime = DoseSchedulerService.NormalizeMealTime(req.LunchTime, person.LunchTime); mealChanged = true; }
             if (req.DinnerTime is not null) { person.DinnerTime = DoseSchedulerService.NormalizeMealTime(req.DinnerTime, person.DinnerTime); mealChanged = true; }

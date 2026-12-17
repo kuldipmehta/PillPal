@@ -314,17 +314,18 @@
          SIGNED-IN APP SHELL (Matches Screens 1–5 across Mobile & Desktop)
          =================================================== -->
     <ng-container *ngIf="token">
-      <button
-        type="button"
+      <div
         class="pp-top-safety no-print"
-        [class.compact]="!safetyBannerExpanded"
-        [attr.aria-expanded]="safetyBannerExpanded"
+        [class.compact]="!safetyExpanded"
+        role="button"
+        tabindex="0"
         (click)="toggleSafetyBanner()"
+        (keydown.enter)="toggleSafetyBanner()"
       >
         <ion-icon name="shield-checkmark-outline"></ion-icon>
-        <span>{{ safetyBannerExpanded ? t('safetyBanner') : t('safetyBannerShort') }}</span>
-        <ion-icon class="pp-top-safety-chev" [name]="safetyBannerExpanded ? 'chevron-up-outline' : 'information-circle-outline'"></ion-icon>
-      </button>
+        <span>{{ safetyExpanded ? t('safetyBanner') : t('safetyShortBanner') }}</span>
+        <ion-icon [name]="safetyExpanded ? 'chevron-down-outline' : 'chevron-forward-outline'" class="pp-safety-chev"></ion-icon>
+      </div>
 
       <div class="pp-desktop-layout">
         <!-- Desktop Sidebar (Matches Screenshot 4) -->
@@ -346,10 +347,7 @@
             >
               <ion-icon name="add-circle-outline"></ion-icon><span>{{ t('addSideBtn') }}</span>
             </button>
-            <button type="button" class="pp-side-btn" [class.active]="activeTab === 'home'" (click)="setTab('home')">
-              <ion-icon name="home-outline"></ion-icon><span>{{ t('tabHome') }}</span>
-            </button>
-            <button type="button" class="pp-side-btn" [class.active]="activeTab === 'today'" (click)="setTab('today')">
+            <button type="button" class="pp-side-btn" [class.active]="activeTab === 'today' || activeTab === 'home'" (click)="setTab('today')">
               <ion-icon name="time-outline"></ion-icon><span>{{ t('tabToday') }}</span>
             </button>
             <button type="button" class="pp-side-btn" [class.active]="activeTab === 'prescriptions'" (click)="setTab('prescriptions')">
@@ -370,6 +368,9 @@
             <button type="button" class="pp-pill-btn guide full" (click)="openUserProfile()">
               <ion-icon name="person-circle-outline"></ion-icon><span>{{ t('myProfileBtn') }}</span>
             </button>
+            <button type="button" class="pp-pill-btn full" (click)="openModePicker()">
+              <ion-icon name="people-outline"></ion-icon><span>{{ t('whoUsesTitle') }}</span>
+            </button>
             <div class="pp-side-meta-links">
               <button *ngIf="carePlansEnabled" type="button" class="pp-link-btn" (click)="openPlans()">
                 <ion-icon name="card-outline"></ion-icon><span>{{ t('carePlansBtn') }}</span>
@@ -387,13 +388,16 @@
 
         <div class="pp-content-column">
           <div class="pp-sticky-top no-print">
-            <header class="pp-app-header">
+            <header class="pp-app-header" [class.is-senior-head]="uiMode === 'elder'" [class.is-kids-head]="uiMode === 'child'">
               <div class="pp-header-brand">
                 <app-pill-logo [size]="30"></app-pill-logo>
                 <span class="pp-brand-name">PillPal</span>
               </div>
 
               <h1 class="pp-desktop-page-title">{{ currentPageTitle }}</h1>
+
+              <span *ngIf="uiMode === 'elder'" class="pp-mode-pill senior">{{ t('seniorSimpleBadge') }}</span>
+              <span *ngIf="uiMode === 'child'" class="pp-mode-pill kids">{{ t('kidsModeBadge') }}</span>
 
               <div class="pp-profile-wrap">
                 <app-select
@@ -459,27 +463,56 @@
                   <ion-icon [name]="darkMode ? 'sunny-outline' : 'moon-outline'"></ion-icon>
                 </button>
 
-                <button type="button" class="pp-icon-circle-btn pp-labeled-btn" (click)="speakSample()" [title]="t('speakSample')" [attr.aria-label]="t('speakSample')">
+                <!-- 1-tap Call Family in Senior Mode -->
+                <button
+                  *ngIf="uiMode === 'elder'"
+                  type="button"
+                  class="pp-head-call-btn"
+                  (click)="callEmergencyContact()"
+                >
+                  <ion-icon name="call-outline"></ion-icon>
+                  <span>{{ t('callFamilyBtn', { name: headerEmergencyLabel }) }}</span>
+                </button>
+
+                <!-- Parent Mode Switcher in Kids Mode -->
+                <button
+                  *ngIf="uiMode === 'child'"
+                  type="button"
+                  class="pp-head-parent-btn"
+                  (click)="openModePicker()"
+                >
+                  <ion-icon name="lock-closed-outline"></ion-icon>
+                  <span>{{ t('kidsParentBtn') }}</span>
+                </button>
+
+                <button
+                  *ngIf="uiMode === 'adult'"
+                  type="button"
+                  class="pp-icon-labeled-btn"
+                  (click)="speakSample()"
+                  [title]="t('speakSample')"
+                  [attr.aria-label]="t('speakSample')"
+                >
                   <ion-icon name="volume-high-outline"></ion-icon>
-                  <span class="pp-btn-caption">{{ t('hearBtnShort') }}</span>
+                  <span>{{ t('hearShortLbl') }}</span>
                 </button>
                 <button
+                  *ngIf="uiMode === 'adult'"
                   type="button"
-                  class="pp-icon-circle-btn pp-labeled-btn pp-bell-btn"
+                  class="pp-icon-labeled-btn pp-bell-btn"
                   [class.on]="showNotifications"
                   (click)="toggleNotifications()"
                   [title]="t('alertsTitle')"
                   [attr.aria-label]="t('alertsTitle')"
                 >
                   <ion-icon name="notifications-outline"></ion-icon>
-                  <span class="pp-btn-caption">{{ t('alertsBtnShort') }}</span>
+                  <span>{{ t('alertsShortLbl') }}</span>
                   <span *ngIf="notificationBadgeCount > 0" class="pp-bell-badge">
                     {{ notificationBadgeCount > 99 ? '99+' : notificationBadgeCount }}
                   </span>
                 </button>
-                <button type="button" class="pp-icon-circle-btn pp-labeled-btn" [class.on]="showSettings" (click)="showSettings = !showSettings; showNotifications = false" [attr.aria-label]="t('settingsBtnShort')">
+                <button type="button" class="pp-icon-circle-btn" [class.on]="showSettings" (click)="showSettings = !showSettings; showNotifications = false" aria-label="Settings">
                   <ion-icon name="settings-outline"></ion-icon>
-                  <span class="pp-btn-caption">{{ t('settingsBtnShort') }}</span>
                 </button>
               </div>
             </header>
@@ -571,9 +604,14 @@
                 <ion-icon name="person-circle-outline"></ion-icon><span>{{ t('myProfileBtn') }}</span>
               </button>
 
-              <button type="button" class="pp-pill-btn full" (click)="showAddProfile = true; showSettings = false">
-                <ion-icon name="person-add-outline"></ion-icon><span>{{ t('addPersonBtn') }}</span>
+              <button type="button" class="pp-pill-btn full" (click)="openModePicker()">
+                <ion-icon name="people-outline"></ion-icon><span>{{ t('whoUsesTitle') }}</span>
               </button>
+
+              <button type="button" class="pp-pill-btn full" (click)="showAddProfile = !showAddProfile; showSettings = false">
+                <ion-icon name="person-add-outline"></ion-icon><span>{{ t('addProfilePlaceholder') }}</span>
+              </button>
+
               <button type="button" class="pp-pill-btn emergency full" (click)="openEmergencyCard()">
                 <ion-icon name="heart-outline"></ion-icon><span>{{ t('emergencyCardBtn') }}</span>
               </button>
@@ -718,9 +756,13 @@
               [personName]="activePerson.display_name"
               [currentUserName]="user?.full_name || user?.email || ''"
               [person]="activePerson"
-              [viewMode]="activeTab === 'home' ? 'home' : 'today'"
-              [isReadOnly]="activePerson.your_role === 'viewer'"
+              [viewMode]="headerMeds.length === 0 && activePerson.your_role !== 'viewer' ? 'home' : 'today'"
               [seniorMode]="seniorMode"
+              [uiMode]="uiMode"
+              [kidsSection]="kidsViewTab"
+              [emergencyContactName]="headerEmergencyLabel"
+              [emergencyContactPhone]="user?.emergency_contact_phone || ''"
+              [isReadOnly]="activePerson.your_role === 'viewer'"
               [lang]="lang"
               [refreshSeq]="refreshSeq"
               (personUpdated)="onPersonUpdated($event)"
@@ -735,6 +777,7 @@
               (openFamily)="setTab('care')"
               (openDoctor)="setTab('history')"
               (openAdd)="openAddSheet()"
+              (openModePicker)="openModePicker()"
             ></app-today-routine>
 
             <app-prescription-verify
@@ -895,47 +938,66 @@
         </div>
       </div>
 
-      <!-- Fixed Universal 5-Slot Mobile Bottom Tab Bar with Raised Center (+) Add Button -->
-      <nav *ngIf="activePerson" slot="fixed" class="pp-bottom-tabs pp-bottom-tabs-universal no-print">
-        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'home'" (click)="setTab('home')">
-          <ion-icon name="home-outline"></ion-icon><span>{{ t('tabHome') }}</span>
+      <!-- MODE-AWARE BOTTOM TAB BAR (Adult 4-tab · Senior 3-tab · Kids 3-tab) -->
+      <nav *ngIf="activePerson && uiMode === 'elder'" slot="fixed" class="pp-bottom-tabs pp-bottom-tabs-3 no-print">
+        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'today' || activeTab === 'home'" (click)="setTab('today')">
+          <ion-icon name="home-outline"></ion-icon><span>{{ t('tabToday') }}</span>
         </button>
-        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'today'" (click)="setTab('today')">
-          <ion-icon name="time-outline"></ion-icon><span>{{ t('tabToday') }}</span>
+        <button type="button" class="pp-bottom-btn" (click)="openMedChat()">
+          <ion-icon name="mic-outline"></ion-icon><span>{{ t('seniorSpeakTab') }}</span>
+        </button>
+        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'care' || activeTab === 'refills' || activeTab === 'history'" (click)="setTab('care')">
+          <ion-icon name="people-outline"></ion-icon><span>{{ t('tabFamilyShort') }}</span>
+        </button>
+      </nav>
+
+      <nav *ngIf="activePerson && uiMode === 'child'" slot="fixed" class="pp-bottom-tabs pp-bottom-tabs-3 pp-bottom-tabs-kids no-print">
+        <button type="button" class="pp-bottom-btn" [class.active]="(activeTab === 'today' || activeTab === 'home') && kidsViewTab === 'today'" (click)="kidsViewTab = 'today'; setTab('today')">
+          <ion-icon name="happy-outline"></ion-icon><span>{{ t('kidsMyMedicineTab') }}</span>
+        </button>
+        <button type="button" class="pp-bottom-btn" [class.active]="(activeTab === 'today' || activeTab === 'home') && kidsViewTab === 'stars'" (click)="kidsViewTab = 'stars'; setTab('today')">
+          <ion-icon name="star-outline"></ion-icon><span>{{ t('kidsStarsTab') }}</span>
+        </button>
+        <button type="button" class="pp-bottom-btn" (click)="openMedChat()">
+          <ion-icon name="mic-outline"></ion-icon><span>{{ t('kidsTalkTab') }}</span>
+        </button>
+      </nav>
+
+      <nav *ngIf="activePerson && uiMode === 'adult'" slot="fixed" class="pp-bottom-tabs pp-bottom-tabs-4 no-print">
+        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'today' || activeTab === 'home'" (click)="setTab('today')">
+          <ion-icon name="calendar-outline"></ion-icon><span>{{ t('tabToday') }}</span>
+        </button>
+        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'prescriptions'" (click)="setTab('prescriptions')">
+          <ion-icon name="medkit-outline"></ion-icon><span>{{ t('tabRxShort') }}</span>
         </button>
         <button
           *ngIf="activePerson.your_role !== 'viewer'; else viewerRefillsCenterTab"
           type="button"
-          class="pp-bottom-fab-slot"
+          class="pp-bottom-btn pp-bottom-add-btn"
           (click)="openAddSheet()"
           [attr.aria-label]="t('addSheetTitle')"
         >
-          <span class="pp-bottom-fab-circle"><ion-icon name="add-outline"></ion-icon></span>
-          <span>{{ t('addCenterBtn') }}</span>
+          <ion-icon name="add-circle-outline"></ion-icon><span>{{ t('addCenterBtn') }}</span>
         </button>
         <ng-template #viewerRefillsCenterTab>
           <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'refills'" (click)="setTab('refills')">
             <ion-icon name="calendar-outline"></ion-icon><span>{{ t('tabRefillsShort') }}</span>
           </button>
         </ng-template>
-        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'prescriptions'" (click)="setTab('prescriptions')">
-          <ion-icon name="medkit-outline"></ion-icon><span>{{ t('tabRxShort') }}</span>
-        </button>
         <button
           type="button"
           class="pp-bottom-btn"
           [class.active]="activeTab === 'care' || activeTab === 'refills' || activeTab === 'history'"
           (click)="setTab('care')"
         >
-          <ion-icon name="people-outline"></ion-icon><span>{{ t('tabCareShort') }}</span>
+          <ion-icon name="people-outline"></ion-icon><span>{{ t('tabFamilyShort') }}</span>
         </button>
       </nav>
-
     </ng-container>
   </ion-content>
 
-  <!-- UNIVERSAL (+) ADD PRESCRIPTION / MEDICINE ACTION SHEET -->
-  <div *ngIf="token && showAddSheet" class="pp-guide-backdrop pp-add-sheet-backdrop" (click)="showAddSheet = false">
+  <!-- UNIVERSAL (+) ADD PRESCRIPTION / MEDICINE ACTION SHEET (outside ion-content so fixed bottom bar never covers it) -->
+  <div *ngIf="showAddSheet" class="pp-guide-backdrop pp-add-sheet-backdrop" (click)="showAddSheet = false">
     <div class="pp-add-sheet" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
       <div class="pp-add-sheet-handle"></div>
       <div class="pp-card-head pp-card-head-nowrap" style="margin-bottom:4px;">
@@ -1071,7 +1133,7 @@
   </div>
 
   <button
-    *ngIf="token && activePerson && !showMedChat && !showAddSheet && !showSettings && !showNotifications && !showEmergencyCard && !showUserProfile"
+    *ngIf="token && activePerson && !hasOverlayOpen"
     type="button"
     class="pp-chat-fab no-print"
     (click)="openMedChat()"
@@ -1107,42 +1169,142 @@
     (openPlans)="openPlans()"
   ></app-about-app-modal>
 
-  <!-- Full-Screen In-App Ringing Reminder Overlay (Web/PWA & Interactive Ring Test) -->
+  <!-- WHO WILL USE PILLPAL? ONBOARDING & TEXT-SIZE MODAL (P1) -->
+  <div *ngIf="showModePicker" class="pp-guide-backdrop pp-mode-picker-backdrop" (click)="showModePicker = false">
+    <div class="pp-mode-picker-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="pp-mode-picker-top">
+        <span class="pp-mode-step-pill">{{ activePerson?.display_name || 'PillPal' }}</span>
+        <div class="pp-lang-pill light" role="group" aria-label="Language">
+          <button *ngFor="let ql of quickLanguages" type="button" [class.active]="lang === ql.code" (click)="setLanguage(ql.code)">
+            {{ ql.short }}
+          </button>
+        </div>
+        <button type="button" class="pp-close-btn" (click)="showModePicker = false" aria-label="Close">
+          <ion-icon name="close-outline"></ion-icon>
+        </button>
+      </div>
+
+      <h2 class="pp-mode-picker-title">{{ t('whoUsesTitle') }}</h2>
+      <p class="pp-mode-picker-sub">{{ t('whoUsesSub') }}</p>
+
+      <div class="pp-mode-role-list">
+        <button type="button" class="pp-mode-role-card" [class.active]="draftUiMode === 'child'" (click)="selectDraftMode('child')">
+          <span class="pp-mode-role-emoji">👦</span>
+          <div class="pp-mode-role-copy">
+            <strong>{{ t('roleChildTitle') }}</strong>
+            <span>{{ t('roleChildSub') }}</span>
+          </div>
+          <span *ngIf="draftUiMode === 'child'" class="pp-mode-role-check"><ion-icon name="checkmark-outline"></ion-icon></span>
+          <ion-icon *ngIf="draftUiMode !== 'child'" name="chevron-forward-outline" class="pp-welcome-chev"></ion-icon>
+        </button>
+
+        <button type="button" class="pp-mode-role-card" [class.active]="draftUiMode === 'adult'" (click)="selectDraftMode('adult')">
+          <span class="pp-mode-role-emoji">🧑</span>
+          <div class="pp-mode-role-copy">
+            <strong>{{ t('roleAdultTitle') }}</strong>
+            <span>{{ t('roleAdultSub') }}</span>
+          </div>
+          <span *ngIf="draftUiMode === 'adult'" class="pp-mode-role-check"><ion-icon name="checkmark-outline"></ion-icon></span>
+          <ion-icon *ngIf="draftUiMode !== 'adult'" name="chevron-forward-outline" class="pp-welcome-chev"></ion-icon>
+        </button>
+
+        <button type="button" class="pp-mode-role-card" [class.active]="draftUiMode === 'elder'" (click)="selectDraftMode('elder')">
+          <span class="pp-mode-role-emoji">👵</span>
+          <div class="pp-mode-role-copy">
+            <strong>{{ t('roleElderTitle') }}</strong>
+            <span>{{ t('roleElderSub') }}</span>
+          </div>
+          <span *ngIf="draftUiMode === 'elder'" class="pp-mode-role-check"><ion-icon name="checkmark-outline"></ion-icon></span>
+          <ion-icon *ngIf="draftUiMode !== 'elder'" name="chevron-forward-outline" class="pp-welcome-chev"></ion-icon>
+        </button>
+      </div>
+
+      <div class="pp-text-slider-box">
+        <div class="pp-text-slider-head">
+          <strong>{{ t('textSizeLbl') }}</strong>
+          <span class="pp-muted-sm">{{ (draftTextScale * 100) | number:'1.0-0' }}%</span>
+        </div>
+        <div class="pp-text-slider-row">
+          <span class="pp-text-sample-sm">A</span>
+          <input
+            type="range"
+            min="0.95"
+            max="1.4"
+            step="0.05"
+            [(ngModel)]="draftTextScale"
+            name="draftTextScaleSlider"
+            class="pp-range-slider"
+          />
+          <span class="pp-text-sample-lg">A</span>
+        </div>
+        <div class="pp-text-preview-line" [style.fontSize.px]="16 * draftTextScale">
+          Metformin · 1 {{ t('form_tablet') }}
+        </div>
+      </div>
+
+      <button type="button" class="pp-mode-continue-btn" [disabled]="savingModePicker" (click)="saveModePicker()">
+        <span>{{ savingModePicker ? t('saving') : t('continueBtn') }} &rarr;</span>
+      </button>
+
+      <div class="pp-mode-hear-hint">
+        <ion-icon name="volume-high-outline"></ion-icon>
+        <span>{{ t('tapToHearHint') }}</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Screen In-App Talking Reminder Alarm Overlay -->
   <div *ngIf="webAlarm as al" class="pp-ringing-backdrop" role="dialog" aria-modal="true">
-    <div class="pp-ringing-card">
+    <div class="pp-ringing-card pp-talking-alarm-card">
       <div class="pp-ringing-kicker">
         <ion-icon name="alarm-outline"></ion-icon>
         <span>PILLPAL REMINDER</span>
       </div>
 
-      <div class="pp-ringing-emblem">
-        <img src="/assets/adult-taking-pill.png" alt="Take medicine reminder" class="pp-ringing-adult-img" />
+      <h2 class="pp-ringing-clock">{{ al.title }}</h2>
+
+      <div class="pp-ringing-emblem pp-talking-pill-ring">
+        <app-pill-visual size="xl" form="capsule" color="blue"></app-pill-visual>
       </div>
 
-      <h2 class="pp-ringing-title">{{ al.title }}</h2>
       <p class="pp-ringing-body" [class.multi]="al.body.includes('\n')">{{ al.body }}</p>
 
-      <button type="button" class="pp-pill-btn" style="background:#134e4a;color:#ccfbf1;border-color:#2dd4bf;" (click)="replayWebAlarmSpeech()">
+      <button
+        *ngIf="al.speechText || al.body"
+        type="button"
+        class="pp-talking-quote-btn"
+        (click)="replayWebAlarmSpeech()"
+      >
         <ion-icon name="volume-high-outline"></ion-icon>
-        <span>{{ t('speakSample') }}</span>
+        <span>“{{ al.speechText || al.body }}”</span>
       </button>
 
-      <div class="pp-ringing-actions">
-        <button type="button" class="pp-ringing-snooze" (click)="respondWebAlarm('snooze')">
-          <ion-icon name="alarm-outline"></ion-icon>
-          <span>{{ t('snooze') }}</span>
-        </button>
-
+      <div class="pp-talking-alarm-actions">
         <button
           type="button"
-          class="pp-confirm-circle lg"
-          style="width:82px;height:82px;font-size:38px;"
+          class="pp-talking-taken-btn"
           (click)="respondWebAlarm('taken')"
-          [title]="t('taken')"
-          [attr.aria-label]="t('taken')"
         >
-          <ion-icon name="checkmark-outline"></ion-icon>
+          <ion-icon name="checkmark-circle-outline"></ion-icon>
+          <span>{{ t('iTookItVisual') }}</span>
         </button>
+
+        <div class="pp-talking-sec-pair">
+          <button type="button" class="pp-talking-sec-btn" (click)="respondWebAlarm('snooze')">
+            <ion-icon name="time-outline"></ion-icon>
+            <span>{{ t('later15mBtn') }}</span>
+          </button>
+
+          <button type="button" class="pp-talking-sec-btn" [class.listening]="listeningAlarmDone" (click)="sayDoneOnAlarm()">
+            <ion-icon name="mic-outline"></ion-icon>
+            <span>{{ t('alarmSayDoneBtn') }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="pp-alarm-escalation-note">
+        <ion-icon name="people-outline"></ion-icon>
+        <span>{{ t('alarmEscalationNote', { name: alarmEscalationTarget }) }}</span>
       </div>
     </div>
   </div>

@@ -156,11 +156,11 @@
 
     <ng-container *ngTemplateOutlet="mealSettingsDrawer"></ng-container>
 
-    <div *ngIf="!isReadOnly && activeMedicationsCount === 0" class="pp-card pp-welcome-actions-card">
+    <div *ngIf="!isReadOnly" class="pp-card pp-welcome-actions-card">
       <div class="pp-card-head" style="margin-bottom:10px;">
         <div class="pp-inline" style="gap:8px;">
           <span class="pp-logo-badge teal sm"><ion-icon name="medkit-outline"></ion-icon></span>
-          <strong>{{ t('homeAddFirstTitle') }}</strong>
+          <strong>{{ activeMedicationsCount > 0 ? t('homeQuickAddTitle') : t('homeAddFirstTitle') }}</strong>
         </div>
       </div>
 
@@ -269,143 +269,251 @@
 
 <ng-template #routineShell>
 <!-- =========================================================
-     SENIOR MODE HIGH-CONTRAST VIEW
+     SENIOR SIMPLE MODE HIGH-CONTRAST VIEW (new-s2-senior)
      ========================================================= -->
-<div *ngIf="seniorMode" class="pp-senior-shell">
-  <div class="pp-senior-hero-card">
-    <div class="pp-senior-med-banner">
-      <div class="pp-senior-pill-visual">
-        <span class="pp-senior-form-emoji">{{ seniorTargetDose ? doseFormEmoji(seniorTargetDose) : '✅' }}</span>
-        <span
-          *ngIf="seniorTargetDose && (seniorTargetDose.pill_color || seniorTargetDose.pill_shape)"
-          class="pp-pill-swatch senior"
-          [ngClass]="'shape-' + (seniorTargetDose.pill_shape || 'round')"
-          [style.background]="pillColorHex(seniorTargetDose.pill_color)"
-        ></span>
-      </div>
-      <div style="flex:1;min-width:0;">
-        <div class="pp-senior-kicker">{{ t('medReminderKicker') }}</div>
-        <ng-container *ngIf="seniorTargetDose as sd; else seniorAllDone">
-          <div class="pp-senior-scene-badges">
-            <span class="pp-senior-slot-badge" [ngClass]="'slot-' + slotTone(sd)">
-              <ion-icon [name]="slotIcon(sd)"></ion-icon>
-              <span>{{ slotLabel(sd) }} · {{ (sd.snoozed_until || sd.planned_at) | date:'h:mm a' }}</span>
-            </span>
-            <span *ngIf="foodLabel(sd.food_timing)" class="pp-food-pill" [ngClass]="'food-' + (sd.food_timing || 'unspecified')">
-              🍽️ {{ foodLabel(sd.food_timing) }}
-            </span>
-          </div>
-          <div class="pp-senior-drug">
-            <span>{{ sd.drug_name_as_written }} {{ sd.strength }}</span>
-          </div>
-          <div class="pp-senior-dots-row" *ngIf="doseDots(sd).length > 0">
-            <span *ngFor="let dot of doseDots(sd)" class="pp-dose-dot lg" aria-hidden="true"></span>
-            <span class="pp-senior-dose-qty">{{ doseUnitsFor(sd) }}</span>
-          </div>
-        </ng-container>
-        <ng-template #seniorAllDone>
-          <div class="pp-senior-drug">{{ t('allDosesTakenNow') }}</div>
-        </ng-template>
-      </div>
-    </div>
+<div *ngIf="isSeniorView" class="pp-senior-shell">
+  <div class="pp-senior-simple-head">
+    <h2>{{ t('goodMorning').split(' ')[0] }}, {{ firstName }}</h2>
+    <div>{{ todayFormatted }}</div>
+  </div>
 
-    <button type="button" class="pp-senior-voice-btn" (click)="speakDose(seniorTargetDose || undefined)">
-      <ion-icon name="volume-high-outline"></ion-icon>
-      <span>{{ seniorVoiceLabel }}</span>
-    </button>
+  <div class="pp-senior-simple-card">
+    <ng-container *ngIf="seniorTargetDose as sd; else seniorAllDone">
+      <div class="pp-senior-simple-slot">
+        <ion-icon [name]="slotIcon(sd)"></ion-icon>
+        <span>{{ slotLabel(sd) }} · {{ (sd.snoozed_until || sd.planned_at) | date:'h:mm a' }}</span>
+      </div>
 
-    <ng-container *ngIf="!isReadOnly && seniorTargetDose as sd">
-      <button *ngIf="isActionable(sd)" type="button" class="pp-senior-btn-taken" (click)="act(sd.id, 'taken')">
-        <ion-icon name="thumbs-up-outline"></ion-icon>
-        <span>{{ t('iTookItVisual') }}</span>
-      </button>
-      <button *ngIf="isActionable(sd) && sd.status !== 'missed'" type="button" class="pp-senior-btn-later" (click)="act(sd.id, 'snooze')">
-        <ion-icon name="alarm-outline"></ion-icon>
-        <span>{{ t('laterVisual') }}</span>
-      </button>
-      <div *ngIf="!isActionable(sd)" class="pp-senior-upcoming-note">
-        <ion-icon name="time-outline"></ion-icon>
-        <span>{{ t('nextDue') }}: <strong>{{ (sd.snoozed_until || sd.planned_at) | date:'h:mm a' }}</strong></span>
+      <div class="pp-senior-simple-pill-box">
+        <app-pill-visual
+          size="xl"
+          [form]="doseFormKey(sd)"
+          [shape]="sd.pill_shape"
+          [color]="sd.pill_color"
+        ></app-pill-visual>
+      </div>
+
+      <div class="pp-senior-simple-drug">{{ sd.drug_name_as_written }}</div>
+      <div class="pp-senior-simple-instr">
+        {{ pillDescription(sd) }}
+        <span *ngIf="sd.strength">· {{ sd.strength }}</span>
+      </div>
+      <div *ngIf="foodLabel(sd.food_timing)" class="pp-senior-simple-food">
+        {{ foodLabel(sd.food_timing) }}
       </div>
     </ng-container>
+    <ng-template #seniorAllDone>
+      <div class="pp-senior-simple-pill-box">✅</div>
+      <div class="pp-senior-simple-drug">{{ t('allDosesTakenNow') }}</div>
+    </ng-template>
+  </div>
 
-    <!-- Zero-Reading Giant Photo & Voice Add Tiles -->
-    <div *ngIf="!isReadOnly" class="pp-zero-read-grid">
-      <button type="button" class="pp-zero-read-btn cam" (click)="openPrescriptions.emit('scan')">
-        <span class="pp-zero-read-ico"><ion-icon name="camera-outline"></ion-icon></span>
-        <div class="pp-zero-read-copy">
-          <strong>{{ t('zeroReadCamTitle') }}</strong>
-          <span>{{ t('zeroReadCamSub') }}</span>
-        </div>
+  <ng-container *ngIf="!isReadOnly && seniorTargetDose as sd">
+    <button
+      *ngIf="isActionable(sd)"
+      type="button"
+      class="pp-senior-simple-confirm"
+      [class.bursting]="burstDoseId === sd.id"
+      (click)="act(sd.id, 'taken')"
+    >
+      <ion-icon name="checkmark-circle-outline"></ion-icon>
+      <span>{{ t('yesITookItBtn') }}</span>
+    </button>
+
+    <div class="pp-senior-simple-pair">
+      <button type="button" class="pp-senior-simple-sec" (click)="speakDose(sd)">
+        <ion-icon name="volume-high-outline"></ion-icon>
+        <span>{{ t('readAloudBtn') }}</span>
       </button>
-      <button type="button" class="pp-zero-read-btn mic" (click)="openChat.emit()">
-        <span class="pp-zero-read-ico"><ion-icon name="mic-outline"></ion-icon></span>
-        <div class="pp-zero-read-copy">
-          <strong>{{ t('zeroReadMicTitle') }}</strong>
-          <span>{{ t('zeroReadMicSub') }}</span>
-        </div>
+      <button
+        *ngIf="isActionable(sd) && sd.status !== 'missed'"
+        type="button"
+        class="pp-senior-simple-sec"
+        (click)="act(sd.id, 'snooze')"
+      >
+        <ion-icon name="time-outline"></ion-icon>
+        <span>{{ t('laterVisual') }}</span>
       </button>
     </div>
 
-    <div class="pp-senior-quick-actions">
-      <button type="button" class="pp-pill-btn guide" (click)="openGuide.emit()">
-        <ion-icon name="play-circle-outline"></ion-icon><span>{{ t('watchGuideBtn') }}</span>
-      </button>
-      <button type="button" class="pp-pill-btn emergency" (click)="openEmergency.emit()">
-        <ion-icon name="heart-outline"></ion-icon><span>{{ t('emergencyCardBtn') }}</span>
-      </button>
+    <div *ngIf="!isActionable(sd)" class="pp-senior-upcoming-note">
+      <ion-icon name="time-outline"></ion-icon>
+      <span>{{ t('nextDue') }}: <strong>{{ (sd.snoozed_until || sd.planned_at) | date:'h:mm a' }}</strong></span>
     </div>
+  </ng-container>
 
-    <!-- Compact Today Progress & Dose Status List for Seniors -->
-    <div *ngIf="todayOnlyDoses.length > 0" class="pp-senior-today-summary">
-      <div class="pp-senior-today-head">
-        <span>{{ t('todayLabel') }}</span>
-        <strong>{{ takenTodayCount }} / {{ totalTodayCount }} {{ t('taken') }}</strong>
+  <button *ngIf="!seniorTargetDose" type="button" class="pp-senior-voice-btn" (click)="speakDose(undefined)">
+    <ion-icon name="volume-high-outline"></ion-icon>
+    <span>{{ seniorVoiceLabel }}</span>
+  </button>
+
+  <div *ngIf="totalTodayCount > 0" class="pp-senior-simple-stats">
+    <span class="pp-senior-stat ok">
+      <ion-icon name="checkmark-circle-outline"></ion-icon>
+      <strong>{{ t('doneCountLbl', { count: takenTodayCount }) }}</strong>
+    </span>
+    <span class="pp-senior-stat left">
+      <span class="pp-senior-stat-ring" aria-hidden="true"></span>
+      <strong>{{ t('leftTodayCountLbl', { count: pendingTodayCount }) }}</strong>
+    </span>
+  </div>
+
+  <div *ngIf="seniorNextUpcoming as nxt" class="pp-senior-next-preview">
+    <div class="pp-senior-next-time">
+      <ion-icon [name]="slotIcon(nxt)"></ion-icon>
+      <span>{{ (nxt.snoozed_until || nxt.planned_at) | date:'h a' }}</span>
+    </div>
+    <div>
+      <strong>{{ t('nextDoseLabel') }}: {{ nxt.drug_name_as_written }}</strong>
+      <div>{{ pillDescription(nxt) }} <span *ngIf="foodLabel(nxt.food_timing)">· {{ foodLabel(nxt.food_timing) }}</span></div>
+    </div>
+  </div>
+
+  <!-- Zero-Reading Giant Photo & Voice Add Tiles -->
+  <div *ngIf="!isReadOnly" class="pp-zero-read-grid">
+    <button type="button" class="pp-zero-read-btn cam" (click)="openPrescriptions.emit('scan')">
+      <span class="pp-zero-read-ico"><ion-icon name="camera-outline"></ion-icon></span>
+      <div class="pp-zero-read-copy">
+        <strong>{{ t('zeroReadCamTitle') }}</strong>
+        <span>{{ t('zeroReadCamSub') }}</span>
       </div>
-      <div class="pp-senior-dose-chips">
-        <div *ngFor="let td of todayOnlyDoses" class="pp-senior-mini-dose" [class.done]="td.status === 'taken'" [class.missed]="td.status === 'missed'">
-          <span class="pp-senior-mini-name">{{ doseFormEmoji(td) }} {{ td.drug_name_as_written }}</span>
-          <span class="pp-senior-mini-time">
-            <span class="pp-dose-dots-inline" aria-hidden="true">
-              <span *ngFor="let dot of doseDots(td)" class="pp-dose-dot sm"></span>
-            </span>
-            {{ (td.snoozed_until || td.planned_at) | date:'h:mm a' }} · {{ doseRowStatus(td).label }}
-          </span>
-        </div>
+    </button>
+    <button type="button" class="pp-zero-read-btn mic" (click)="openChat.emit()">
+      <span class="pp-zero-read-ico"><ion-icon name="mic-outline"></ion-icon></span>
+      <div class="pp-zero-read-copy">
+        <strong>{{ t('zeroReadMicTitle') }}</strong>
+        <span>{{ t('zeroReadMicSub') }}</span>
       </div>
-    </div>
+    </button>
+  </div>
 
-    <div class="pp-senior-safety-box">
-      <form (ngSubmit)="checkSafety()" class="pp-inline-form">
-        <input class="pp-input" [(ngModel)]="safetyInput" name="seniorSafetyInput" [placeholder]="t('safetyInputPh')" />
-        <button type="submit" class="pp-primary-btn pp-btn-auto">{{ t('checkBtn') }}</button>
-      </form>
-      <div class="pp-senior-guardrail-card">
-        <ion-icon name="shield-checkmark-outline"></ion-icon>
-        <span>
-          {{ safetyResult ? formatSafetyMessage(safetyResult) : t('seniorSafetyDefault') }}
-        </span>
-      </div>
-    </div>
+  <div class="pp-senior-quick-actions">
+    <button type="button" class="pp-pill-btn guide" (click)="openGuide.emit()">
+      <ion-icon name="play-circle-outline"></ion-icon><span>{{ t('watchGuideBtn') }}</span>
+    </button>
+    <button type="button" class="pp-pill-btn emergency" (click)="openEmergency.emit()">
+      <ion-icon name="heart-outline"></ion-icon><span>{{ t('emergencyCardBtn') }}</span>
+    </button>
   </div>
 </div>
 
 <!-- =========================================================
-     STANDARD / CAREGIVER VIEW (Matches Screenshots 1, 2 & 4)
+     KIDS MODE VIEW (new-s5-kids: mascot, spoon/tablet visuals, stars, parent lock)
      ========================================================= -->
-<div *ngIf="!seniorMode" class="pp-today-layout">
+<div *ngIf="isKidsView" class="pp-kids-shell">
+  <div class="pp-kids-hero-row">
+    <app-pill-logo [size]="52"></app-pill-logo>
+    <div class="pp-kids-bubble">
+      <strong>Hi {{ firstName }}! {{ t('kidsGreetingMsg') }}</strong>
+      <span *ngIf="seniorTargetDose as kd">· {{ kd.drug_name_as_written }}</span>
+    </div>
+  </div>
+
+  <div *ngIf="kidsSection !== 'stars'" class="pp-kids-med-card">
+    <ng-container *ngIf="seniorTargetDose as kd; else kidsAllDone">
+      <h3>{{ kd.drug_name_as_written }} <span *ngIf="kd.strength">{{ kd.strength }}</span></h3>
+      <p>{{ pillDescription(kd) }} <span *ngIf="foodLabel(kd.food_timing)">· {{ foodLabel(kd.food_timing) }}</span></p>
+
+      <div class="pp-kids-visual-row">
+        <app-pill-visual
+          size="xl"
+          [form]="doseFormKey(kd)"
+          [shape]="kd.pill_shape"
+          [color]="kd.pill_color || 'pink'"
+        ></app-pill-visual>
+        <span class="pp-kids-times-x">&times;{{ doseUnitsFor(kd) }}</span>
+      </div>
+
+      <ng-container *ngIf="!isReadOnly && isActionable(kd)">
+        <button
+          type="button"
+          class="pp-kids-star-btn"
+          (pointerdown)="onKidsHoldStart(kd)"
+          (pointerup)="onKidsHoldEnd()"
+          (pointerleave)="onKidsHoldEnd()"
+          (pointercancel)="onKidsHoldEnd()"
+          (keydown.enter)="act(kd.id, 'taken', true)"
+        >
+          <span class="pp-kids-hold-fill" [style.width.%]="kidsHoldPct"></span>
+          <ion-icon name="star-outline"></ion-icon>
+          <span>{{ t('kidsDoneGetStarBtn') }}</span>
+        </button>
+        <div class="pp-kids-lock-hint">
+          <ion-icon name="lock-closed-outline"></ion-icon>
+          <span>{{ t('kidsParentLockHint') }}</span>
+        </div>
+      </ng-container>
+
+      <div *ngIf="!isActionable(kd)" class="pp-senior-upcoming-note">
+        <ion-icon name="time-outline"></ion-icon>
+        <span>{{ t('nextDue') }}: <strong>{{ (kd.snoozed_until || kd.planned_at) | date:'h:mm a' }}</strong></span>
+      </div>
+    </ng-container>
+
+    <ng-template #kidsAllDone>
+      <div class="pp-kids-visual-row">🌟</div>
+      <h3>{{ t('allDosesTakenNow') }}</h3>
+    </ng-template>
+  </div>
+
+  <!-- 7-Day Star Week Chart -->
+  <div class="pp-kids-stars-card">
+    <div class="pp-kids-stars-head">
+      <strong>{{ t('kidsMyStarWeek') }}</strong>
+      <span>{{ kidsStarsEarnedCount }} / 7 <ion-icon name="trophy-outline"></ion-icon></span>
+    </div>
+    <div class="pp-kids-stars-row">
+      <div *ngFor="let st of kidsWeekStars" class="pp-kids-star-day" [class.earned]="st.earned">
+        <ion-icon name="star-outline"></ion-icon>
+        <span>{{ st.label }}</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Next Upcoming Dose Strip for Kids -->
+  <div *ngIf="seniorNextUpcoming as nxt" class="pp-kids-next-card">
+    <app-pill-visual size="sm" [form]="doseFormKey(nxt)" [shape]="nxt.pill_shape" [color]="nxt.pill_color || 'pink'"></app-pill-visual>
+    <div class="pp-kids-next-copy">
+      <strong>{{ (nxt.snoozed_until || nxt.planned_at) | date:'h:mm a' }}</strong>
+      <span>{{ nxt.drug_name_as_written }} · {{ doseUnitsFor(nxt) }}</span>
+    </div>
+    <span class="pp-kids-later-chip">
+      <ion-icon [name]="slotIcon(nxt)"></ion-icon>
+      <span>{{ t('laterVisual') }}</span>
+    </span>
+  </div>
+</div>
+
+<!-- =========================================================
+     ADULT / CAREGIVER VIEW
+     ========================================================= -->
+<div *ngIf="!isSeniorView && !isKidsView" class="pp-today-layout">
   <div class="pp-today-main">
-    <!-- Greeting Header (Screenshot 1 & 2) -->
+    <!-- Greeting Header -->
     <div class="pp-greeting-row">
       <div>
         <h2 class="pp-greeting-title">{{ greetingTitle }}</h2>
         <div class="pp-greeting-date">{{ todayFormatted }}</div>
       </div>
-      <span *ngIf="isReadOnly" class="pp-view-only-pill">{{ t('viewOnlyPill') }}</span>
+      <div *ngIf="isReadOnly || isNative" class="pp-head-actions">
+        <span *ngIf="isReadOnly" class="pp-view-only-pill">{{ t('viewOnlyPill') }}</span>
+        <button
+          *ngIf="isNative"
+          type="button"
+          class="pp-pill-btn"
+          [class.on]="showAlarmDetails"
+          [class.warn]="hasAlarmWarning"
+          (click)="showAlarmDetails = !showAlarmDetails"
+        >
+          <ion-icon name="alarm-outline"></ion-icon><span>{{ t('alarmHealthBtn') }}</span>
+        </button>
+      </div>
     </div>
 
+    <!-- Meal Schedule Settings Drawer -->
+    <ng-container *ngTemplateOutlet="mealSettingsDrawer"></ng-container>
 
-    <!-- CAREGIVER VIEW-ONLY SUMMARY + MISSED ALERT (Matches Screenshot 2) -->
+    <!-- CAREGIVER VIEW-ONLY SUMMARY + MISSED ALERT -->
     <ng-container *ngIf="isReadOnly">
       <div class="pp-caregiver-summary">
         <strong>{{ t('dosesTakenOf', { taken: takenTodayCount, total: totalTodayCount }) }}</strong>
@@ -426,54 +534,60 @@
       </div>
     </ng-container>
 
-    <!-- PATIENT / MANAGER GRAPHICAL DASHBOARD HERO + NEXT DOSE CARD -->
+    <!-- PATIENT / MANAGER: NEXT DOSE FIRST + PROGRESS SUMMARY + COMPACT MORE TOOLS -->
     <ng-container *ngIf="!isReadOnly">
-      <div *ngIf="nextDose as nd" class="pp-next-focus-card">
+      <div *ngIf="nextDose as nd" class="pp-next-focus-card pp-next-focus-top">
         <div class="pp-next-card-head">
-          <span class="pp-next-med-ico"><ion-icon name="medkit-outline"></ion-icon></span>
+          <span class="pp-next-med-ico pill-svg">
+            <app-pill-visual size="md" [form]="doseFormKey(nd)" [shape]="nd.pill_shape" [color]="nd.pill_color"></app-pill-visual>
+          </span>
           <div class="pp-next-card-copy">
-            <div class="pp-next-overline">{{ t('nextDoseLabel') }}</div>
+            <div class="pp-next-overline">{{ t('nextDoseLabel') }} · {{ (nd.snoozed_until || nd.planned_at) | date:'h:mm a' }}</div>
             <div class="pp-next-title">
-              <span
-                *ngIf="nd.pill_color"
-                class="pp-pill-swatch inline"
-                [ngClass]="'shape-' + (nd.pill_shape || 'round')"
-                [style.background]="pillColorHex(nd.pill_color)"
-                [title]="(nd.pill_color || '') + ' ' + (nd.pill_shape || '')"
-              ></span>
               {{ nd.drug_name_as_written }} <span *ngIf="nd.strength">{{ nd.strength }}</span>
             </div>
-            <div class="pp-next-sub">{{ t('scheduledAsRx') }}</div>
+            <div class="pp-next-sub">{{ pillDescription(nd) }} · {{ t('scheduledAsRx') }}</div>
           </div>
         </div>
         <div class="pp-next-meta-row">
           <span class="pp-next-meta-chip">
-            <ion-icon name="alarm-outline"></ion-icon>
-            <span>{{ (nd.snoozed_until || nd.planned_at) | date:'h:mm a' }} · {{ slotLabel(nd) }}</span>
+            <ion-icon [name]="slotIcon(nd)"></ion-icon>
+            <span>{{ slotLabel(nd) }} · {{ (nd.snoozed_until || nd.planned_at) | date:'h:mm a' }}</span>
           </span>
           <span *ngIf="foodLabel(nd.food_timing)" class="pp-next-meta-chip food">
             <ion-icon name="restaurant-outline"></ion-icon>
             <span>{{ foodLabel(nd.food_timing) }}</span>
           </span>
         </div>
-        <button
-          type="button"
-          class="pp-dose-take-btn"
-          [class.bursting]="burstDoseId === nd.id"
-          (click)="act(nd.id, 'taken')"
-        >
-          <ion-icon name="checkmark-circle"></ion-icon>
-          <span>{{ t('iTookItVisual') }}</span>
-        </button>
-        <div class="pp-dose-secondary-row">
-          <button type="button" class="pp-dose-sec-btn" (click)="act(nd.id, 'snooze')">
-            <ion-icon name="time-outline"></ion-icon>
-            <span>{{ t('laterMinutesBtn', { min: 15 }) }}</span>
+
+        <div class="pp-next-labelled-actions">
+          <button
+            type="button"
+            class="pp-next-primary-take"
+            [class.bursting]="burstDoseId === nd.id"
+            (click)="act(nd.id, 'taken')"
+          >
+            <ion-icon name="checkmark-circle-outline"></ion-icon>
+            <span>{{ t('iTookItVisual') }}</span>
           </button>
-          <button type="button" class="pp-dose-sec-btn" (click)="act(nd.id, 'skip')">
-            <ion-icon name="close-circle-outline"></ion-icon>
-            <span>{{ t('skip') }}</span>
-          </button>
+          <div class="pp-next-sec-row">
+            <button
+              type="button"
+              class="pp-next-sec-btn"
+              (click)="act(nd.id, 'snooze')"
+            >
+              <ion-icon name="alarm-outline"></ion-icon>
+              <span>{{ t('later15mBtn') }}</span>
+            </button>
+            <button
+              type="button"
+              class="pp-next-sec-btn skip"
+              (click)="act(nd.id, 'skip')"
+            >
+              <ion-icon name="close-circle-outline"></ion-icon>
+              <span>{{ t('skipDoseBtn') }}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -564,36 +678,22 @@
         </div>
       </div>
 
+      <!-- Compact More Tools Row (keeps Next Dose top-of-screen while preserving quick actions) -->
+      <div class="pp-more-tools-row">
+        <button type="button" class="pp-pill-btn guide" (click)="openGuide.emit()">
+          <ion-icon name="play-circle-outline"></ion-icon><span>{{ t('watchGuideBtn') }}</span>
+        </button>
+        <button type="button" class="pp-pill-btn emergency" (click)="openEmergency.emit()">
+          <ion-icon name="heart-outline"></ion-icon><span>{{ t('emergencyCardBtn') }}</span>
+        </button>
+        <button type="button" class="pp-pill-btn wa" (click)="shareTodayWhatsApp()">
+          <ion-icon name="logo-whatsapp"></ion-icon><span>{{ t('shareWaTodayBtn') }}</span>
+        </button>
+        <button type="button" class="pp-pill-btn" [class.on]="showMealSettings" (click)="showMealSettings = !showMealSettings">
+          <ion-icon name="restaurant-outline"></ion-icon><span>{{ t('mealTimesBtn') }}</span>
+        </button>
+      </div>
     </ng-container>
-
-    <!-- Secondary tools sit below the dose card so the main action comes first -->
-    <div class="pp-more-actions-label">{{ t('moreToolsLbl') }}</div>
-    <div class="pp-head-actions pp-more-actions">
-      <button type="button" class="pp-pill-btn guide" (click)="openGuide.emit()">
-        <ion-icon name="play-circle-outline"></ion-icon><span>{{ t('watchGuideBtn') }}</span>
-      </button>
-      <button type="button" class="pp-pill-btn emergency" (click)="openEmergency.emit()">
-        <ion-icon name="heart-outline"></ion-icon><span>{{ t('emergencyCardBtn') }}</span>
-      </button>
-      <button type="button" class="pp-pill-btn wa" (click)="shareTodayWhatsApp()">
-        <ion-icon name="logo-whatsapp"></ion-icon><span>{{ t('shareWaTodayBtn') }}</span>
-      </button>
-      <button *ngIf="!isReadOnly" type="button" class="pp-pill-btn" [class.on]="showMealSettings" (click)="showMealSettings = !showMealSettings">
-        <ion-icon name="restaurant-outline"></ion-icon><span>{{ t('mealTimesBtn') }}</span>
-      </button>
-      <button
-        *ngIf="isNative"
-        type="button"
-        class="pp-pill-btn"
-        [class.on]="showAlarmDetails"
-        [class.warn]="hasAlarmWarning"
-        (click)="showAlarmDetails = !showAlarmDetails"
-      >
-        <ion-icon name="alarm-outline"></ion-icon><span>{{ t('alarmHealthBtn') }}</span>
-      </button>
-    </div>
-    <!-- Meal Schedule Settings Drawer -->
-    <ng-container *ngTemplateOutlet="mealSettingsDrawer"></ng-container>
 
     <!-- FIRST-TIME 3-STEP ONBOARDING CHECKLIST -->
     <div *ngIf="doses.length === 0 && !isReadOnly" class="pp-card pp-onboard-card">
@@ -701,14 +801,7 @@
         <div class="pp-checklist-card pp-slot-scene-list">
           <div *ngFor="let d of slot.items" class="pp-checklist-row" [class.overdue]="isOverdue(d)" [class.done]="d.status === 'taken'">
             <div class="pp-dose-visual-col">
-              <span class="pp-dose-form-emoji" aria-hidden="true">{{ doseFormEmoji(d) }}</span>
-              <span
-                *ngIf="d.pill_color || d.pill_shape"
-                class="pp-pill-swatch inline"
-                [ngClass]="'shape-' + (d.pill_shape || 'round')"
-                [style.background]="pillColorHex(d.pill_color)"
-                [title]="(d.pill_color || '') + ' ' + (d.pill_shape || '')"
-              ></span>
+              <app-pill-visual size="sm" [form]="doseFormKey(d)" [shape]="d.pill_shape" [color]="d.pill_color"></app-pill-visual>
             </div>
 
             <div class="pp-checklist-left">

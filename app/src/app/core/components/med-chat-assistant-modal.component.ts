@@ -264,37 +264,96 @@ interface SpeechRecognitionInstance {
             </button>
           </section>
 
-          <!-- STEP 2: Preview & Confirm Draft BEFORE Stock & Reminders Are Filled -->
+          <!-- STEP 2: Plain-Words Confirmation Card (new-s4-voice) + Inline Edit Toggle -->
           <section *ngIf="drafts.length > 0" class="pp-chat-draft-zone">
-            <div class="pp-draft-banner">
-              <ion-icon name="alert-circle-outline"></ion-icon>
-              <span>{{ t('chatStockPendingWarning') }}</span>
-            </div>
-
             <div *ngFor="let d of drafts; let i = index" class="pp-med-form pp-chat-draft-card">
-              <div class="pp-med-form-head">
-                <strong>{{ t('medicineLabel') }} {{ i + 1 }}</strong>
-                <div class="pp-badge-row">
+              <!-- PLAIN SUMMARY VIEW (default so non-technical/elder users see 4 crystal-clear rows) -->
+              <ng-container *ngIf="editingDraftIndex !== i">
+                <div class="pp-voice-plain-head">
+                  <div class="pp-inline" style="gap:7px;">
+                    <ion-icon name="sparkles-outline"></ion-icon>
+                    <strong>{{ t('voiceConfirmTitle') }}</strong>
+                  </div>
                   <button
-                    *ngIf="d.matched_existing_med_id"
                     type="button"
-                    class="pp-pill-btn"
-                    [class.on]="d.action_mode === 'refill'"
-                    (click)="toggleActionMode(d)"
+                    class="pp-icon-mini-speak"
+                    (click)="readDraftAloud(d)"
+                    [title]="t('listenBtn')"
+                    [attr.aria-label]="t('listenBtn')"
                   >
-                    <ion-icon name="refresh-outline"></ion-icon>
-                    <span>{{ d.action_mode === 'refill' ? t('chatModeRefill') : t('chatModeNew') }}</span>
-                  </button>
-                  <button
-                    *ngIf="drafts.length > 1"
-                    type="button"
-                    class="pp-link-btn danger"
-                    (click)="removeDraft(i)"
-                  >
-                    <ion-icon name="trash-outline"></ion-icon>
+                    <ion-icon name="volume-high-outline"></ion-icon>
                   </button>
                 </div>
-              </div>
+
+                <div class="pp-voice-plain-rows">
+                  <div class="pp-voice-plain-row">
+                    <span class="pp-vp-lbl"><ion-icon name="medkit-outline"></ion-icon> {{ t('voiceMedRowLbl') }}</span>
+                    <strong>{{ d.drug_name_as_written }} {{ d.strength }}</strong>
+                  </div>
+                  <div class="pp-voice-plain-row" *ngIf="d.action_mode === 'add'">
+                    <span class="pp-vp-lbl"><ion-icon name="sunny-outline"></ion-icon> {{ t('voiceWhenRowLbl') }}</span>
+                    <strong>{{ plainWhenSummary(d) }}</strong>
+                  </div>
+                  <div class="pp-voice-plain-row" *ngIf="d.action_mode === 'add'">
+                    <span class="pp-vp-lbl"><ion-icon name="restaurant-outline"></ion-icon> {{ t('voiceFoodRowLbl') }}</span>
+                    <strong>{{ plainFoodSummary(d) }}</strong>
+                  </div>
+                  <div class="pp-voice-plain-row">
+                    <span class="pp-vp-lbl"><ion-icon name="calendar-outline"></ion-icon> {{ t('voiceForRowLbl') }}</span>
+                    <strong>{{ plainForSummary(d) }}</strong>
+                  </div>
+                </div>
+
+                <div class="pp-voice-plain-actions">
+                  <button
+                    type="button"
+                    class="pp-voice-yes-save"
+                    [disabled]="saving || !canCommitStock"
+                    (click)="confirmAndFillStock()"
+                  >
+                    <ion-icon name="checkmark-circle-outline"></ion-icon>
+                    <span>{{ saving ? t('saving') : t('voiceYesSaveBtn') }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="pp-voice-change-btn"
+                    (click)="editingDraftIndex = i"
+                  >
+                    <ion-icon name="create-outline"></ion-icon>
+                    <span>{{ t('voiceChangeBtn') }}</span>
+                  </button>
+                </div>
+              </ng-container>
+
+              <!-- DETAILED EDITOR VIEW (opened via "Change") -->
+              <ng-container *ngIf="editingDraftIndex === i">
+                <div class="pp-med-form-head">
+                  <strong>{{ t('medicineLabel') }} {{ i + 1 }}</strong>
+                  <div class="pp-badge-row">
+                    <button type="button" class="pp-link-btn" (click)="editingDraftIndex = null">
+                      <ion-icon name="checkmark-outline"></ion-icon>
+                      <span>{{ t('voiceConfirmStep') }}</span>
+                    </button>
+                    <button
+                      *ngIf="d.matched_existing_med_id"
+                      type="button"
+                      class="pp-pill-btn"
+                      [class.on]="d.action_mode === 'refill'"
+                      (click)="toggleActionMode(d)"
+                    >
+                      <ion-icon name="refresh-outline"></ion-icon>
+                      <span>{{ d.action_mode === 'refill' ? t('chatModeRefill') : t('chatModeNew') }}</span>
+                    </button>
+                    <button
+                      *ngIf="drafts.length > 1"
+                      type="button"
+                      class="pp-link-btn danger"
+                      (click)="removeDraft(i)"
+                    >
+                      <ion-icon name="trash-outline"></ion-icon>
+                    </button>
+                  </div>
+                </div>
 
               <div *ngIf="d.action_mode === 'refill' && d.matched_existing_med_name" class="pp-alert pp-alert-ok" style="margin-bottom:8px;">
                 <ion-icon name="medkit-outline"></ion-icon>
@@ -404,16 +463,17 @@ interface SpeechRecognitionInstance {
                   <button type="button" class="pp-chip sm" (click)="applyQuickDays(d, 15)">15 {{ t('daysShort') }}</button>
                   <button type="button" class="pp-chip sm" (click)="applyQuickDays(d, 30)">30 {{ t('daysShort') }}</button>
                 </ng-container>
-                <button type="button" class="pp-chip sm" (click)="applyQuickQty(d, 10)">+10 {{ t('stockShort') }}</button>
-                <button type="button" class="pp-chip sm" (click)="applyQuickQty(d, 15)">+15 {{ t('stockShort') }}</button>
-                <button type="button" class="pp-chip sm" (click)="applyQuickQty(d, 30)">+30 {{ t('stockShort') }}</button>
-              </div>
+                  <button type="button" class="pp-chip sm" (click)="applyQuickQty(d, 10)">+10 {{ t('stockShort') }}</button>
+                  <button type="button" class="pp-chip sm" (click)="applyQuickQty(d, 15)">+15 {{ t('stockShort') }}</button>
+                  <button type="button" class="pp-chip sm" (click)="applyQuickQty(d, 30)">+30 {{ t('stockShort') }}</button>
+                </div>
+              </ng-container>
             </div>
 
             <div *ngIf="commitError" class="pp-alert pp-alert-error">{{ commitError }}</div>
             <div *ngIf="!canCommitStock" class="pp-alert pp-alert-warn">{{ t('chatViewerCannotSave') }}</div>
 
-            <div class="pp-confirm-icon-bar">
+            <div *ngIf="editingDraftIndex !== null || drafts.length > 1" class="pp-confirm-icon-bar">
               <button
                 type="button"
                 class="pp-circle-action-btn danger"
@@ -522,6 +582,7 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
   activePhotoDoctorName: string | null = null;
   messages: ChatMessageItem[] = [];
   drafts: EditableAssistantDraft[] = [];
+  editingDraftIndex: number | null = null;
   pendingLogDraft: LogActionDraftDto | null = null;
   pendingLabVitals: LabVitalDraftDto | null = null;
   canCommitStock = true;
@@ -899,6 +960,8 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
 
       if (res.medications && res.medications.length > 0) {
         this.drafts = res.medications.map((m) => this.toEditableDraft(m));
+        this.editingDraftIndex = null;
+        this.readDraftAloud(this.drafts[0]);
       }
     } catch (err: unknown) {
       const msg = (err as { error?: { detail?: string } })?.error?.detail || 'Could not process message.';
@@ -921,6 +984,41 @@ export class MedChatAssistantModalComponent implements OnChanges, OnDestroy {
     } finally {
       this.savingLog = false;
     }
+  }
+
+  plainWhenSummary(d: EditableAssistantDraft): string {
+    const slots: string[] = [];
+    if (d.morning) slots.push(this.t('morning'));
+    if (d.noon) slots.push(this.t('noon'));
+    if (d.night) slots.push(this.t('night'));
+    return slots.length > 0 ? slots.join(' · ') : this.t('errPickTime');
+  }
+
+  plainFoodSummary(d: EditableAssistantDraft): string {
+    switch (d.food_timing) {
+      case 'before_food':
+        return this.t('beforeFoodOpt');
+      case 'after_food':
+        return this.t('afterFoodOpt');
+      case 'with_food':
+        return this.t('withFoodOpt');
+      default:
+        return this.t('anyTimeOpt');
+    }
+  }
+
+  plainForSummary(d: EditableAssistantDraft): string {
+    if (d.action_mode === 'refill') {
+      return `+${d.quantity ?? 15} ${this.t('stockShort')}`;
+    }
+    const daysPart = d.duration_days ? `${d.duration_days} ${this.t('daysShort')}` : this.t('ongoing');
+    const qtyPart = d.quantity ? ` (${d.quantity} ${this.t('stockShort')})` : '';
+    return `${daysPart}${qtyPart}`;
+  }
+
+  readDraftAloud(d: EditableAssistantDraft): void {
+    const sentence = `${d.drug_name_as_written} ${d.strength || ''}, ${this.plainWhenSummary(d)}, ${this.plainFoodSummary(d)}, ${this.plainForSummary(d)}.`;
+    void this.hearText(sentence);
   }
 
   async saveExtractedLabVitals(): Promise<void> {
