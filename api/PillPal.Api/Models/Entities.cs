@@ -78,6 +78,8 @@ public sealed class Person
     public string PreferredLanguage { get; set; } = "en";
     public bool VoiceRemindersEnabled { get; set; } = true;
     public bool SeniorMode { get; set; } = false;
+    public string UiMode { get; set; } = "adult"; // adult | elder | child
+    public double TextScale { get; set; } = 1.0;
     public string BreakfastTime { get; set; } = "08:00";
     public string LunchTime { get; set; } = "13:00";
     public string DinnerTime { get; set; } = "20:00";

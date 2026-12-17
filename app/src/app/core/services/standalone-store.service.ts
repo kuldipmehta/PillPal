@@ -218,8 +218,12 @@ export class StandaloneStoreService {
   }
 
   private withMealDefaults(p: PersonDto): PersonDto {
+    const uiMode = p.ui_mode || (p.senior_mode ? 'elder' : 'adult');
     return {
       ...p,
+      ui_mode: uiMode,
+      senior_mode: uiMode === 'elder',
+      text_scale: p.text_scale && p.text_scale > 0 ? p.text_scale : 1.0,
       breakfast_time: p.breakfast_time || '08:00',
       lunch_time: p.lunch_time || '13:00',
       dinner_time: p.dinner_time || '20:00',
@@ -233,9 +237,20 @@ export class StandaloneStoreService {
     return this.load().persons.filter((p) => p.owner_user_id === user.id).map((p) => this.withMealDefaults(p));
   }
 
-  createPerson(token: string, payload: { display_name: string; timezone: string; preferred_language: string; senior_mode: boolean }): PersonDto {
+  createPerson(
+    token: string,
+    payload: {
+      display_name: string;
+      timezone: string;
+      preferred_language: string;
+      senior_mode: boolean;
+      ui_mode?: 'adult' | 'elder' | 'child';
+      text_scale?: number;
+    },
+  ): PersonDto {
     const user = this.me(token);
     const db = this.load();
+    const uiMode = payload.ui_mode || (payload.senior_mode ? 'elder' : 'adult');
     const person: PersonDto = this.withMealDefaults({
       id: this.uid(),
       owner_user_id: user.id,
@@ -243,7 +258,9 @@ export class StandaloneStoreService {
       timezone: payload.timezone,
       preferred_language: payload.preferred_language,
       voice_reminders_enabled: true,
-      senior_mode: payload.senior_mode,
+      senior_mode: uiMode === 'elder',
+      ui_mode: uiMode,
+      text_scale: payload.text_scale ?? (uiMode === 'elder' ? 1.15 : 1.0),
       your_role: 'patient',
       consent_active: true,
     });
@@ -275,6 +292,12 @@ export class StandaloneStoreService {
       payload.before_food_offset_minutes !== undefined ||
       payload.after_food_offset_minutes !== undefined;
     Object.assign(person, payload);
+    if (payload.ui_mode !== undefined) {
+      person.ui_mode = payload.ui_mode;
+      person.senior_mode = payload.ui_mode === 'elder';
+    } else if (payload.senior_mode !== undefined) {
+      person.ui_mode = payload.senior_mode ? 'elder' : (person.ui_mode === 'elder' ? 'adult' : person.ui_mode);
+    }
     const normalized = this.withMealDefaults(person);
     Object.assign(person, normalized);
 

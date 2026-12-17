@@ -6,6 +6,7 @@ import { Capacitor } from '@capacitor/core';
 import { IonIcon } from '@ionic/angular/standalone';
 import { LANGUAGES, LanguageCode, SPEECH_LOCALES, tr } from '../../core/i18n/translations';
 import { PillPalLogoComponent } from '../../core/components/pillpal-logo.component';
+import { PillVisualComponent } from '../../core/components/pill-visual.component';
 import {
   AdherenceHistoryDto,
   DoseEventDto,
@@ -21,7 +22,7 @@ import { AlarmDiagnostics, OfflineAlarmService } from '../../core/services/offli
 @Component({
   selector: 'app-today-routine',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonIcon, PillPalLogoComponent],
+  imports: [CommonModule, FormsModule, IonIcon, PillPalLogoComponent, PillVisualComponent],
   templateUrl: './today-routine.component.html',
 })
 export class TodayRoutineComponent implements OnChanges {
@@ -33,6 +34,10 @@ export class TodayRoutineComponent implements OnChanges {
   @Input() isReadOnly = false;
   @Input() viewMode: 'home' | 'today' = 'today';
   @Input() seniorMode = false;
+  @Input() uiMode: 'adult' | 'elder' | 'child' = 'adult';
+  @Input() kidsSection: 'today' | 'stars' = 'today';
+  @Input() emergencyContactName = 'Family';
+  @Input() emergencyContactPhone = '';
   @Input() lang: LanguageCode = 'en';
   @Input() refreshSeq = 0;
   @Output() personUpdated = new EventEmitter<PersonDto>();
@@ -47,9 +52,13 @@ export class TodayRoutineComponent implements OnChanges {
   @Output() openFamily = new EventEmitter<void>();
   @Output() openDoctor = new EventEmitter<void>();
   @Output() openAdd = new EventEmitter<void>();
+  @Output() openModePicker = new EventEmitter<void>();
 
   showAlarmDetails = false;
   takingSlotKey: string | null = null;
+  kidsHoldPct = 0;
+  private kidsHoldTimer: ReturnType<typeof setInterval> | null = null;
+  private kidsHoldDoseId: string | null = null;
 
   doses: DoseEventDto[] = [];
   medications: MedicationDto[] = [];
@@ -120,8 +129,16 @@ export class TodayRoutineComponent implements OnChanges {
     return this.medications.filter((m) => m.status === 'active').length;
   }
 
+  get isSeniorView(): boolean {
+    return this.uiMode === 'elder' || (this.seniorMode && this.uiMode !== 'child');
+  }
+
+  get isKidsView(): boolean {
+    return this.uiMode === 'child';
+  }
+
   get showWelcomeHome(): boolean {
-    return this.viewMode === 'home';
+    return !this.isSeniorView && !this.isKidsView && this.viewMode === 'home' && !this.skipWelcomeHome;
   }
 
   async chooseWelcomeTarget(target: 'self' | 'elder'): Promise<void> {
@@ -409,6 +426,93 @@ export class TodayRoutineComponent implements OnChanges {
     if (f.includes('inj')) return '💉';
     if (f.includes('inhal')) return '🌬️';
     return '💊';
+  }
+
+  doseFormKey(d: DoseEventDto): string {
+    return this.medForDose(d)?.form || 'tablet';
+  }
+
+  pillDescription(d: DoseEventDto): string {
+    const units = this.doseUnitsFor(d);
+    const formKey = `form_${this.doseFormKey(d)}`;
+    const formWord = this.t(formKey);
+    const colorKey = d.pill_color ? `color_${d.pill_color.toLowerCase()}` : '';
+    const colorWord = colorKey ? this.t(colorKey) : '';
+    const colorSeg = colorWord && colorWord !== colorKey ? `${colorWord.toLowerCase()} ` : '';
+    return `${units} ${colorSeg}${formWord.toLowerCase()}`.trim();
+  }
+
+  get seniorNextUpcoming(): DoseEventDto | null {
+    const cur = this.seniorTargetDose;
+    return this.todayOnlyDoses.find((d) => d.id !== cur?.id && (d.status === 'pending' || d.status === 'snoozed')) ?? null;
+  }
+
+  get kidsWeekStars(): Array<{ label: string; earned: boolean }> {
+    const now = new Date();
+    const events = this.history?.events || [];
+    const byDay = new Map<string, { taken: number; missed: number }>();
+    const keyOf = (dt: Date) => `${dt.getFullYear()}-${dt.getMonth()}-${dt.getDate()}`;
+
+    for (const ev of events) {
+      const dt = new Date(ev.planned_at);
+      const k = keyOf(dt);
+      const rec = byDay.get(k) || { taken: 0, missed: 0 };
+      if (ev.status === 'taken') rec.taken += 1;
+      else if (ev.status === 'missed' || ev.status === 'skipped') rec.missed += 1;
+      byDay.set(k, rec);
+    }
+
+    const todayK = keyOf(now);
+    const todayTakenAll = this.totalTodayCount > 0 && this.takenTodayCount === this.totalTodayCount;
+    const out: Array<{ label: string; earned: boolean }> = [];
+    for (let i = 6; i >= 0; i--) {
+      const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const k = keyOf(dt);
+      const rec = byDay.get(k);
+      const letter = dt.toLocaleDateString(this.locale, { weekday: 'narrow' });
+      const earned = k === todayK ? todayTakenAll : Boolean(rec && rec.taken > 0 && rec.missed === 0);
+      out.push({ label: letter, earned });
+    }
+    return out;
+  }
+
+  get kidsStarsEarnedCount(): number {
+    return this.kidsWeekStars.filter((s) => s.earned).length;
+  }
+
+  onKidsHoldStart(dose: DoseEventDto): void {
+    if (this.isReadOnly || !this.isActionable(dose)) return;
+    this.clearKidsHold();
+    this.kidsHoldDoseId = dose.id;
+    this.kidsHoldPct = 10;
+    const started = Date.now();
+    this.kidsHoldTimer = setInterval(() => {
+      const elapsed = Date.now() - started;
+      this.kidsHoldPct = Math.min(100, Math.round((elapsed / 900) * 100));
+      if (elapsed >= 900) {
+        const id = this.kidsHoldDoseId;
+        this.clearKidsHold();
+        if (id) {
+          void this.act(id, 'taken', true);
+        }
+      }
+    }, 45);
+  }
+
+  onKidsHoldEnd(): void {
+    if (this.kidsHoldDoseId && this.kidsHoldPct < 100) {
+      this.statusChanged.emit(this.t('kidsParentModeMsg'));
+    }
+    this.clearKidsHold();
+  }
+
+  private clearKidsHold(): void {
+    if (this.kidsHoldTimer) {
+      clearInterval(this.kidsHoldTimer);
+      this.kidsHoldTimer = null;
+    }
+    this.kidsHoldDoseId = null;
+    this.kidsHoldPct = 0;
   }
 
   get nextDueTimeLabel(): string {
@@ -861,17 +965,20 @@ export class TodayRoutineComponent implements OnChanges {
     }
   }
 
-  async act(doseId: string, action: 'taken' | 'snooze' | 'skip'): Promise<void> {
+  async act(doseId: string, action: 'taken' | 'snooze' | 'skip', fromKidsLock = false): Promise<void> {
     try {
       if (action === 'taken') {
         this.burstDoseId = doseId;
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(25);
+        }
         await new Promise((r) => setTimeout(r, 320));
       }
       const match = this.doses.find((d) => d.id === doseId);
       const label = match ? `${match.drug_name_as_written || ''} ${match.strength || ''}`.trim() : 'Medicine dose';
       await this.api.actOnDose(this.token, doseId, action, 15, this.personId, label);
       await this.refresh();
-      this.statusChanged.emit(this.t('doseMarkedMsg'));
+      this.statusChanged.emit(fromKidsLock ? this.t('kidsParentUnlockedToast') : this.t('doseMarkedMsg'));
     } catch (err: unknown) {
       this.errorOccurred.emit((err as { error?: { detail?: string } })?.error?.detail || 'Could not update dose.');
     } finally {

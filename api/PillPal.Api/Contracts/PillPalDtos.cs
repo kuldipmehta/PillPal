@@ -104,7 +104,9 @@ public sealed record PersonCreateRequest(
     string LunchTime = "13:00",
     string DinnerTime = "20:00",
     int BeforeFoodOffsetMinutes = 30,
-    int AfterFoodOffsetMinutes = 30);
+    int AfterFoodOffsetMinutes = 30,
+    string? UiMode = null,
+    double? TextScale = null);
 
 public sealed record PersonUpdateRequest(
     string? DisplayName = null,
@@ -116,7 +118,9 @@ public sealed record PersonUpdateRequest(
     string? LunchTime = null,
     string? DinnerTime = null,
     int? BeforeFoodOffsetMinutes = null,
-    int? AfterFoodOffsetMinutes = null);
+    int? AfterFoodOffsetMinutes = null,
+    string? UiMode = null,
+    double? TextScale = null);
 
 public sealed record PersonDto(
     string Id,
@@ -133,7 +137,9 @@ public sealed record PersonDto(
     string LunchTime = "13:00",
     string DinnerTime = "20:00",
     int BeforeFoodOffsetMinutes = 30,
-    int AfterFoodOffsetMinutes = 30);
+    int AfterFoodOffsetMinutes = 30,
+    string UiMode = "adult",
+    double TextScale = 1.0);
 
 public sealed record InviteMemberRequest(string Email, string Role, string RelationshipLabel = "family");
 

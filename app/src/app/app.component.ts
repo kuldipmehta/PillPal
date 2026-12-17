@@ -10,9 +10,10 @@ import {
   IonContent,
   IonIcon,
 } from '@ionic/angular/standalone';
-import { LANGUAGES, LanguageCode, tr } from './core/i18n/translations';
+import { LANGUAGES, LanguageCode, SPEECH_LOCALES, tr } from './core/i18n/translations';
 import { PillPalSelectComponent, SelectOption } from './core/components/pillpal-select.component';
 import { PillPalLogoComponent } from './core/components/pillpal-logo.component';
+import { PillVisualComponent } from './core/components/pill-visual.component';
 import { MedChatAssistantModalComponent } from './core/components/med-chat-assistant-modal.component';
 import { ModuleGuideModalComponent } from './core/components/module-guide-modal.component';
 import { UserProfileModalComponent } from './core/components/user-profile-modal.component';
@@ -50,6 +51,7 @@ import { TodayRoutineComponent } from './pages/today/today-routine.component';
     IonIcon,
     PillPalSelectComponent,
     PillPalLogoComponent,
+    PillVisualComponent,
     MedChatAssistantModalComponent,
     ModuleGuideModalComponent,
     UserProfileModalComponent,
@@ -92,8 +94,15 @@ export class AppComponent implements OnInit {
   user: UserDto | null = null;
   lang: LanguageCode = (localStorage.getItem('pillpal_lang') as LanguageCode) || 'en';
   seniorMode = false;
+  uiMode: 'adult' | 'elder' | 'child' = 'adult';
+  textScale = 1.0;
   darkMode = localStorage.getItem('pillpal_theme') === 'dark';
-  activeTab: 'home' | 'today' | 'prescriptions' | 'refills' | 'care' | 'history' = 'home';
+  activeTab: 'home' | 'today' | 'prescriptions' | 'refills' | 'care' | 'history' = 'today';
+  kidsViewTab: 'today' | 'stars' = 'today';
+  showModePicker = false;
+  draftUiMode: 'adult' | 'elder' | 'child' = 'adult';
+  draftTextScale = 1.0;
+  savingModePicker = false;
   activeGuide: GuideModuleId | null = null;
   showPassword = false;
   showConfirmPassword = false;
@@ -113,6 +122,29 @@ export class AppComponent implements OnInit {
   loadingEmergency = false;
   showMedChat = false;
   showAddSheet = false;
+  listeningAlarmDone = false;
+  safetyExpanded = !localStorage.getItem('pillpal_safety_seen');
+
+  get hasOverlayOpen(): boolean {
+    return (
+      this.showAddSheet ||
+      this.showModePicker ||
+      this.showEmergencyCard ||
+      this.showMedChat ||
+      this.showUserProfile ||
+      this.showSettings ||
+      this.showNotifications ||
+      this.showAboutApp ||
+      this.showPlans ||
+      Boolean(this.activeGuide) ||
+      Boolean(this.webAlarm)
+    );
+  }
+
+  toggleSafetyBanner(): void {
+    this.safetyExpanded = !this.safetyExpanded;
+    localStorage.setItem('pillpal_safety_seen', '1');
+  }
   medChatOcrContext: string | null = null;
   refreshSeq = 0;
   rxInitialMode: 'scan' | 'manual' | null = null;
@@ -440,6 +472,84 @@ export class AppComponent implements OnInit {
     void this.alarms.speakCustomText(al.speechText || al.body, this.lang, al.fallbackSpeech);
   }
 
+  get alarmEscalationTarget(): string {
+    const caregiver = this.members.find((m) => m.role !== 'patient' && m.consent_active);
+    if (caregiver) {
+      const rel = caregiver.relationship_label ? ` (${caregiver.relationship_label})` : '';
+      return `${caregiver.full_name}${rel}`;
+    }
+    return this.user?.emergency_contact_name || this.t('tabFamilyShort');
+  }
+
+  get headerEmergencyLabel(): string {
+    const name = (this.user?.emergency_contact_name || '').trim().split(/\s+/)[0];
+    return name || this.t('tabFamilyShort');
+  }
+
+  callEmergencyContact(): void {
+    const phone = (this.user?.emergency_contact_phone || '').trim();
+    if (!phone) {
+      void this.openEmergencyCard();
+      return;
+    }
+    window.location.href = `tel:${phone}`;
+  }
+
+  sayDoneOnAlarm(): void {
+    if (this.listeningAlarmDone || !this.webAlarm) return;
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        maxAlternatives: number;
+        onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        maxAlternatives: number;
+        onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+      };
+    };
+    const Ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!Ctor) {
+      void this.respondWebAlarm('taken');
+      return;
+    }
+    try {
+      const rec = new Ctor();
+      rec.lang = SPEECH_LOCALES[this.lang] || 'en-IN';
+      rec.interimResults = false;
+      rec.maxAlternatives = 3;
+      this.listeningAlarmDone = true;
+      rec.onresult = (ev) => {
+        const spoken = Array.from(ev.results?.[0] || [])
+          .map((alt) => (alt.transcript || '').toLowerCase())
+          .join(' ');
+        this.zone.run(() => {
+          this.listeningAlarmDone = false;
+          if (/later|snooze|wait|pachhi|bad/.test(spoken)) {
+            void this.respondWebAlarm('snooze');
+          } else {
+            void this.respondWebAlarm('taken');
+          }
+        });
+      };
+      rec.onerror = () => this.zone.run(() => (this.listeningAlarmDone = false));
+      rec.onend = () => this.zone.run(() => (this.listeningAlarmDone = false));
+      rec.start();
+    } catch {
+      this.listeningAlarmDone = false;
+      void this.respondWebAlarm('taken');
+    }
+  }
+
   get activePerson(): PersonDto | null {
     return this.persons.find((p) => p.id === this.activePersonId) ?? null;
   }
@@ -447,7 +557,7 @@ export class AppComponent implements OnInit {
   get currentPageTitle(): string {
     switch (this.activeTab) {
       case 'home':
-        return this.t('tabHome');
+        return this.t('todayTitle');
       case 'today':
         return this.t('todayTitle');
       case 'prescriptions':
@@ -495,23 +605,82 @@ export class AppComponent implements OnInit {
     return rel ? rel.charAt(0).toUpperCase() + rel.slice(1) : '';
   }
 
-  async toggleSeniorMode(): Promise<void> {
-    this.seniorMode = !this.seniorMode;
-    document.body.classList.toggle('senior-mode', this.seniorMode);
+  private applyProfilePresentation(person: PersonDto | null): void {
+    const mode = person?.ui_mode || (person?.senior_mode ? 'elder' : 'adult');
+    this.uiMode = mode;
+    this.seniorMode = mode === 'elder';
+    this.textScale = person?.text_scale && person.text_scale > 0 ? person.text_scale : mode === 'elder' ? 1.15 : 1.0;
+    document.body.classList.toggle('senior-mode', this.uiMode === 'elder');
+    document.body.classList.toggle('kids-mode', this.uiMode === 'child');
+    document.documentElement.style.setProperty('--pp-text-scale', String(this.textScale));
+  }
+
+  openModePicker(): void {
+    this.showSettings = false;
+    this.draftUiMode = this.uiMode;
+    this.draftTextScale = this.textScale;
+    this.showModePicker = true;
+  }
+
+  selectDraftMode(mode: 'child' | 'adult' | 'elder'): void {
+    this.draftUiMode = mode;
+    this.draftTextScale = mode === 'elder' ? 1.2 : mode === 'child' ? 1.05 : 1.0;
+    const spoken =
+      mode === 'child'
+        ? `${this.t('roleChildTitle')}. ${this.t('roleChildSub')}`
+        : mode === 'elder'
+          ? `${this.t('roleElderTitle')}. ${this.t('roleElderSub')}`
+          : `${this.t('roleAdultTitle')}. ${this.t('roleAdultSub')}`;
+    void this.alarms.speakCustomText(spoken, this.lang);
+  }
+
+  async saveModePicker(): Promise<void> {
+    if (this.savingModePicker) return;
+    this.savingModePicker = true;
+    try {
+      await this.setProfileMode(this.draftUiMode, this.draftTextScale);
+      if (this.activePersonId) {
+        localStorage.setItem(`pillpal_onboarded_${this.activePersonId}`, '1');
+      }
+      this.showModePicker = false;
+      this.setTab('today');
+    } finally {
+      this.savingModePicker = false;
+    }
+  }
+
+  async setProfileMode(mode: 'adult' | 'elder' | 'child', scale?: number): Promise<void> {
+    const nextScale = scale ?? (mode === 'elder' ? 1.2 : mode === 'child' ? 1.05 : 1.0);
+    this.uiMode = mode;
+    this.seniorMode = mode === 'elder';
+    this.textScale = nextScale;
+    document.body.classList.toggle('senior-mode', mode === 'elder');
+    document.body.classList.toggle('kids-mode', mode === 'child');
+    document.documentElement.style.setProperty('--pp-text-scale', String(nextScale));
+
     if (this.token && this.activePerson && this.activePerson.your_role !== 'viewer') {
       try {
-        await this.api.updatePerson(this.token, this.activePerson.id, { senior_mode: this.seniorMode });
+        const updated = await this.api.updatePerson(this.token, this.activePerson.id, {
+          ui_mode: mode,
+          senior_mode: mode === 'elder',
+          text_scale: nextScale,
+        });
+        this.persons = this.persons.map((p) => (p.id === updated.id ? updated : p));
       } catch {
-        // Keep local toggle responsive even if offline
+        // Keep local preference active even if offline
       }
     }
+  }
+
+  async toggleSeniorMode(): Promise<void> {
+    const nextMode: 'adult' | 'elder' = this.seniorMode ? 'adult' : 'elder';
+    await this.setProfileMode(nextMode);
   }
 
   onPersonUpdated(updated: PersonDto): void {
     this.persons = this.persons.map((p) => (p.id === updated.id ? updated : p));
     if (updated.id === this.activePersonId) {
-      this.seniorMode = Boolean(updated.senior_mode);
-      document.body.classList.toggle('senior-mode', this.seniorMode);
+      this.applyProfilePresentation(updated);
     }
   }
 
@@ -912,8 +1081,13 @@ export class AppComponent implements OnInit {
     if (!this.token || !this.activePersonId) return;
     const person = this.activePerson;
     if (person) {
-      this.seniorMode = person.senior_mode;
-      document.body.classList.toggle('senior-mode', this.seniorMode);
+      this.applyProfilePresentation(person);
+      const onboardedKey = `pillpal_onboarded_${person.id}`;
+      if (person.your_role !== 'viewer' && !localStorage.getItem(onboardedKey) && this.headerMeds.length === 0) {
+        this.draftUiMode = this.uiMode;
+        this.draftTextScale = this.textScale;
+        this.showModePicker = true;
+      }
     }
     const [mems, logs] = await Promise.all([
       this.api.listMembers(this.token, this.activePersonId),
@@ -922,6 +1096,10 @@ export class AppComponent implements OnInit {
     this.members = mems;
     this.auditLogs = logs;
     await this.loadHeaderAlerts();
+    if (person && person.your_role !== 'viewer' && this.headerMeds.length > 0) {
+      localStorage.setItem(`pillpal_onboarded_${person.id}`, '1');
+      this.showModePicker = false;
+    }
   }
 
   async loadHeaderAlerts(): Promise<void> {
