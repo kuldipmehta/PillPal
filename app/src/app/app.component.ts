@@ -112,6 +112,7 @@ export class AppComponent implements OnInit {
   emergencyMeds: MedicationDto[] = [];
   loadingEmergency = false;
   showMedChat = false;
+  showAddSheet = false;
   medChatOcrContext: string | null = null;
   refreshSeq = 0;
   rxInitialMode: 'scan' | 'manual' | null = null;
@@ -184,8 +185,25 @@ export class AppComponent implements OnInit {
     this.activeTab = tab;
     this.showSettings = false;
     this.showNotifications = false;
+    this.showAddSheet = false;
     void this.content?.scrollToTop(0);
     void this.loadHeaderAlerts();
+  }
+
+  openAddSheet(): void {
+    if (this.activePerson?.your_role === 'viewer') return;
+    this.showSettings = false;
+    this.showNotifications = false;
+    this.showAddSheet = true;
+  }
+
+  chooseAddMethod(method: 'scan' | 'voice' | 'manual'): void {
+    this.showAddSheet = false;
+    if (method === 'voice') {
+      this.openMedChat();
+      return;
+    }
+    this.openPrescriptionsTab(method);
   }
 
   openPrescriptionsTab(mode?: 'scan' | 'manual' | void): void {

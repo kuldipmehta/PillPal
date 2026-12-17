@@ -43,6 +43,13 @@ export class TodayRoutineComponent implements OnChanges {
   @Output() openPrescriptions = new EventEmitter<'scan' | 'manual' | void>();
   @Output() openEmergency = new EventEmitter<void>();
   @Output() openToday = new EventEmitter<void>();
+  @Output() openRefills = new EventEmitter<void>();
+  @Output() openFamily = new EventEmitter<void>();
+  @Output() openDoctor = new EventEmitter<void>();
+  @Output() openAdd = new EventEmitter<void>();
+
+  showAlarmDetails = false;
+  takingSlotKey: string | null = null;
 
   doses: DoseEventDto[] = [];
   medications: MedicationDto[] = [];
@@ -338,6 +345,72 @@ export class TodayRoutineComponent implements OnChanges {
     });
   }
 
+  get daySlotGroups(): Array<{
+    key: 'morning' | 'noon' | 'night';
+    label: string;
+    icon: string;
+    tone: 'morning' | 'noon' | 'night';
+    items: DoseEventDto[];
+    actionableItems: DoseEventDto[];
+    takenCount: number;
+    allDone: boolean;
+    nextTimeLabel: string;
+  }> {
+    const defs: Array<{ key: 'morning' | 'noon' | 'night'; label: string; icon: string; match: (h: number) => boolean }> = [
+      { key: 'morning', label: this.t('morning'), icon: 'partly-sunny-outline', match: (h) => h < 12 },
+      { key: 'noon', label: this.t('noon'), icon: 'sunny-outline', match: (h) => h >= 12 && h < 17 },
+      { key: 'night', label: this.t('night'), icon: 'moon-outline', match: (h) => h >= 17 },
+    ];
+    return defs
+      .map((slot) => {
+        const items = this.todayOnlyDoses.filter((d) => slot.match(new Date(d.planned_at).getHours()));
+        const actionableItems = !this.isReadOnly ? items.filter((d) => this.isActionable(d)) : [];
+        const takenCount = items.filter((d) => d.status === 'taken').length;
+        const firstDt = items[0] ? new Date(items[0].snoozed_until || items[0].planned_at) : null;
+        return {
+          key: slot.key,
+          label: slot.label,
+          icon: slot.icon,
+          tone: slot.key,
+          items,
+          actionableItems,
+          takenCount,
+          allDone: items.length > 0 && takenCount === items.length,
+          nextTimeLabel: firstDt ? firstDt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
+        };
+      })
+      .filter((g) => g.items.length > 0);
+  }
+
+  get upcomingLaterGroups(): Array<{ label: string; items: DoseEventDto[] }> {
+    if (this.todayOnlyDoses.length === 0) return [];
+    const todayIds = new Set(this.todayOnlyDoses.map((d) => d.id));
+    return this.doseGroups.filter((g) => g.items.some((i) => !todayIds.has(i.id)));
+  }
+
+  medForDose(d: DoseEventDto): MedicationDto | undefined {
+    return this.medications.find((m) => m.id === d.medication_id);
+  }
+
+  doseUnitsFor(d: DoseEventDto): number {
+    const u = this.medForDose(d)?.dose_units_per_intake;
+    return u && u > 0 ? Math.min(5, Math.max(1, Math.round(u))) : 1;
+  }
+
+  doseDots(d: DoseEventDto): number[] {
+    return Array.from({ length: this.doseUnitsFor(d) }, (_, i) => i);
+  }
+
+  doseFormEmoji(d: DoseEventDto): string {
+    const f = (this.medForDose(d)?.form || '').toLowerCase();
+    if (f.includes('cap')) return '🧪';
+    if (f.includes('syrup') || f.includes('liq')) return '🧴';
+    if (f.includes('drop')) return '💧';
+    if (f.includes('inj')) return '💉';
+    if (f.includes('inhal')) return '🌬️';
+    return '💊';
+  }
+
   get nextDueTimeLabel(): string {
     const nd = this.nextDose;
     if (!nd) return '';
@@ -626,6 +699,17 @@ export class TodayRoutineComponent implements OnChanges {
     return this.alarmDiagnostics.platform === 'android' && this.alarmDiagnostics.fullScreenIntentStatus === 'denied';
   }
 
+  get hasAlarmWarning(): boolean {
+    return (
+      this.notificationsBlocked ||
+      this.exactAlarmsBlocked ||
+      this.fullScreenIntentBlocked ||
+      this.batteryRestricted ||
+      this.alarmsMissing ||
+      Boolean(this.alarmDiagnostics.lastError)
+    );
+  }
+
   foodLabel(f: string | undefined): string {
     switch (f) {
       case 'before_food':
@@ -792,6 +876,25 @@ export class TodayRoutineComponent implements OnChanges {
       this.errorOccurred.emit((err as { error?: { detail?: string } })?.error?.detail || 'Could not update dose.');
     } finally {
       if (this.burstDoseId === doseId) this.burstDoseId = null;
+    }
+  }
+
+  async takeSlotAll(slotKey: string, items: DoseEventDto[]): Promise<void> {
+    if (this.isReadOnly || this.takingSlotKey) return;
+    const actionable = items.filter((d) => this.isActionable(d));
+    if (actionable.length === 0) return;
+    this.takingSlotKey = slotKey;
+    try {
+      for (const d of actionable) {
+        const label = `${d.drug_name_as_written || ''} ${d.strength || ''}`.trim() || 'Medicine dose';
+        await this.api.actOnDose(this.token, d.id, 'taken', 15, this.personId, label);
+      }
+      await this.refresh();
+      this.statusChanged.emit(this.t('doseMarkedMsg'));
+    } catch (err: unknown) {
+      this.errorOccurred.emit((err as { error?: { detail?: string } })?.error?.detail || 'Could not update doses.');
+    } finally {
+      this.takingSlotKey = null;
     }
   }
 

@@ -8123,3 +8123,771 @@ body.dark-mode .pp-welcome-skip-btn:hover {
     align-items: stretch;
   }
 }
+
+/* =========================================================
+   UNIVERSAL + ZERO-READING UI REDESIGN
+   ========================================================= */
+
+/* Desktop Sidebar Primary (+ Add Medicine) CTA */
+.pp-side-add-cta {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #0d7a70 0%, #0f9b8e 100%);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 8px 18px rgba(13, 122, 112, 0.25);
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.pp-side-add-cta ion-icon {
+  font-size: 19px;
+}
+
+.pp-side-add-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px rgba(13, 122, 112, 0.32);
+}
+
+/* Mobile Care Hub Sub-Tabs (Family | Refills | Doctor) */
+.pp-care-subtabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 14px;
+  padding: 5px;
+  border-radius: 14px;
+  background: #edf4f2;
+  border: 1px solid #d5e4e0;
+}
+
+.pp-care-subtab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #46605c;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pp-care-subtab ion-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.pp-care-subtab.active {
+  background: #ffffff;
+  color: #0d7a70;
+  box-shadow: 0 2px 8px rgba(12, 34, 32, 0.08);
+}
+
+@media (min-width: 900px) {
+  .pp-care-subtabs {
+    display: none;
+  }
+}
+
+/* Universal 5-Slot Mobile Bottom Bar with Raised Center (+) Button */
+.pp-bottom-tabs-universal {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  overflow: visible !important;
+  padding-top: 6px;
+}
+
+.pp-bottom-fab-slot {
+  border: 0;
+  background: transparent;
+  padding: 0 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  color: #0d7a70;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  position: relative;
+  margin-top: -18px;
+}
+
+.pp-bottom-fab-circle {
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #0d7a70 0%, #14b8a6 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 20px rgba(13, 122, 112, 0.36);
+  border: 3px solid #ffffff;
+  transition: transform 0.16s ease;
+}
+
+.pp-bottom-fab-circle ion-icon {
+  font-size: 25px;
+}
+
+.pp-bottom-fab-slot:active .pp-bottom-fab-circle {
+  transform: scale(0.94);
+}
+
+@media (max-width: 899px) {
+  .pp-chat-fab {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Slide-up (+) Add Prescription / Medicine Action Sheet */
+.pp-add-sheet-backdrop {
+  align-items: flex-end;
+  padding: 0;
+}
+
+.pp-add-sheet {
+  width: 100%;
+  max-width: 540px;
+  margin: 0 auto;
+  background: #ffffff;
+  border-radius: 24px 24px 0 0;
+  padding: 12px 18px calc(22px + env(safe-area-inset-bottom));
+  box-shadow: 0 -14px 40px rgba(12, 34, 32, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 680px) {
+  .pp-add-sheet-backdrop {
+    align-items: center;
+    padding: 20px;
+  }
+
+  .pp-add-sheet {
+    border-radius: 24px;
+    padding: 18px 22px 22px;
+  }
+}
+
+.pp-add-sheet-handle {
+  width: 42px;
+  height: 4px;
+  border-radius: 999px;
+  background: #cbd8d5;
+  margin: 0 auto 2px;
+}
+
+.pp-add-sheet-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: #102624;
+}
+
+/* Home Launchpad All-Sections Shortcuts Card */
+.pp-home-shortcuts-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pp-home-shortcut {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 12px 6px;
+  border-radius: 14px;
+  border: 1px solid #d7e6e2;
+  background: #f6fbf9;
+  color: #163633;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+
+.pp-home-shortcut ion-icon {
+  font-size: 20px;
+  color: #0d7a70;
+}
+
+.pp-home-shortcut.primary {
+  background: #e6f7f4;
+  border-color: #79cfc4;
+  color: #0b645c;
+}
+
+.pp-home-shortcut:hover {
+  border-color: #0d7a70;
+  background: #ebf7f5;
+}
+
+/* 3-Step Guided Manual Medicine Wizard */
+.pp-wizard-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.pp-wizard-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pp-wizard-step {
+  padding: 8px 6px;
+  border-radius: 10px;
+  border: 1px solid #d7e6e2;
+  background: #f5faf8;
+  color: #55706c;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pp-wizard-step.active {
+  background: #e6f7f4;
+  border-color: #0d7a70;
+  color: #0b645c;
+  font-weight: 800;
+}
+
+.pp-wizard-step.done {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #047857;
+}
+
+.pp-wizard-track {
+  height: 5px;
+  border-radius: 999px;
+  background: #e3eeeb;
+  overflow: hidden;
+}
+
+.pp-wizard-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0d7a70 0%, #14b8a6 100%);
+  transition: width 0.22s ease;
+}
+
+.pp-wizard-mode-toggle {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 4px;
+}
+
+.pp-wizard-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+/* Visual Medicine Type Emoji Grid */
+.pp-visual-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pp-visual-form-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 6px;
+  border-radius: 12px;
+  border: 1.5px solid #d7e6e2;
+  background: #f8fbfa;
+  color: #173431;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pp-vf-emoji {
+  font-size: 21px;
+  line-height: 1.1;
+}
+
+.pp-visual-form-btn.on {
+  background: #e6f7f4;
+  border-color: #0d7a70;
+  color: #0a5f57;
+  box-shadow: 0 3px 10px rgba(13, 122, 112, 0.14);
+}
+
+/* Today Illustrated Time-Slot Scene Cards + 1-Tap Take All */
+.pp-slot-scenes-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.pp-slot-scene-card {
+  border-radius: 18px;
+  border: 1px solid #d9e7e4;
+  background: #ffffff;
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(14, 38, 36, 0.05);
+}
+
+.pp-slot-scene-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #f5fbf9;
+  border-bottom: 1px solid #e2eeeb;
+}
+
+.pp-slot-scene-card.scene-morning .pp-slot-scene-head {
+  background: linear-gradient(90deg, #fff9ec 0%, #ffffff 100%);
+}
+
+.pp-slot-scene-card.scene-noon .pp-slot-scene-head {
+  background: linear-gradient(90deg, #fff5eb 0%, #ffffff 100%);
+}
+
+.pp-slot-scene-card.scene-night .pp-slot-scene-head {
+  background: linear-gradient(90deg, #eff4ff 0%, #ffffff 100%);
+}
+
+.pp-slot-scene-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pp-slot-scene-title strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  color: #102a27;
+}
+
+.pp-slot-scene-sub {
+  display: block;
+  font-size: 12px;
+  color: #56706c;
+  font-weight: 600;
+}
+
+.pp-slot-take-all-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: #0d7a70;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(13, 122, 112, 0.24);
+}
+
+.pp-slot-take-all-btn:disabled {
+  opacity: 0.65;
+}
+
+.pp-slot-all-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.pp-slot-scene-list {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.pp-checklist-row.done {
+  opacity: 0.72;
+}
+
+.pp-dose-visual-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 34px;
+  flex-shrink: 0;
+}
+
+.pp-dose-form-emoji {
+  font-size: 19px;
+  line-height: 1;
+}
+
+.pp-dose-dots-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 2px;
+}
+
+.pp-dose-dot {
+  display: inline-block;
+  border-radius: 999px;
+  background: #0d7a70;
+}
+
+.pp-dose-dot.sm {
+  width: 7px;
+  height: 7px;
+}
+
+.pp-dose-dot.lg {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #99f6e4;
+}
+
+/* Senior Mode: Zero-Reading Picture + Voice UI */
+.pp-senior-pill-visual {
+  width: 68px;
+  height: 68px;
+  border-radius: 20px;
+  background: #e6f7f4;
+  border: 2px solid #99f6e4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.pp-senior-form-emoji {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.pp-pill-swatch.senior {
+  width: 24px;
+  height: 14px;
+  border: 2px solid rgba(16, 42, 39, 0.25);
+}
+
+.pp-senior-scene-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+
+.pp-senior-slot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  background: #f0f9ff;
+  color: #0c4a6e;
+}
+
+.pp-senior-slot-badge.slot-morning {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.pp-senior-slot-badge.slot-noon {
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+.pp-senior-slot-badge.slot-night {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.pp-senior-dots-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.pp-senior-dose-qty {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0d7a70;
+  margin-left: 4px;
+}
+
+.pp-zero-read-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.pp-zero-read-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px;
+  border-radius: 16px;
+  border: 2px solid transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease;
+}
+
+.pp-zero-read-btn:active {
+  transform: scale(0.98);
+}
+
+.pp-zero-read-btn.cam {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1e3a8a;
+}
+
+.pp-zero-read-btn.mic {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.pp-zero-read-ico {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  background: rgba(255, 255, 255, 0.86);
+  flex-shrink: 0;
+}
+
+.pp-zero-read-copy strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.pp-zero-read-copy span {
+  display: block;
+  font-size: 12px;
+  opacity: 0.85;
+  margin-top: 2px;
+  line-height: 1.25;
+}
+
+.pp-pill-btn.warn {
+  border-color: #f59e0b;
+  color: #b45309;
+  background: #fffbeb;
+}
+
+@media (max-width: 560px) {
+  .pp-zero-read-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* =========================================================
+   DARK MODE OVERRIDES FOR UNIVERSAL + ZERO-READING UI
+   ========================================================= */
+body.dark-mode .pp-care-subtabs {
+  background: #102024;
+  border-color: var(--pp-border);
+}
+
+body.dark-mode .pp-care-subtab {
+  color: #9ab3b0;
+}
+
+body.dark-mode .pp-care-subtab.active {
+  background: #1b3439;
+  color: #5eead4;
+}
+
+body.dark-mode .pp-bottom-fab-slot {
+  color: #5eead4;
+}
+
+body.dark-mode .pp-bottom-fab-circle {
+  border-color: #0b1619;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+}
+
+body.dark-mode .pp-add-sheet {
+  background: #132226;
+  border-top: 1px solid var(--pp-border);
+  box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.6);
+}
+
+body.dark-mode .pp-add-sheet-handle {
+  background: #335256;
+}
+
+body.dark-mode .pp-add-sheet-title {
+  color: #ecfdf5;
+}
+
+body.dark-mode .pp-home-shortcut {
+  background: #14282c;
+  border-color: var(--pp-border);
+  color: #e6f4f1;
+}
+
+body.dark-mode .pp-home-shortcut.primary {
+  background: #133938;
+  border-color: #2dd4bf;
+  color: #5eead4;
+}
+
+body.dark-mode .pp-home-shortcut ion-icon {
+  color: #5eead4;
+}
+
+body.dark-mode .pp-home-shortcut:hover {
+  background: #1a3338;
+  border-color: #2dd4bf;
+}
+
+body.dark-mode .pp-wizard-step {
+  background: #132529;
+  border-color: var(--pp-border);
+  color: #9ab3b0;
+}
+
+body.dark-mode .pp-wizard-step.active {
+  background: #143638;
+  border-color: #2dd4bf;
+  color: #5eead4;
+}
+
+body.dark-mode .pp-wizard-step.done {
+  background: #113228;
+  border-color: #34d399;
+  color: #6ee7b7;
+}
+
+body.dark-mode .pp-wizard-track {
+  background: #1b3135;
+}
+
+body.dark-mode .pp-visual-form-btn {
+  background: #132529;
+  border-color: var(--pp-border);
+  color: #e6f4f1;
+}
+
+body.dark-mode .pp-visual-form-btn.on {
+  background: #143839;
+  border-color: #2dd4bf;
+  color: #5eead4;
+}
+
+body.dark-mode .pp-slot-scene-card {
+  background: #132226;
+  border-color: var(--pp-border);
+}
+
+body.dark-mode .pp-slot-scene-head,
+body.dark-mode .pp-slot-scene-card.scene-morning .pp-slot-scene-head,
+body.dark-mode .pp-slot-scene-card.scene-noon .pp-slot-scene-head,
+body.dark-mode .pp-slot-scene-card.scene-night .pp-slot-scene-head {
+  background: #172b30;
+  border-bottom-color: var(--pp-border);
+}
+
+body.dark-mode .pp-slot-scene-title strong {
+  color: #f0fdfa;
+}
+
+body.dark-mode .pp-slot-scene-sub {
+  color: #9ab3b0;
+}
+
+body.dark-mode .pp-slot-all-done {
+  background: #143326;
+  color: #6ee7b7;
+}
+
+body.dark-mode .pp-dose-dot {
+  background: #5eead4;
+}
+
+body.dark-mode .pp-senior-pill-visual {
+  background: #143236;
+  border-color: #2dd4bf;
+}
+
+body.dark-mode .pp-senior-dose-qty {
+  color: #5eead4;
+}
+
+body.dark-mode .pp-zero-read-btn.cam {
+  background: #172844;
+  border-color: #60a5fa;
+  color: #dbeafe;
+}
+
+body.dark-mode .pp-zero-read-btn.mic {
+  background: #13342c;
+  border-color: #34d399;
+  color: #d1fae5;
+}
+
+body.dark-mode .pp-zero-read-ico {
+  background: rgba(11, 22, 25, 0.72);
+}
+
+body.dark-mode .pp-pill-btn.warn {
+  background: #33240f;
+  border-color: #f59e0b;
+  color: #fcd34d;
+}

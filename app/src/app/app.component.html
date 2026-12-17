@@ -331,6 +331,14 @@
           </div>
 
           <nav class="pp-side-nav">
+            <button
+              *ngIf="activePerson.your_role !== 'viewer'"
+              type="button"
+              class="pp-side-add-cta"
+              (click)="openAddSheet()"
+            >
+              <ion-icon name="add-circle-outline"></ion-icon><span>{{ t('addSideBtn') }}</span>
+            </button>
             <button type="button" class="pp-side-btn" [class.active]="activeTab === 'home'" (click)="setTab('home')">
               <ion-icon name="home-outline"></ion-icon><span>{{ t('tabHome') }}</span>
             </button>
@@ -338,7 +346,7 @@
               <ion-icon name="time-outline"></ion-icon><span>{{ t('tabToday') }}</span>
             </button>
             <button type="button" class="pp-side-btn" [class.active]="activeTab === 'prescriptions'" (click)="setTab('prescriptions')">
-              <ion-icon name="document-text-outline"></ion-icon><span>{{ t('tabPrescriptions') }}</span>
+              <ion-icon name="medkit-outline"></ion-icon><span>{{ t('tabRxShort') }}</span>
             </button>
             <button type="button" class="pp-side-btn" [class.active]="activeTab === 'refills'" (click)="setTab('refills')">
               <ion-icon name="calendar-outline"></ion-icon><span>{{ t('tabRefills') }}</span>
@@ -713,6 +721,10 @@
               (openPrescriptions)="openPrescriptionsTab($event)"
               (openEmergency)="openEmergencyCard()"
               (openToday)="setTab('today')"
+              (openRefills)="setTab('refills')"
+              (openFamily)="setTab('care')"
+              (openDoctor)="setTab('history')"
+              (openAdd)="openAddSheet()"
             ></app-today-routine>
 
             <app-prescription-verify
@@ -729,6 +741,19 @@
               (openGuide)="activeGuide = 'prescriptions'"
               (openChat)="openMedChat($event)"
             ></app-prescription-verify>
+
+            <!-- Mobile Care Hub Switcher (Family · Refills · Doctor Report in 1 tap) -->
+            <div *ngIf="activePerson && (activeTab === 'care' || activeTab === 'refills' || activeTab === 'history')" class="pp-care-subtabs no-print">
+              <button type="button" class="pp-care-subtab" [class.active]="activeTab === 'care'" (click)="setTab('care')">
+                <ion-icon name="people-outline"></ion-icon><span>{{ t('tabFamilyShort') }}</span>
+              </button>
+              <button type="button" class="pp-care-subtab" [class.active]="activeTab === 'refills'" (click)="setTab('refills')">
+                <ion-icon name="calendar-outline"></ion-icon><span>{{ t('tabRefillsShort') }}</span>
+              </button>
+              <button type="button" class="pp-care-subtab" [class.active]="activeTab === 'history'" (click)="setTab('history')">
+                <ion-icon name="document-text-outline"></ion-icon><span>{{ t('tabDoctorShort') }}</span>
+              </button>
+            </div>
 
             <app-refills-visits
               *ngIf="activePerson && activeTab === 'refills' && token"
@@ -860,27 +885,86 @@
         </div>
       </div>
 
-      <!-- Fixed 6-Icon Mobile Bottom Tab Bar -->
-      <nav *ngIf="activePerson" slot="fixed" class="pp-bottom-tabs no-print">
+      <!-- Fixed Universal 5-Slot Mobile Bottom Tab Bar with Raised Center (+) Add Button -->
+      <nav *ngIf="activePerson" slot="fixed" class="pp-bottom-tabs pp-bottom-tabs-universal no-print">
         <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'home'" (click)="setTab('home')">
           <ion-icon name="home-outline"></ion-icon><span>{{ t('tabHome') }}</span>
         </button>
         <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'today'" (click)="setTab('today')">
           <ion-icon name="time-outline"></ion-icon><span>{{ t('tabToday') }}</span>
         </button>
+        <button
+          *ngIf="activePerson.your_role !== 'viewer'; else viewerRefillsCenterTab"
+          type="button"
+          class="pp-bottom-fab-slot"
+          (click)="openAddSheet()"
+          [attr.aria-label]="t('addSheetTitle')"
+        >
+          <span class="pp-bottom-fab-circle"><ion-icon name="add-outline"></ion-icon></span>
+          <span>{{ t('addCenterBtn') }}</span>
+        </button>
+        <ng-template #viewerRefillsCenterTab>
+          <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'refills'" (click)="setTab('refills')">
+            <ion-icon name="calendar-outline"></ion-icon><span>{{ t('tabRefillsShort') }}</span>
+          </button>
+        </ng-template>
         <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'prescriptions'" (click)="setTab('prescriptions')">
           <ion-icon name="medkit-outline"></ion-icon><span>{{ t('tabRxShort') }}</span>
         </button>
-        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'refills'" (click)="setTab('refills')">
-          <ion-icon name="calendar-outline"></ion-icon><span>{{ t('tabRefillsShort') }}</span>
-        </button>
-        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'care'" (click)="setTab('care')">
-          <ion-icon name="people-outline"></ion-icon><span>{{ t('tabFamilyShort') }}</span>
-        </button>
-        <button type="button" class="pp-bottom-btn" [class.active]="activeTab === 'history'" (click)="setTab('history')">
-          <ion-icon name="document-text-outline"></ion-icon><span>{{ t('tabDoctorShort') }}</span>
+        <button
+          type="button"
+          class="pp-bottom-btn"
+          [class.active]="activeTab === 'care' || activeTab === 'refills' || activeTab === 'history'"
+          (click)="setTab('care')"
+        >
+          <ion-icon name="people-outline"></ion-icon><span>{{ t('tabCareShort') }}</span>
         </button>
       </nav>
+
+      <!-- UNIVERSAL (+) ADD PRESCRIPTION / MEDICINE ACTION SHEET -->
+      <div *ngIf="showAddSheet" class="pp-guide-backdrop pp-add-sheet-backdrop" (click)="showAddSheet = false">
+        <div class="pp-add-sheet" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+          <div class="pp-add-sheet-handle"></div>
+          <div class="pp-card-head pp-card-head-nowrap" style="margin-bottom:4px;">
+            <div style="flex:1;min-width:0;">
+              <h3 class="pp-add-sheet-title">{{ t('addSheetTitle') }}</h3>
+              <p class="pp-muted-sm" style="margin:2px 0 0;">{{ t('addSheetSub') }}</p>
+            </div>
+            <button type="button" class="pp-close-btn" style="flex-shrink:0;" (click)="showAddSheet = false" aria-label="Close">
+              <ion-icon name="close-outline"></ion-icon>
+            </button>
+          </div>
+
+          <div class="pp-welcome-action-list">
+            <button type="button" class="pp-welcome-action primary" (click)="chooseAddMethod('scan')">
+              <span class="pp-welcome-act-ico"><ion-icon name="camera-outline"></ion-icon></span>
+              <div class="pp-welcome-act-copy">
+                <strong>{{ t('homeScanRxTitle') }}</strong>
+                <span>{{ t('homeScanRxSub') }}</span>
+              </div>
+              <span class="pp-welcome-badge">{{ t('homeFastestBadge') }}</span>
+            </button>
+
+            <button type="button" class="pp-welcome-action" (click)="chooseAddMethod('voice')">
+              <span class="pp-welcome-act-ico"><ion-icon name="mic-outline"></ion-icon></span>
+              <div class="pp-welcome-act-copy">
+                <strong>{{ t('homeVoiceTitle') }}</strong>
+                <span>{{ t('homeVoiceSub') }}</span>
+              </div>
+              <ion-icon name="chevron-forward-outline" class="pp-welcome-chev"></ion-icon>
+            </button>
+
+            <button type="button" class="pp-welcome-action" (click)="chooseAddMethod('manual')">
+              <span class="pp-welcome-act-ico"><ion-icon name="create-outline"></ion-icon></span>
+              <div class="pp-welcome-act-copy">
+                <strong>{{ t('homeManualTitle') }}</strong>
+                <span>{{ t('homeManualSub') }}</span>
+              </div>
+              <ion-icon name="chevron-forward-outline" class="pp-welcome-chev"></ion-icon>
+            </button>
+          </div>
+        </div>
+      </div>
     </ng-container>
   </ion-content>
 

@@ -52,6 +52,15 @@ export class PrescriptionVerifyComponent implements OnChanges {
   readonly forms = ['tablet', 'capsule', 'syrup', 'drops', 'injection', 'inhaler', 'other'];
   readonly pillColors = ['white', 'pink', 'blue', 'yellow', 'green', 'orange'];
   readonly pillShapes = ['round', 'oval', 'capsule', 'liquid'];
+  readonly dayPresets: Array<number | null> = [5, 10, 15, 30, null];
+  readonly visualForms: Array<{ value: string; emoji: string }> = [
+    { value: 'tablet', emoji: '💊' },
+    { value: 'capsule', emoji: '🧪' },
+    { value: 'syrup', emoji: '🧴' },
+    { value: 'drops', emoji: '💧' },
+    { value: 'injection', emoji: '💉' },
+    { value: 'inhaler', emoji: '🌬️' },
+  ];
 
   prescriptions: PrescriptionDto[] = [];
   selectedRxId = '';
@@ -65,6 +74,8 @@ export class PrescriptionVerifyComponent implements OnChanges {
 
   /** 'manual' = Add medicine form, 'scan' = photo / PDF extraction */
   mode: 'manual' | 'scan' | null = null;
+  wizardStep: 1 | 2 | 3 = 1;
+  showAllManualFields = false;
   doctorName = '';
   drafts: MedDraft[] = [this.blankDraft()];
   formError: string | null = null;
@@ -157,6 +168,36 @@ export class PrescriptionVerifyComponent implements OnChanges {
     this.mode = this.mode === next ? null : next;
     this.formError = null;
     this.scanNotice = null;
+    if (this.mode === 'manual') {
+      this.wizardStep = 1;
+    }
+  }
+
+  nextWizardStep(): void {
+    this.formError = null;
+    if (this.wizardStep === 1) {
+      if (this.drafts.some((d) => !d.name.trim())) {
+        this.formError = this.t('errMedName');
+        return;
+      }
+      this.wizardStep = 2;
+      return;
+    }
+    if (this.wizardStep === 2) {
+      const noTime = this.drafts.find((d) => this.timesPerDay(d) === 0);
+      if (noTime) {
+        this.formError = `${noTime.name || this.t('medicineLabel')}: ${this.t('errPickTime')}`;
+        return;
+      }
+      this.wizardStep = 3;
+    }
+  }
+
+  prevWizardStep(): void {
+    this.formError = null;
+    if (this.wizardStep > 1) {
+      this.wizardStep = (this.wizardStep - 1) as 1 | 2 | 3;
+    }
   }
 
   addDraft(): void {
@@ -251,6 +292,7 @@ export class PrescriptionVerifyComponent implements OnChanges {
       const names = filled.map((d) => d.name.trim()).join(', ');
       this.drafts = [this.blankDraft()];
       this.doctorName = '';
+      this.wizardStep = 1;
       this.mode = null;
       this.scanNotice = null;
       this.rxFile = null;
