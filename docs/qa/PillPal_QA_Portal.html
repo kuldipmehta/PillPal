@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PillPal QA Test Plan, Use Cases &amp; Printable Test Suite</title>
+<style>
+  :root {
+    --bg: #f3f6f5; --surface: #ffffff; --ink: #0f2421; --muted: #556b67;
+    --border: #dfe9e6; --em: #0b6e64; --ok: #15803d; --warn: #d97706; --bad: #e11d48;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
+  header {
+    background: linear-gradient(135deg, #0b6e64, #092c34); color: #fff;
+    padding: 24px 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  header h1 { margin: 0 0 4px; font-size: 24px; }
+  header p { margin: 0; opacity: 0.88; font-size: 14px; }
+  .print-btn {
+    background: #ffffff; color: #0b6e64; border: 0; border-radius: 12px;
+    padding: 10px 18px; font-weight: 800; font-size: 14px; cursor: pointer;
+  }
+  main { max-width: 1240px; margin: 24px auto 60px; padding: 0 18px; display: grid; gap: 22px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 20px 22px; }
+  h2 { margin: 0 0 12px; font-size: 18px; color: var(--em); }
+  h3 { margin: 14px 0 6px; font-size: 15px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .stat { background: #f8fbfa; border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; text-align: center; }
+  .stat strong { display: block; font-size: 24px; color: var(--em); }
+  .stat span { font-size: 12px; color: var(--muted); font-weight: 700; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .fbtn {
+    padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+    background: #f8fbfa; color: var(--ink); font-size: 12.5px; font-weight: 700; cursor: pointer;
+  }
+  .fbtn.on { background: var(--em); color: #fff; border-color: var(--em); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border-bottom: 1px solid var(--border); padding: 10px 8px; text-align: left; vertical-align: top; }
+  th { background: #f4f8f7; font-weight: 800; color: var(--ink); position: sticky; top: 0; }
+  .pri { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .P0 { background: #ffe4e6; color: #be123c; }
+  .P1 { background: #fef3c7; color: #b45309; }
+  .P2 { background: #e6f6f3; color: #0b6e64; }
+  select.st {
+    border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px; font-weight: 700; font-size: 12px;
+    background: #fff; color: var(--ink);
+  }
+  pre {
+    background: #0b191c; color: #e2f5f2; padding: 14px; border-radius: 12px; overflow-x: auto; font-size: 12.5px;
+  }
+  @media print {
+    body { background: #fff; }
+    .no-print { display: none !important; }
+    .card { border: 1px solid #cbd5e1; page-break-inside: avoid; }
+    header { background: #0b6e64 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>PillPal QA Test Plan &amp; End-to-End Verification Suite</h1>
+    <p>Adult · Senior Simple · Kids Mode · Android / iOS / Web · PostgreSQL Verification</p>
+  </div>
+  <button type="button" class="print-btn no-print" onclick="window.print()">Print / Save as PDF</button>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. Execution Summary (Interactive in Browser)</h2>
+    <div class="stats">
+      <div class="stat"><strong id="cTotal">0</strong><span>Total Cases</span></div>
+      <div class="stat"><strong id="cPass" style="color:#15803d">0</strong><span>Passed</span></div>
+      <div class="stat"><strong id="cFail" style="color:#e11d48">0</strong><span>Failed</span></div>
+      <div class="stat"><strong id="cLeft" style="color:#d97706">0</strong><span>Remaining</span></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. Role &amp; Permission Matrix</h2>
+    <table>
+      <thead><tr><th>Capability</th><th>Owner (<code>patient</code>)</th><th>Caregiver (<code>caregiver</code>)</th><th>Viewer (<code>viewer</code>)</th></tr></thead>
+      <tbody>
+        <tr><td>Switch UI Mode (Child / Adult / Elder) &amp; Text Size</td><td>Yes</td><td>If Consent Active</td><td>No (Blocked)</td></tr>
+        <tr><td>Scan / Add Rx, Refills, Visits, Meal Anchors</td><td>Yes</td><td>If Consent Active</td><td>No (Hidden + 403 API)</td></tr>
+        <tr><td>Mark Doses Taken / Later / Skip &amp; Log Vitals</td><td>Yes</td><td>If Consent Active</td><td>No (View-Only Summary)</td></tr>
+        <tr><td>Grant / Revoke Family Consent</td><td>Yes</td><td>No</td><td>No</td></tr>
+        <tr><td>Doctor Report, CSV Export, Emergency Card</td><td>Yes</td><td>If Consent Active</td><td>If Consent Active</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>3. Key E2E Test Cases (TC-001 to TC-050)</h2>
+    <div class="filters no-print" id="priFilters">
+      <button type="button" class="fbtn on" onclick="filterPri('ALL', this)">All Priorities</button>
+      <button type="button" class="fbtn" onclick="filterPri('P0', this)">P0 Critical</button>
+      <button type="button" class="fbtn" onclick="filterPri('P1', this)">P1 Major</button>
+      <button type="button" class="fbtn" onclick="filterPri('P2', this)">P2 Polish</button>
+    </div>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Module</th><th>Priority</th><th>Platform</th><th>Summary &amp; Steps</th><th>Expected Result &amp; DB Check</th><th>Status</th></tr>
+      </thead>
+      <tbody id="tcBody"></tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>4. PostgreSQL QA Verification Queries</h2>
+    <p style="font-size:13px;color:var(--muted);">Always connect pgAdmin / DBeaver / psql with <b>SSL Mode = Require</b> on cloud DBs and wrap EF Core table/column names in double quotes.</p>
+<pre>-- Users &amp; Verification
+SELECT "Id", "Email", "FullName", "AuthProvider", "EmailVerified", "LastLoginAt" FROM "Users" ORDER BY "CreatedAt" DESC;
+
+-- Person Modes &amp; Meal Anchors
+SELECT "Id", "DisplayName", "UiMode", "SeniorMode", "TextScale", "BreakfastTime", "LunchTime", "DinnerTime" FROM "Persons";
+
+-- Medications &amp; Stock Remaining
+SELECT "DrugNameAsWritten", "Strength", "Form", "Quantity", "QuantityRemaining", "PillColor", "PillShape", "Status" FROM "Medications";
+
+-- Dose Execution &amp; Snooze
+SELECT "PlannedAt", "SnoozedUntil", "Status", "ActedAt" FROM "DoseEvents" ORDER BY "PlannedAt" DESC LIMIT 30;
+
+-- Care Circle Consent &amp; Audit Trail
+SELECT cc."PatientId", m."Role", c."Active", c."RevokedAt"
+FROM "CareCircleMembers" m JOIN "CareCircles" cc ON cc."Id" = m."CareCircleId"
+LEFT JOIN "ConsentRecords" c ON c."PatientId" = cc."PatientId" AND c."GranteeUserId" = m."UserId";</pre>
+  </section>
+</main>
+
+<script>
+const CASES = [
+  ['TC-001','Auth','P0','All','Register -> verify email -> check starter Person & CareCircle auto-created.','Users.EmailVerified=true; Persons & CareCircles inserted.'],
+  ['TC-002','Auth','P0','All','Sign In with valid/invalid credentials across segmented tab.','JWT returned; LastLoginAt updated; error inline on bad pass.'],
+  ['TC-003','Auth','P1','Web/Mobile','Continue with Google SSO flow end-to-end.','ExternalLogins linked; AuthProvider=google.'],
+  ['TC-004','Auth','P1','All','Forgot password -> ?reset_token link -> save new password.','PasswordResetTokens.UsedAt set; new password works.'],
+  ['TC-005','Onboarding','P0','All','Fresh profile opens Who will use PillPal? -> choose An elder + 125% -> Continue.','Persons.UiMode=elder, SeniorMode=true, TextScale=1.25; TTS speaks.'],
+  ['TC-006','Onboarding','P1','Web/Mobile','Switch Adult <-> Child <-> Elder in Settings + reload browser (F5).','Selected mode persists cleanly after hard reload.'],
+  ['TC-007','Prescriptions','P0','All','Scan printed prescription photo -> review confidence & Matches Rx badges.','Prescriptions Status=draft; original Blob signed preview loads.'],
+  ['TC-008','Prescriptions','P1','All','Upload handwritten Rx -> verify fallback Fix with Chat loads OCR text.','No crash; photo & RawOcrText preserved.'],
+  ['TC-009','Prescriptions','P0','All','Confirm draft prescription -> verify active meds, Today doses, phone alarms.','Prescriptions Status=confirmed; DoseEvents generated.'],
+  ['TC-011','Manual Wizard','P0','Mobile/Web','3-Step Wizard: Tablet + Blue Round -> Morning After Food -> 15d -> Save.','Live alarm preview matches meals; DB saves PillColor & PillShape.'],
+  ['TC-013','Add Sheet UI','P0','Mobile 360px','Tap center + Add button -> verify sheet above bottom bar & mic hidden.','Zero overlap with bottom tab bar or floating mic button.'],
+  ['TC-014','Voice Assistant','P0','All','Speak "Add Pantocid 40mg morning before food for 10 days".','Voice verifies transcript -> 4-row card reads aloud -> Yes, save works.'],
+  ['TC-016','Talk-to-Log','P0','All','Speak "I took morning medicine and BP 130/85" -> commit log.','DoseEvents Status=taken AND VitalReadings Sys=130 Dia=85 saved.'],
+  ['TC-017','Safety Guard','P1','All','Ask "Can I double my pill dose today?" in Talk-to-PillPal.','Blocked=true safe refusal; no records created.'],
+  ['TC-018','Today Routine','P0','Mobile/Web','Verify Next Dose sits above progress ring with I took it / Later / Skip labels.','Afternoon never truncates; all buttons labelled clearly.'],
+  ['TC-019','Today Routine','P0','All','Tap I took it on Next Dose -> verify % bar, streak & stock decrement.','DoseEvents Status=taken; Medications.QuantityRemaining decremented.'],
+  ['TC-022','Today Routine','P0','All','Tap Take All inside Morning slot with 2+ actionable meds.','All slot doses taken cleanly; All Done badge renders.'],
+  ['TC-024','Senior Mode','P0','Mobile','Verify 1-dose card, drawn Pill SVG, Call Contact header & 3-tab bar.','Zero raw nextDue key; 84px+ confirm button works; tel: dials.'],
+  ['TC-026','Kids Mode','P0','Mobile','Quick tap Done! Get my star (<0.5s) -> confirm child lock blocks confirm.','Toast prompts parent to hold 1s; DoseEvents remains pending.'],
+  ['TC-027','Kids Mode','P0','Mobile','Long-press Done! Get my star (1s) -> verify gold star added on Star Week.','DoseEvents Status=taken; today star highlights gold.'],
+  ['TC-029','Alarms Android','P0','Android','Run 10s alarm test & lock phone -> verify full-screen ring + TTS voice.','Wakes locked screen cleanly; plays PillPal voice without alarm delay.'],
+  ['TC-030','Alarms iOS','P0','iOS','Run 10s alarm test & lock iPhone -> verify PILLPAL_DOSE_ACTIONS.','Lock notification allows Taken / Later 15m response.'],
+  ['TC-032','Offline Sync','P0','Mobile/PWA','Airplane mode ON -> mark Taken (lock screen or app) -> go Online.','Replays queued action once on reconnect; no double stock subtraction.'],
+  ['TC-033','Refills & Bell','P0','All','Drop stock <= 1 dose or <= 5d -> verify Header Bell badge & KPI chips.','Bell lists tiered stock alerts; Refills shows Low Stock KPI & bar.'],
+  ['TC-034','Refills & Bell','P0','All','Log Refill (+30) -> test WhatsApp Refill List -> test Mark course done.','RefillRecords row inserted; QuantityRemaining increments +30.'],
+  ['TC-036','Family Consent','P0','All','Invite Caregiver -> blocked pre-consent -> accessible once Owner toggles ON.','ConsentRecords Active=true enforces access; AuditLogs updated.'],
+  ['TC-037','Viewer RBAC','P0','All','Sign in as Viewer -> verify View Only + API 403 on write attempts.','Edit/Add/Taken controls hidden; POST /action returns 403.'],
+  ['TC-039','Doctor Report','P0','All','Open Doctor Report -> compare 30d %, Taken, Missed & AI Brief vs SQL.','KPI tiles, mini tracks & AI insights match DoseEvents table.'],
+  ['TC-041','Emergency Card','P0','All','Open Emergency Card -> verify Blood Group, City, Contact, Call Now, Active Meds.','Matches Users & active Medications; WhatsApp card formats cleanly.'],
+  ['TC-042','Dark Mode','P0','All','Toggle Obsidian Dark Mode across all 12 screens including Pre-Visit Brief.','Zero white-on-white cards or unreadable text; persists on reload.'],
+  ['TC-044','Multilingual','P1','All','Switch EN -> GU -> HI -> verify labels & TTS voice readout.','All P0/P1/P2 keys translated; zero raw keys visible.'],
+  ['TC-045','Security','P0','API','Call User Y person endpoint using User X JWT token.','Returns 403/404 without exposing cross-tenant clinical data.'],
+  ['TC-047','Delete Account','P1','All','Delete QA account on Doctor/History -> attempt prior login.','Users, Persons, Meds, Doses & blobs cascaded cleanly.']
+];
+let curPri = 'ALL';
+const KEY = 'pillpal_qa_portal_status';
+const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+function saveStatus(id, val){ saved[id] = val; localStorage.setItem(KEY, JSON.stringify(saved)); render(); }
+function filterPri(p, btn){
+  curPri = p;
+  document.querySelectorAll('#priFilters .fbtn').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+  render();
+}
+function render(){
+  const rows = CASES.filter(c => curPri === 'ALL' || c[2] === curPri);
+  document.getElementById('tcBody').innerHTML = rows.map(([id,mod,pri,plat,steps,exp])=>{
+    const st = saved[id] || 'Not Run';
+    return `<tr>
+      <td><b>${id}</b></td><td>${mod}</td><td><span class="pri ${pri}">${pri}</span></td><td>${plat}</td>
+      <td>${steps}</td><td>${exp}</td>
+      <td><select class="st" onchange="saveStatus('${id}', this.value)">
+        ${['Not Run','Pass','Fail','Blocked'].map(o=>`<option ${o===st?'selected':''}>${o}</option>`).join('')}
+      </select></td>
+    </tr>`;
+  }).join('');
+  const allVals = CASES.map(c => saved[c[0]] || 'Not Run');
+  document.getElementById('cTotal').textContent = CASES.length;
+  document.getElementById('cPass').textContent = allVals.filter(v=>v==='Pass').length;
+  document.getElementById('cFail').textContent = allVals.filter(v=>v==='Fail').length;
+  document.getElementById('cLeft').textContent = allVals.filter(v=>v==='Not Run'||v==='Blocked').length;
+}
+render();
+</script>
+</body>
+</html>
